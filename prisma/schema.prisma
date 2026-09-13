@@ -1,0 +1,519 @@
+// TheMeal — 설계안 §6 데이터 모델 전체.
+// 인덱스는 §6 하단 지정분 + 조회 패턴 기준으로 부여했다.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum Goal {
+  LOSE
+  KEEP
+  GAIN
+}
+
+enum RecipeSource {
+  URL
+  MANUAL
+  AI
+  /// 바코드 스캔으로 등록된 밀키트·가공식품(§7-1(1))
+  BARCODE
+}
+
+enum Difficulty {
+  EASY // 초간단
+  NORMAL // 일반
+  HARD // 복잡
+}
+
+enum IngestStatus {
+  QUEUED
+  DOWNLOADING
+  EXTRACTING
+  ANALYZING
+  DONE
+  FAILED
+}
+
+enum StorageLocation {
+  FRIDGE // 냉장
+  FREEZER // 냉동
+  PANTRY // 상온
+}
+
+enum InventoryEventType {
+  ADD
+  CONSUME
+  DISCARD
+  ADJUST
+}
+
+/// 폐기 사유(§7-3). 자동 폐기는 EXPIRED + auto=true 로 고정된다.
+enum DiscardReason {
+  EXPIRED // 유통기한 경과
+  SPOILED // 상함·곰팡이
+  SMELL_COLOR // 냄새·변색
+  LEFTOVER // 먹다 남김
+  TOO_OLD // 너무 오래됨
+  OTHER // 기타(메모 필수)
+}
+
+enum ShoppingStatus {
+  OPEN
+  DONE
+}
+
+enum MealSlot {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum MealSource {
+  MANUAL
+  PHOTO
+  RECIPE
+  PLAN
+}
+
+enum ShareKind {
+  IMAGE
+  VIDEO
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  provider  String
+  oauthId   String
+  role      Role     @default(MEMBER)
+  createdAt DateTime @default(now())
+
+  profile         Profile?
+  bodyLogs        BodyLog[]
+  recipes         Recipe[]
+  ingestJobs      IngestJob[]
+  inventoryItems  InventoryItem[]
+  inventoryEvents InventoryEvent[]
+  shoppingLists   ShoppingList[]
+  mealPlans       MealPlan[]
+  mealLogs        MealLog[]
+  nutrientReports NutrientReport[]
+  sharePosts      SharePost[]
+  appAuthCodes    AppAuthCode[]
+  settings        UserSetting[]
+
+  @@unique([provider, oauthId])
+}
+
+model Profile {
+  userId          String   @id
+  heightCm        Float?
+  sex             Sex?
+  birthDate       DateTime?
+  activityLevel   Int      @default(2) // 1~5
+  goal            Goal     @default(KEEP)
+  calorieOverride Int?
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BodyLog {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime @db.Date
+  weightKg   Float
+  bodyFatPct Float?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+/// ⚠️ **문자열 컬럼 길이는 앱 검증 상한보다 좁으면 안 된다.** Prisma 의 MySQL 기본값은
+/// `VARCHAR(191)` 인데(구형 InnoDB 인덱스 바이트 한계 유래), 앱이 그보다 긴 값을 통과시키면
+/// 사용자는 **400 이 아니라 500** 을 받는다 — 검증이 있는데도 "서버 오류"로 보인다.
+/// 2026-09-12 실측: 제목 199자 → 500, 메모 250자 → 500. 인덱스가 걸리지 않은 컬럼이라
+/// 넓혀도 안전하다.
+model Recipe {
+  id                 String       @id @default(cuid())
+  userId             String
+  /// 앱 검증 `TITLE_MAX = 200` 과 맞춘다
+  title              String       @db.VarChar(200)
+  sourceType         RecipeSource
+  sourceUrl          String?      @db.Text
+  platform           String?
+  videoPath          String?
+  thumbPath          String?
+  servings           Int          @default(1)
+  cookTimeMin        Int?
+  difficulty         Difficulty   @default(NORMAL)
+  cuisine            String?
+  method             String?
+  tags               Json?
+  calories           Int?
+  carbG              Float?
+  proteinG           Float?
+  fatG               Float?
+  /// 영양 수치가 LLM 추정값인지 — true 면 화면에 '추정' 배지를 붙인다(§AI 연동 원칙)
+  nutritionEstimated Boolean      @default(true)
+  /// **아직 AI 가 채운 그대로인 필드 이름들**(`string[]`, §7-1(4)). 화면은 여기 든 필드에만
+  /// `AI가 채운 값` 배지를 붙이고, 사용자가 그 필드를 고치면 서버가 목록에서 뺀다.
+  /// 배지가 고쳐도 안 없어지면 아무도 안 읽게 된다. 직접 입력은 항상 빈 배열/null.
+  aiFilled           Json?
+  summary            String?      @db.Text
+  steps              Json?
+  favorite           Boolean      @default(false)
+  /// 별점 0~5, **0.5 배수**(애플리케이션에서 검증). MealLog.rating 의 **최신값**이지
+  /// 평균이 아니다 — "지난번엔 별로였는데 이번엔 좋았다"가 최신 판단이기 때문(§7-1(5)).
+  rating             Float?
+  ratedAt            DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+  ingestJobs  IngestJob[]
+  shopping    ShoppingList[]
+  mealPlans   MealPlan[]
+  mealLogs    MealLog[]
+  sharePosts  SharePost[]
+
+  @@index([userId, createdAt])
+  @@index([userId, favorite])
+  @@index([userId, rating])
+}
+
+model RecipeIngredient {
+  id             String  @id @default(cuid())
+  recipeId       String
+  order          Int     @default(0)
+  name           String
+  /// 보유/부족 매칭 키 — 공백·괄호를 제거한 정규화 이름(§7-3)
+  normalizedName String
+  amount         Float?
+  unit           String?
+  note           String?
+  optional       Boolean @default(false)
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId, order])
+  @@index([normalizedName])
+}
+
+model IngestJob {
+  id         String       @id @default(cuid())
+  userId     String
+  url        String       @db.Text
+  status     IngestStatus @default(QUEUED)
+  progress   Int          @default(0)
+  stage      String?
+  error      String?      @db.Text
+  recipeId   String?
+  meta       Json?
+  createdAt  DateTime     @default(now())
+  finishedAt DateTime?
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe Recipe? @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model InventoryItem {
+  id             String          @id @default(cuid())
+  userId         String
+  name           String
+  normalizedName String
+  quantity       Float           @default(1)
+  unit           String          @default("개")
+  location       StorageLocation @default(FRIDGE)
+  expiresAt      DateTime?       @db.Date
+  purchasedAt    DateTime?       @db.Date
+  memo           String?
+  /// **원/단위** 단가(총액 아님). 레시피 재료 총액 계산과 장보기 완료 시 가중평균 합치기에
+  /// 쓴다(§7-3). 모르면 `null` 로 둔다 — `0` 을 넣으면 "공짜"로 계산돼 총액이 조용히 틀린다.
+  unitPrice      Decimal?        @db.Decimal(12, 2)
+  /// 장보기 완료로 들어온 재고인지 — 완료 상태를 되돌릴 때 전량 재계산 대상 식별용(§7-3)
+  shoppingListId String?
+  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime        @default(now())
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events InventoryEvent[]
+
+  @@index([userId, expiresAt])
+  @@index([userId, normalizedName])
+  @@index([userId, location])
+  @@index([shoppingListId])
+}
+
+/// 사용/폐기 이력의 **단일 원장**(§7-3). 재고·요약·분석은 전부 여기서 파생된다.
+model InventoryEvent {
+  id       String             @id @default(cuid())
+  userId   String
+  itemId   String?
+  type     InventoryEventType
+  quantity Float
+  /// 이름·단위·위치는 **스냅샷**이다. 전량 소비로 InventoryItem 이 사라지면 itemId 만으로는
+  /// 이력에서 이름조차 읽을 수 없어 "무엇을 썼는지 돌아본다"는 목적이 무너진다(§6).
+  name     String
+  unit     String
+  location StorageLocation
+
+  reason     DiscardReason?
+  reasonNote String?
+  /// 유통기한 경과로 시스템이 자동 폐기한 건인지 — 화면에서 '자동' 배지로 구분한다
+  auto       Boolean        @default(false)
+  /// 되돌린 폐기는 행을 지우지 않고 이 값을 채운다. 폐기율 집계에서 제외된다.
+  revertedAt DateTime?
+
+  at DateTime @default(now())
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item InventoryItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([userId, at])
+  @@index([userId, type, at])
+  @@index([itemId])
+}
+
+model ShoppingList {
+  id        String         @id @default(cuid())
+  userId    String
+  title     String
+  recipeId  String?
+  status    ShoppingStatus @default(OPEN)
+  createdAt DateTime       @default(now())
+  doneAt    DateTime?
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe Recipe?        @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  items  ShoppingItem[]
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model ShoppingItem {
+  id             String  @id @default(cuid())
+  listId         String
+  name           String
+  normalizedName String
+  amount         Float?
+  unit           String?
+  purchased      Boolean @default(false)
+  substituteName String?
+  price          Int?
+  memo           String?
+  /// 레시피 부족분 자동 담김인지, 사용자가 직접 추가한 항목인지(§7-3 출처 배지)
+  fromRecipe     Boolean @default(false)
+  order          Int     @default(0)
+
+  // ── 완료 반영 되돌리기용 스냅샷 (§7-3) ──────────────────────────────────────
+  //
+  // 완료는 **전량 재계산**이다 — 체크를 풀고 다시 완료하면 재고·단가가 장보기 이전 값으로
+  // 정확히 돌아가야 한다. 새로 만든 재고는 `InventoryItem.shoppingListId` 로 찾아 지우면
+  // 되지만, **기존 재고에 합쳐 넣은 경우**는 그 필터로 못 찾는다(행이 원래 있던 것이다).
+  // 그래서 합치기 **직전** 값을 여기 남겨 두고, 다시 완료할 때 먼저 원상복구한 뒤 현재
+  // 체크 상태로 새로 합친다. 이게 없으면 두 번 완료할 때마다 수량이 계속 불어난다.
+  /// 이 항목이 반영된 재고 행. 반영 전이거나 되돌린 뒤에는 null.
+  appliedItemId  String?
+  /// 합치기 직전 수량. **신규 생성이었으면 null** — 되돌리기는 행 삭제다.
+  prevQuantity   Float?
+  prevUnit       String?
+  /// 합치기 직전 단가(원/단위). 모르던 상태였으면 null 이며, 그 null 자체가 복원 대상이다.
+  prevUnitPrice  Decimal? @db.Decimal(12, 2)
+
+  list ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@index([listId, order])
+}
+
+model MealPlan {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime @db.Date
+  slot       MealSlot
+  recipeId   String?
+  customName String?
+  calories   Int?
+  eaten      Boolean  @default(false)
+  order      Int      @default(0)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe Recipe? @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+
+  mealLogs MealLog[]
+
+  @@index([userId, date])
+}
+
+model MealLog {
+  id         String     @id @default(cuid())
+  userId     String
+  date       DateTime   @db.Date
+  slot       MealSlot
+  recipeId   String?
+  mealPlanId String?
+  name       String
+  photoPath  String?
+  calories   Int        @default(0)
+  carbG      Float      @default(0)
+  proteinG   Float      @default(0)
+  fatG       Float      @default(0)
+  source     MealSource @default(MANUAL)
+  /// 사진 추정·직접 입력의 항목별 내역(이름·양·단위·단위당 영양값). 양 변경 시 재계산 기준.
+  items      Json?
+  /// 이 끼니에 매긴 점수(0~5, 0.5 배수). 저장 시 Recipe.rating 을 이 값으로 갱신한다.
+  rating     Float?
+  /// 앱 검증 `MEMO_MAX = 500` 과 맞춘다(위 Recipe 주석 참고)
+  memo       String?    @db.VarChar(500)
+  loggedAt   DateTime   @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe   Recipe?   @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  mealPlan MealPlan? @relation(fields: [mealPlanId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([userId, loggedAt])
+}
+
+model NutrientReport {
+  id        String   @id @default(cuid())
+  userId    String
+  /// 기간 키(예: 2026-09 / 2026-W37 / 2026-09-01_2026-09-14)
+  periodKey String
+  json      Json
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodKey])
+}
+
+/// 음식 이름 → 웹검색 영양정보 캐시(§8-1). 같은 이름 재검색 비용을 줄인다.
+model NutritionCache {
+  id             String   @id @default(cuid())
+  normalizedName String   @unique
+  name           String
+  amount         Float
+  unit           String
+  calories       Float
+  carbG          Float
+  proteinG       Float
+  fatG           Float
+  /// 출처는 화면에 반드시 표시한다 — 사이트마다 편차가 커 사용자가 판단해야 한다(§8-1)
+  source         String
+  createdAt      DateTime @default(now())
+}
+
+/// **못 찾은 이름**의 짧은 기억(task-013, 2026-09-13 실측으로 추가).
+///
+/// `NutritionCache` 는 **찾은 것만** 담는다(수치 컬럼이 전부 NOT NULL 이라 빈 행을 만들 수
+/// 없다). 그래서 못 찾는 이름은 **부를 때마다 웹검색을 처음부터 다시 탔다** — 배달 주문내역
+/// 실측에서 `모둠튀김` 이 83.9초를 태우고 404, 같은 이름을 다시 부르니 90.6초를 태우고
+/// **502(타임아웃)** 였다. 같은 질문에 답이 두 번 다르게 나온 셈이다.
+///
+/// 원래 판단은 *"음식 이름은 철자가 조금만 달라도 다른 키라 못 찾음 캐시의 이득이 작다"*
+/// 였는데, **배달에서는 그 전제가 깨진다** — 같은 스크린샷은 같은 이름을 주고, 사람은 같은
+/// 메뉴를 다시 시킨다. 이 기능의 근거가 바로 그것이었다.
+///
+/// 수치 컬럼을 억지로 nullable 로 만들지 않고 **별도 표**로 둔다. 0 으로 채운 행을 만들면
+/// 언젠가 그것이 "찾은 값"으로 새어 나간다.
+///
+/// ⚠️ **타임아웃은 여기 들어오지 않는다.** 못 찾음(검색했고 결과가 없었다)과 못 물어봄
+/// (90초를 넘겨 끊겼다)은 다른 사건이다 — 후자를 기억하면 일시적 장애를 영구화한다.
+model NutritionLookupMiss {
+  id             String   @id @default(cuid())
+  normalizedName String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// 바코드 조회 캐시(§7-1(1)). **국내 밀키트는 공개 DB 커버리지가 낮다**는 전제로 설계한다 —
+/// 그래서 `source` 가 필수다. 웹검색·직접입력으로 채워진 행이 주 경로가 될 수 있고,
+/// 사용자는 어디서 온 값인지 알아야 고칠지 판단할 수 있다.
+///
+/// 사용자별이 아니라 **전역 캐시**다(같은 제품은 누구에게나 같다). 그래서 여기에는
+/// 사용자가 손으로 고친 값을 넣지 않는다 — 고친 값은 그 사람의 `Recipe` 에만 남는다.
+model ProductBarcode {
+  /// EAN-13 등 스캔한 코드 원문(숫자만). 조회 키다.
+  barcode      String   @id @db.VarChar(32)
+  name         String   @db.VarChar(200)
+  brand        String?  @db.VarChar(120)
+  /// 1회 제공량 — 모르면 null 로 둔다(0 을 넣으면 "0g 제공"이 되어 버린다)
+  servingAmount Float?
+  servingUnit   String?  @db.VarChar(20)
+  calories     Float?
+  carbG        Float?
+  proteinG     Float?
+  fatG         Float?
+  /// `openfoodfacts` · `websearch` 처럼 **어디서 왔는지**. 화면에 그대로 표시한다.
+  source       String   @db.VarChar(80)
+  /// 조회했지만 어디서도 못 찾은 코드도 기록한다 — 매번 같은 조회를 반복하지 않기 위해서다.
+  /// true 면 화면은 바로 직접 입력으로 넘긴다.
+  notFound     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SharePost {
+  id        String    @id @default(cuid())
+  userId    String
+  recipeId  String
+  kind      ShareKind
+  assetPath String
+  caption   String?   @db.Text
+  createdAt DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// 앱(Capacitor) 딥링크 코드 교환용 1회용 코드(§5-2). 60초 TTL, 사용 즉시 소각.
+model AppAuthCode {
+  code      String    @id
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model UserSetting {
+  userId    String
+  key       String
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+}

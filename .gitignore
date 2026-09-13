@@ -1,0 +1,29 @@
+# dependencies / build
+/node_modules
+/.next/
+/out/
+/build
+/coverage
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# data (소스 트리 밖 files/themeal 사용 — 혹시 로컬에 생기면 제외)
+/files/
+/logs/
+
+# capacitor / android
+/android/build/
+/android/app/build/
+/android/.gradle/
+/android/local.properties
+*.keystore
+*.jks
+
+# misc
+.DS_Store
+*.pem
+npm-debug.log*
+/.claude/settings.local.json

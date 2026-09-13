@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- scripts/gen-app-icons.mjs 가 생성 — 직접 고치지 말고 스크립트를 다시 돌린다 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F6F7F4"
+        android:pathData="M36.9 47.65A17.1 12.6 0 0 1 71.1 47.65Z" />
+    <path
+        android:fillColor="#F6F7F4"
+        android:pathData="M30.6 50.35H77.4A23.4 18.9 0 0 1 30.6 50.35Z" />
+    <path
+        android:fillColor="#F6F7F4"
+        android:pathData="M48.15 67.45H59.85A2.25 2.25 0 0 1 59.85 71.95H48.15A2.25 2.25 0 0 1 48.15 67.45Z" />
+</vector>

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+                OAuth 딥링크 (설계안 §5-2).
+
+                앱은 Custom Tabs 로 구글 로그인을 열고, 서버가 `themeal://` 로 되돌려 준다.
+                그 주소를 이 앱이 받아야 **60초 1회용 코드**를 세션으로 교환할 수 있다
+                (`/api/auth/app-exchange`). 이 intent-filter 가 없으면 로그인을 마쳐도
+                브라우저에 "주소를 열 수 없습니다"가 뜨고 앱은 로그인 화면에 그대로 남는다.
+
+                `MainActivity` 가 `launchMode="singleTask"` 라 이미 떠 있는 앱으로 돌아온다
+                (새 화면이 하나 더 쌓이지 않는다).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="themeal" />
+            </intent-filter>
+
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        사진 촬영(§7-5 사진 칼로리). `@capacitor/camera` 가 쓴다.
+        `android:required="false"` 인 이유: 카메라가 없는 기기에서도 **앨범 선택**으로
+        같은 기능을 쓸 수 있어야 한다 — required 로 두면 그런 기기에서 설치 자체가 막힌다.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+</manifest>

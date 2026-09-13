@@ -1,0 +1,404 @@
+/**
+ * 레시피 단건 읽기·쓰기 — 라우트가 아니라 여기에 둔다.
+ *
+ * 이유: **소유자 검사와 "없으면 404"** 는 다섯 경로(상세·수정·삭제·별점·즐겨찾기)가
+ * 똑같이 지켜야 하는 규칙이다. 라우트마다 적으면 언젠가 한 곳이 빠지고, 그 한 곳이
+ * 남의 레시피를 보여 준다. 여기 함수들은 **남의 것/없는 것 모두 `null`** 을 돌려주고
+ * 라우트는 그것을 404 로 바꾼다 — 403 과 404 를 나누면 존재 여부가 드러난다.
+ *
+ * HTTP 없이 호출·검증할 수 있어야 소유자 검사를 테스트로 고정할 수 있다.
+ *
+ * (파일 목록에 없던 모듈이다 — 라우트 5개가 같은 트랜잭션 절차를 공유해야 해서 뺐다.
+ *  Leader 보고 항목.)
+ */
+import { Prisma } from '@prisma/client'
+import type { RecipeDetailDto } from '@/types/api'
+import { prisma } from '@/lib/db'
+import { removeStoredFiles } from '@/lib/storage/removeStored'
+import { InvalidInputError } from '@/lib/dates'
+// 별점 0.5 배수 규칙의 구현은 이것 **하나뿐**이다(§7-1(5)). 레시피 쪽에 같은 검사를
+// 다시 쓰면 두 규칙이 갈라져 상세에서는 되고 끼니 평가에서는 안 되는 상태가 된다.
+import { parseRating } from '@/lib/meals/day'
+import {
+  AI_FILLED_FIELDS,
+  RECIPE_DETAIL_SELECT,
+  parseRecipeBody,
+  readAiFilled,
+  toRecipeDetail,
+  type AiFilledField,
+  type ParsedIngredient,
+  type RecipeScalars,
+} from '@/lib/recipes/dto'
+import { loadInventoryIndex } from '@/lib/recipes/match'
+// 공유 산출물 정리(Phase 7). 이 방향만 있다 — `lib/share/*` 는 레시피 서비스를 부르지 않는다.
+import { recipeShareAssetPaths } from '@/lib/share/service'
+
+/** `steps`·`tags` 는 Json 컬럼이다. Prisma 입력 타입으로 넘기기 위한 좁은 캐스팅. */
+function asJson(value: unknown): Prisma.InputJsonValue {
+  return value as Prisma.InputJsonValue
+}
+
+function toRecipeData(scalars: Partial<RecipeScalars>): Prisma.RecipeUpdateInput {
+  const data: Prisma.RecipeUpdateInput = {}
+  if (scalars.title !== undefined) data.title = scalars.title
+  if (scalars.servings !== undefined) data.servings = scalars.servings
+  if (scalars.cookTimeMin !== undefined) data.cookTimeMin = scalars.cookTimeMin
+  if (scalars.difficulty !== undefined) data.difficulty = scalars.difficulty
+  if (scalars.cuisine !== undefined) data.cuisine = scalars.cuisine
+  if (scalars.method !== undefined) data.method = scalars.method
+  if (scalars.tags !== undefined) data.tags = asJson(scalars.tags)
+  if (scalars.calories !== undefined) data.calories = scalars.calories
+  if (scalars.carbG !== undefined) data.carbG = scalars.carbG
+  if (scalars.proteinG !== undefined) data.proteinG = scalars.proteinG
+  if (scalars.fatG !== undefined) data.fatG = scalars.fatG
+  if (scalars.nutritionEstimated !== undefined) data.nutritionEstimated = scalars.nutritionEstimated
+  if (scalars.summary !== undefined) data.summary = scalars.summary
+  if (scalars.steps !== undefined) data.steps = asJson(scalars.steps)
+  return data
+}
+
+function ingredientRows(recipeId: string, ingredients: readonly ParsedIngredient[]) {
+  return ingredients.map((item) => ({
+    recipeId,
+    order: item.order,
+    name: item.name,
+    normalizedName: item.normalizedName,
+    amount: item.amount,
+    unit: item.unit,
+    note: item.note,
+    optional: item.optional,
+  }))
+}
+
+/** 상세 한 건. 남의 것/없는 것은 `null`. */
+export async function getRecipeDetail(
+  userId: string,
+  recipeId: string,
+): Promise<RecipeDetailDto | null> {
+  const [row, inventory] = await Promise.all([
+    prisma.recipe.findFirst({ where: { id: recipeId, userId }, select: RECIPE_DETAIL_SELECT }),
+    loadInventoryIndex(userId),
+  ])
+  if (row === null) return null
+  return toRecipeDetail(row, inventory)
+}
+
+/**
+ * 직접 입력 등록(§7-1 "직접 입력").
+ *
+ * `sourceType` 은 항상 `MANUAL` 이다 — URL·바코드 경로는 Phase 3 에서 서버가 직접
+ * 만들고, 클라이언트가 출처를 고를 수 있게 하면 직접 입력한 레시피에 'Instagram'
+ * 배지가 붙는다.
+ */
+export async function createRecipe(
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<RecipeDetailDto> {
+  const { scalars, ingredients } = parseRecipeBody(body, 'create')
+  if (scalars.title === undefined) throw new InvalidInputError('제목을 입력하세요')
+
+  // **조리시간·칼로리는 등록 시 반드시 정해진다**(§7-1(4)). 비워 두면 그 레시피는
+  // '오늘 뭐먹지?'의 시간·칼로리 조건 어디에도 걸리지 않아, 등록은 됐는데 추천에는
+  // 영원히 안 나오는 레시피가 된다 — 설계안이 명시적으로 경고한 실패 모드다.
+  // 화면(RecipeFormSheet)이 이미 막고 있지만 **API 를 직접 부르면 뚫린다**(REV-003 Medium-5).
+  if (scalars.cookTimeMin === undefined || scalars.cookTimeMin === null) {
+    throw new InvalidInputError('조리 시간을 입력하세요 — 추천 조건(시간)에 걸리려면 필요합니다')
+  }
+  if (scalars.calories === undefined || scalars.calories === null) {
+    throw new InvalidInputError('칼로리를 입력하세요 — 추천 조건(칼로리)에 걸리려면 필요합니다')
+  }
+
+  const recipeId = await prisma.$transaction(async (tx) => {
+    const created = await tx.recipe.create({
+      data: {
+        userId,
+        sourceType: 'MANUAL',
+        title: scalars.title as string,
+        servings: scalars.servings ?? 1,
+        cookTimeMin: scalars.cookTimeMin ?? null,
+        difficulty: scalars.difficulty ?? 'NORMAL',
+        cuisine: scalars.cuisine ?? null,
+        method: scalars.method ?? null,
+        tags: asJson(scalars.tags ?? []),
+        calories: scalars.calories ?? null,
+        carbG: scalars.carbG ?? null,
+        proteinG: scalars.proteinG ?? null,
+        fatG: scalars.fatG ?? null,
+        nutritionEstimated: scalars.nutritionEstimated ?? false,
+        summary: scalars.summary ?? null,
+        steps: asJson(scalars.steps ?? []),
+        // 직접 입력은 **항상 빈 배열**이다(§7-1(4)) — 사용자가 손으로 넣은 값에
+        // 'AI가 채운 값' 배지가 붙으면 배지의 의미가 사라진다.
+        aiFilled: asJson([]),
+      },
+      select: { id: true },
+    })
+    if (ingredients !== undefined && ingredients.length > 0) {
+      await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, ingredients) })
+    }
+    return created.id
+  })
+
+  const detail = await getRecipeDetail(userId, recipeId)
+  if (detail === null) throw new Error('레시피를 저장한 뒤 다시 읽지 못했습니다')
+  return detail
+}
+
+// ── AI 초안에서 레시피 만들기 (Phase 3) ─────────────────────────────────
+
+/**
+ * URL 인제스트·바코드 등록이 저장할 값. `RecipeInput`(직접 입력)과 달리 **출처 정보를
+ * 서버가 정한다** — 클라이언트가 `sourceType` 을 고르게 두면 직접 쓴 레시피에
+ * 'Instagram' 배지가 붙는다(같은 이유로 `POST /api/recipes` 는 MANUAL 고정이다).
+ */
+export interface RecipeDraftSave {
+  sourceType: 'URL' | 'AI' | 'BARCODE'
+  sourceUrl: string | null
+  platform: string | null
+  /** `DATA_ROOT` 기준 **상대 경로**. 절대 경로를 저장하면 루트가 바뀔 때 전부 무효가 된다. */
+  videoPath: string | null
+  thumbPath: string | null
+  title: string
+  servings: number | null
+  cookTimeMin: number | null
+  difficulty: RecipeScalars['difficulty'] | null
+  cuisine: string | null
+  method: string | null
+  tags: string[]
+  calories: number | null
+  carbG: number | null
+  proteinG: number | null
+  fatG: number | null
+  summary: string | null
+  steps: RecipeScalars['steps']
+  ingredients: ParsedIngredient[]
+  /**
+   * 배지를 붙일 필드를 **호출부가 지정**한다. 생략하면 "값이 있는 분류 필드 전부"로 친다
+   * (URL 인제스트는 AI 가 다 채웠으니 그게 맞다).
+   *
+   * 바코드는 다르다 — 조회 결과를 **사용자가 저장 전에 고칠 수 있다**. 고친 값까지
+   * "AI가 채운 값"으로 배지를 붙이면 첫 화면부터 거짓말이 된다. 그래서 바코드 경로는
+   * 손대지 않은 필드만 여기에 담아 보낸다.
+   */
+  aiFilled?: AiFilledField[]
+  /**
+   * 영양 수치가 **추정값인가**. 생략하면 `true`(URL 인제스트는 LLM 추정이다).
+   *
+   * 바코드는 `false` 다 — 제품 표기 영양성분은 사람이 지어낸 값이 아니라 포장에 인쇄된
+   * 값이다. 여기에 '추정' 배지를 달면 배지가 아무 뜻도 없어진다. 대신 **출처**를 보여 준다.
+   */
+  nutritionEstimated?: boolean
+}
+
+/**
+ * AI 초안 → `Recipe`.
+ *
+ * 세 가지가 직접 입력과 다르다:
+ *  1. **`nutritionEstimated = true`** — LLM 추정값이므로 상세에 '추정' 배지가 붙는다.
+ *  2. **`aiFilled`** 에 AI 가 실제로 채운 분류 필드 이름만 담는다. 못 채운 필드(null)는
+ *     넣지 않는다 — 빈칸에 "AI가 채운 값" 배지가 붙으면 거짓말이 된다.
+ *  3. **조리시간·칼로리가 없어도 저장한다.** 직접 입력은 둘을 필수로 막지만(§7-1(4)),
+ *     여기서 막으면 AI 가 숫자 하나를 못 뽑았다는 이유로 3분 걸린 분석 전체를 버리게 된다.
+ *     대신 배지 없이 빈칸으로 남겨 사용자가 채우게 한다.
+ */
+export async function createRecipeFromDraft(userId: string, draft: RecipeDraftSave): Promise<RecipeDetailDto> {
+  const aiFilled: AiFilledField[] =
+    draft.aiFilled ?? AI_FILLED_FIELDS.filter((field) => draft[field] !== null && draft[field] !== undefined)
+
+  const recipeId = await prisma.$transaction(async (tx) => {
+    const created = await tx.recipe.create({
+      data: {
+        userId,
+        sourceType: draft.sourceType,
+        sourceUrl: draft.sourceUrl,
+        platform: draft.platform,
+        videoPath: draft.videoPath,
+        thumbPath: draft.thumbPath,
+        title: draft.title,
+        servings: draft.servings ?? 1,
+        cookTimeMin: draft.cookTimeMin,
+        difficulty: draft.difficulty ?? 'NORMAL',
+        cuisine: draft.cuisine,
+        method: draft.method,
+        tags: asJson(draft.tags),
+        calories: draft.calories,
+        carbG: draft.carbG,
+        proteinG: draft.proteinG,
+        fatG: draft.fatG,
+        nutritionEstimated: draft.nutritionEstimated ?? true,
+        aiFilled: asJson(aiFilled),
+        summary: draft.summary,
+        steps: asJson(draft.steps),
+      },
+      select: { id: true },
+    })
+    if (draft.ingredients.length > 0) {
+      await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, draft.ingredients) })
+    }
+    return created.id
+  })
+
+  const detail = await getRecipeDetail(userId, recipeId)
+  if (detail === null) throw new Error('레시피를 저장한 뒤 다시 읽지 못했습니다')
+  return detail
+}
+
+/**
+ * **고친 필드를 `aiFilled` 에서 뺀다**(§7-1(4)).
+ *
+ * 배지는 "AI 가 찍은 값이니 확인하라"는 뜻이다. 고쳤는데도 배지가 남으면 "고쳐도 안
+ * 없어지는 경고"가 되고, 그런 경고는 아무도 읽지 않게 된다.
+ *
+ * **같은 값으로 다시 저장한 것은 '고침'이 아니다** — 사용자가 분류 블록을 확인만 하고
+ * 저장을 눌러도 값이 그대로면 AI 초기값이라는 사실은 변하지 않는다. 그래서 키가 왔는지가
+ * 아니라 **값이 달라졌는지**로 판정한다.
+ *
+ * 바꿀 필요가 없으면 `null` 을 돌려준다(불필요한 UPDATE 를 만들지 않는다).
+ */
+function pruneAiFilled(
+  current: { aiFilled: unknown; cuisine: string | null; difficulty: string; cookTimeMin: number | null; calories: number | null },
+  scalars: Partial<RecipeScalars>,
+): AiFilledField[] | null {
+  const before = readAiFilled(current.aiFilled)
+  if (before.length === 0) return null
+
+  const changed = new Set<AiFilledField>()
+  for (const field of AI_FILLED_FIELDS) {
+    const next = scalars[field]
+    if (next === undefined) continue
+    if (next !== current[field]) changed.add(field)
+  }
+  if (changed.size === 0) return null
+
+  const after = before.filter((f) => !changed.has(f))
+  return after.length === before.length ? null : after
+}
+
+/**
+ * 수정. `ingredients` 를 보내면 **통째로 교체**한다 — 부분 갱신을 지원하면 순서와 삭제를
+ * 클라이언트·서버가 나눠 갖게 되고, 그 둘은 언젠가 어긋난다.
+ *
+ * 존재 확인과 UPDATE 를 **같은 트랜잭션 안에서** 나눈다. 밖에서 나누면 그 사이에 다른
+ * 요청이 끼어들 수 있고, `updateMany` 한 방으로만 하면 **바꿀 스칼라가 하나도 없는
+ * 요청**(재료만 교체)에서 count 가 0 으로 와 404 가 된다(Phase 1 meals PATCH 에서 실제로
+ * 밟은 함정).
+ */
+export async function updateRecipe(
+  userId: string,
+  recipeId: string,
+  body: Record<string, unknown>,
+): Promise<RecipeDetailDto | null> {
+  const { scalars, ingredients } = parseRecipeBody(body, 'patch')
+  const data = toRecipeData(scalars)
+
+  const favorite = body.favorite
+  if (favorite !== undefined) {
+    if (typeof favorite !== 'boolean') {
+      throw new InvalidInputError('favorite 는 true/false 여야 합니다')
+    }
+    data.favorite = favorite
+  }
+  // 별점은 전용 경로(`PUT /api/recipes/:id/rating`)가 정식이지만, 상세 화면이 한 번에
+  // 저장할 수 있게 여기서도 받는다. **검증·`ratedAt` 갱신은 같은 규칙을 탄다.**
+  if (body.rating !== undefined) {
+    const rating = parseRating(body.rating)
+    data.rating = rating
+    data.ratedAt = rating === null ? null : new Date()
+  }
+
+  const ok = await prisma.$transaction(async (tx) => {
+    const found = await tx.recipe.findFirst({
+      where: { id: recipeId, userId },
+      // aiFilled 를 줄이려면 **바뀌기 전 값**이 필요하다. 같은 트랜잭션 안에서 읽는다 —
+      // 밖에서 읽으면 그 사이 다른 요청이 고친 값과 비교하게 된다.
+      select: { id: true, aiFilled: true, cuisine: true, difficulty: true, cookTimeMin: true, calories: true },
+    })
+    if (found === null) return false
+
+    const nextAiFilled = pruneAiFilled(found, scalars)
+    if (nextAiFilled !== null) data.aiFilled = asJson(nextAiFilled)
+
+    if (Object.keys(data).length > 0) {
+      await tx.recipe.update({ where: { id: recipeId }, data })
+    }
+    if (ingredients !== undefined) {
+      await tx.recipeIngredient.deleteMany({ where: { recipeId } })
+      if (ingredients.length > 0) {
+        await tx.recipeIngredient.createMany({ data: ingredientRows(recipeId, ingredients) })
+      }
+    }
+    return true
+  })
+
+  return ok ? getRecipeDetail(userId, recipeId) : null
+}
+
+/**
+ * 삭제.
+ *
+ * `RecipeIngredient` 는 `onDelete: Cascade` 라 함께 사라지고, `MealLog.recipeId` 는
+ * `SetNull` 이라 **먹은 기록은 남는다** — 레시피를 지웠다고 지난 달력이 비면 안 된다.
+ * (`MealPlan`·`ShoppingList`·`IngestJob` 도 `SetNull`.)
+ *
+ * ⚠️ **`SharePost` 는 `SetNull` 이 아니라 `Cascade` 다**(`schema.prisma:468`). 이 주석이
+ * 한동안 `SetNull` 이라고 적고 있었는데 스키마와 달랐다 — 즉 공유 기록은 **행째 사라진다.**
+ *
+ * **영상·썸네일·공유 산출물 파일도 함께 지운다.** cascade 는 행만 지우므로 파일은 그대로
+ * 남는다 — URL 로 받은 영상이 한 건에 30MB 고(2026-09-12 실측) 공유 카드는 한 장에 최대
+ * 8MB 다. 아무도 참조하지 않는 파일이 디스크에만 쌓인다. 파일 삭제 실패가 레시피 삭제를
+ * 되돌리지는 않는다.
+ */
+export async function deleteRecipe(userId: string, recipeId: string): Promise<boolean> {
+  // 지우기 전에 경로를 읽어 둔다 — 지운 뒤에는 어디 있었는지 알 방법이 없다.
+  // (`SharePost` 도 마찬가지다: cascade 로 행이 먼저 사라지면 `assetPath` 를 되찾을 수 없다.)
+  const row = await prisma.recipe.findFirst({
+    where: { id: recipeId, userId },
+    select: { videoPath: true, thumbPath: true },
+  })
+  const sharePaths = row ? await recipeShareAssetPaths(userId, recipeId) : []
+
+  const removed = await prisma.recipe.deleteMany({ where: { id: recipeId, userId } })
+  if (removed.count === 0) return false
+  if (row) {
+    // 중복을 접는다 — `kind: 'VIDEO'` 공유의 `assetPath` 는 **`videoPath` 와 같은 파일**이다.
+    // 그대로 넘기면 두 번째 unlink 가 ENOENT 경고만 남긴다.
+    const unique = [...new Set([row.videoPath, row.thumbPath, ...sharePaths])]
+    await removeStoredFiles(unique)
+  }
+  return true
+}
+
+/**
+ * 별점 저장(§7-1(5)). `null` 은 '지우기' 다.
+ *
+ * `rating` 을 바꿀 때 **항상 `ratedAt` 을 함께** 쓴다 — 둘이 따로 놀면 "점수는 있는데
+ * 언제 준 건지 모르는" 행이 생기고, 최신값 판정(평균이 아니다)의 근거가 사라진다.
+ */
+export async function setRecipeRating(
+  userId: string,
+  recipeId: string,
+  value: unknown,
+): Promise<RecipeDetailDto | null> {
+  const rating = parseRating(value)
+  const updated = await prisma.recipe.updateMany({
+    where: { id: recipeId, userId },
+    data: { rating, ratedAt: rating === null ? null : new Date() },
+  })
+  if (updated.count === 0) return null
+  return getRecipeDetail(userId, recipeId)
+}
+
+/** 즐겨찾기 토글(§7-1(5)). */
+export async function setRecipeFavorite(
+  userId: string,
+  recipeId: string,
+  value: unknown,
+): Promise<RecipeDetailDto | null> {
+  if (typeof value !== 'boolean') throw new InvalidInputError('favorite 는 true/false 여야 합니다')
+  const updated = await prisma.recipe.updateMany({
+    where: { id: recipeId, userId },
+    data: { favorite: value },
+  })
+  if (updated.count === 0) return null
+  return getRecipeDetail(userId, recipeId)
+}

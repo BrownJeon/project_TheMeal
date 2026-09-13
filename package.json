@@ -1,0 +1,56 @@
+{
+  "name": "themeal",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/next/dist/bin/next dev -p 3009",
+    "build": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/next/dist/bin/next build",
+    "start": "cd $HOME/.node-local/themeal && node node_modules/next/dist/bin/next start -p 3009",
+    "lint": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/eslint/bin/eslint.js .",
+    "typecheck": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/typescript/bin/tsc --noEmit",
+    "db:generate": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/.bin/prisma generate",
+    "db:push": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/.bin/prisma db push",
+    "db:migrate": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/.bin/prisma migrate dev",
+    "db:seed": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/.bin/prisma db seed",
+    "db:studio": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/.bin/prisma studio"
+  },
+  "prisma": {
+    "seed": "node ./node_modules/.bin/tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/browser": "^7.0.5",
+    "@capacitor/camera": "^7.0.5",
+    "@capacitor/core": "^7.6.9",
+    "@capacitor/filesystem": "^7.1.8",
+    "@capacitor/share": "^7.0.4",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6",
+    "@prisma/client": "^6.0.0",
+    "@workspace/auth-oauth": "file:/home/brownjeon/NFS/homes/brownjeon/project/shared/auth-oauth",
+    "@workspace/mail": "file:/home/brownjeon/NFS/homes/brownjeon/project/shared/mail",
+    "ajv": "8.17.1",
+    "html-to-image": "^1.11.13",
+    "jose": "^6.2.3",
+    "jsonwebtoken": "^9.0.2",
+    "next": "16.3.2",
+    "nodemailer": "9.0.5",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.6.9",
+    "@capacitor/cli": "^7.6.9",
+    "@tailwindcss/postcss": "^4",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.2",
+    "prisma": "^6.0.0",
+    "tailwindcss": "^4",
+    "tsx": "^4.22.4",
+    "typescript": "^5"
+  }
+}

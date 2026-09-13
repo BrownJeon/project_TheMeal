@@ -1,0 +1,72 @@
+/**
+ * 바코드 조회 결과 → 등록 폼 초기값 회귀 테스트 — 설계안 §7-1(1)(4).
+ *
+ * 실행: cd ~/.node-local/themeal && node --import tsx --test <이 파일 경로>
+ *
+ * 고정하는 것:
+ *  ① **출처가 저장 후에도 남는다**(`summary`) — `RecipeInput` 에 출처 필드가 없다
+ *  ② 모르는 단위는 **수량을 옮기지 않는다** — `300 (모르는 단위)` 를 `300개` 로 바꾸면
+ *     재고 매칭과 재료비가 300배 틀어진다
+ *  ③ 조리 시간·나라·난이도는 **비워 둔다** — 바코드로 알 수 없는 값을 지어내면
+ *     추천에서 엉뚱하게 걸린다
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { draftFromProduct, servingLineOf } from '../barcodeDraft'
+import type { BarcodeProductDto } from '../../../types/api'
+
+const base: BarcodeProductDto = {
+  barcode: '8801007014302',
+  name: '김치찌개 밀키트',
+  brand: '비비고',
+  servingAmount: 460,
+  servingUnit: 'g',
+  calories: 290,
+  carbG: 18,
+  proteinG: 19,
+  fatG: 15,
+  source: 'openfoodfacts',
+}
+
+test('브랜드를 제목 앞에 붙이되 이미 들어 있으면 중복하지 않는다', () => {
+  assert.equal(draftFromProduct(base).title, '비비고 김치찌개 밀키트')
+  assert.equal(
+    draftFromProduct({ ...base, name: '비비고 김치찌개' }).title,
+    '비비고 김치찌개',
+  )
+  assert.equal(draftFromProduct({ ...base, brand: null }).title, '김치찌개 밀키트')
+})
+
+test('출처는 요약에 남겨 저장 후에도 확인된다', () => {
+  const d = draftFromProduct(base)
+  assert.equal(d.summary, '바코드 8801007014302 · 출처: openfoodfacts')
+  assert.equal(d.sourceLine.includes('openfoodfacts'), true)
+  assert.equal(d.sourceLine.includes('저장 전에 확인'), true)
+})
+
+test('아는 단위는 1회 제공량을 그대로 재료 수량으로 옮긴다', () => {
+  const [row] = draftFromProduct(base).ingredients
+  assert.deepEqual(row, { name: '김치찌개 밀키트', amount: '460', unit: 'g' })
+})
+
+test('모르는 단위·없는 수량은 1개로 두고 숫자를 옮기지 않는다', () => {
+  const unknown = draftFromProduct({ ...base, servingUnit: '컨테이너' }).ingredients[0]
+  assert.deepEqual(unknown, { name: '김치찌개 밀키트', amount: '1', unit: '개' })
+
+  const missing = draftFromProduct({ ...base, servingAmount: null }).ingredients[0]
+  assert.equal(missing.amount, '1')
+})
+
+test('영양은 문자열로 옮기고 모르는 값은 빈 문자열 — 0 으로 지어내지 않는다', () => {
+  const d = draftFromProduct({ ...base, carbG: null, proteinG: null, fatG: null })
+  assert.equal(d.calories, '290')
+  assert.equal(d.carb, '')
+  assert.equal(d.protein, '')
+  assert.equal(d.fat, '')
+})
+
+test('1회 제공량 줄은 모르면 null — `1회 제공량 null` 을 만들지 않는다', () => {
+  assert.equal(servingLineOf(base), '1회 제공량 460g')
+  assert.equal(servingLineOf({ ...base, servingAmount: null }), null)
+  assert.equal(servingLineOf({ ...base, servingUnit: null }), null)
+})
