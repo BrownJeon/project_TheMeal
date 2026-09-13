@@ -18,6 +18,7 @@ import Toast, { useToast } from '@/components/common/Toast'
 import { apiGet, errorMessage } from '@/components/common/api'
 import { buildSlotGroups, type SlotRow } from '@/components/common/dayRows'
 import { useEatenToggle } from '@/components/common/useEatenToggle'
+import { deleteLog } from '@/components/common/mealActions'
 import {
   fmtMonthDay,
   fmtNum,
@@ -121,11 +122,34 @@ export default function CalendarScreen() {
 
   // 먹음 토글은 **홈과 공유하는 훅**이 처리한다 — 계획이 없는 기록을 끄는 것은 삭제라
   // 두 번 묻는다(사용자 보고 2026-09-13). 훅 머리말에 재현과 근거가 있다.
+  const [deletingKey, setDeletingKey] = useState<string | null>(null)
   const { toggle: onToggle, pendingKey } = useEatenToggle({
     onDay: setDay,
     onReload: refresh,
     show,
   })
+
+  /**
+   * 계획 없는 기록의 `✕`. **체크 해제가 아니라 삭제다** — `ConfirmButton` 이 이미 두 번
+   * 물었으므로 여기서 또 묻지 않는다.
+   *
+   * `DELETE /api/meals/:id` 는 그날 요약을 돌려주지 않으므로(계약상 `DayMutationDto`)
+   * 하루치를 다시 받는다. 월 그리드의 점도 함께 — 점만 옛 상태로 남으면 같은 날이
+   * 달력 위아래에서 다르게 보인다.
+   */
+  async function onDelete(row: SlotRow) {
+    if (!row.log) return
+    setDeletingKey(row.key)
+    try {
+      await deleteLog(row.log.id)
+      await refresh()
+      show(`'${row.name}' 기록을 지웠습니다`)
+    } catch (e) {
+      show(errorMessage(e))
+    } finally {
+      setDeletingKey(null)
+    }
+  }
 
   function openRow(row: SlotRow) {
     if (!selected) return
@@ -218,8 +242,9 @@ export default function CalendarScreen() {
             <>
               <DayDetail
                 groups={buildSlotGroups(day)}
-                pendingKey={pendingKey}
+                pendingKey={pendingKey ?? deletingKey}
                 onToggle={onToggle}
+                onDelete={onDelete}
                 onOpenRow={openRow}
                 onAddToSlot={(slot) => selected && setSheet({ kind: 'create', date: selected, slot })}
               />

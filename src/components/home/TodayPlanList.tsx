@@ -38,12 +38,25 @@ export default function TodayPlanList({
           <div className="min-w-0">
             {g.rows.map((row) => (
               <div key={row.key} className="flex min-h-[30px] min-w-0 items-center gap-2">
-                <Check
-                  checked={row.eaten}
-                  disabled={pendingKey === row.key}
-                  onToggle={() => onToggle(row)}
-                  label={`${row.name} 먹음 여부`}
-                />
+                {/* 계획이 있을 때만 토글이다. 계획 없는 기록(사진·직접입력)은 끄면 **지워지고**
+                    돌아갈 곳이 없어서, 체크박스라는 "되돌릴 수 있다"는 모양을 주지 않는다
+                    (달력 `DayDetail` 머리말의 표 참고). 지우는 것은 **달력에서** 한다 —
+                    여기는 애초에 "체크박스 하나만 동작하는" 자리다(위 머리말).
+                    자리를 비우지 않고 **읽기 전용 ✓** 를 둔다: 열이 흐트러지지 않고
+                    "먹었다"는 사실도 그대로 읽힌다. */}
+                {row.plan ? (
+                  <Check
+                    checked={row.eaten}
+                    disabled={pendingKey === row.key}
+                    onToggle={() => onToggle(row)}
+                    label={`${row.name} 먹음 여부`}
+                  />
+                ) : (
+                  <span className="grid h-6 w-6 flex-none place-items-center text-[13px] text-accent">
+                    <span aria-hidden="true">✓</span>
+                    <span className="sr-only">{row.name} 먹음</span>
+                  </span>
+                )}
                 {/* 홈 줄에는 출처 배지(사진·레시피·계획)를 달지 않는다 — 데모 S1 과 같고,
                     좁은 폭에서 배지가 먹는 40px 만큼 음식 이름이 더 잘린다. 출처는 달력에서 본다. */}
                 <span className="min-w-0 flex-1 truncate">{row.name}</span>
