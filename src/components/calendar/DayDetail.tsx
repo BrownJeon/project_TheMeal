@@ -56,9 +56,12 @@ export default function DayDetail({
       {groups.map((g) => (
         <div
           key={g.slot}
-          className="grid grid-cols-[44px_minmax(0,1fr)] gap-2.5 border-b border-line py-2.5 last:border-b-0"
+          className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2.5 border-b border-line py-2.5 last:border-b-0"
         >
-          <div className="pt-1 text-xs text-ink3">{g.label}</div>
+          {/* 끼니 이름은 그 끼니 **줄 전체의 세로 가운데**에 둔다(사용자 요청 2026-09-14).
+              전에는 `pt-1` 로 위에 붙여 뒀는데, 한 끼니가 계획+기록 두 줄이거나 기록이
+              여러 건이면 라벨만 위로 떠서 어느 줄까지가 그 끼니인지 읽기 어려웠다. */}
+          <div className="text-xs text-ink3">{g.label}</div>
           <div className="min-w-0">
             {g.rows.length === 0 ? (
               <div className="flex min-h-[30px] items-center gap-2">
@@ -136,7 +139,21 @@ export default function DayDetail({
                       disabled={pendingKey === row.key}
                       ariaLabel={`${row.name} 기록 지우기`}
                       onConfirm={() => onDelete(row)}
-                      className="grid h-11 w-8 flex-none place-items-center rounded-lg text-[13px] text-ink3"
+                      // 경계선을 넣으면서 **보이는 크기와 누르는 크기를 나눈다**(사용자 요청
+                      // 2026-09-14). 44px 짜리 상자에 테두리를 두르면 32×44 세로 막대가 돼
+                      // 버튼이 아니라 칸처럼 보인다. 그래서 테두리는 **32×32 정사각**에 두고,
+                      // 히트영역만 `::before` 로 44px 까지 넓힌다(`Segmented` 와 같은 방법).
+                      //
+                      // ⚠️ **세로로만** 넓힌다(`inset-x-0`) — 이 버튼은 카드 오른쪽 끝에 붙어
+                      //    있어서 좌우로 넓히면 카드 밖으로 새거나 옆 칸을 가로챈다.
+                      //
+                      // 폭을 `w-8` 로 **고정하지 않는다**: 무장하면 라벨이 `✕`(1글자)에서
+                      // `삭제`(2글자)로 바뀌는데, 실측에서 글자폭 30px / 상자 안쪽 30px 로
+                      // **정확히 딱 맞았다.** 기기 폰트가 조금만 넓으면 테두리 밖으로 삐져나온다
+                      // (테두리가 없을 때는 티가 안 나던 것이 이제 눈에 보인다).
+                      // `min-w-8` 로 평소 32px 정사각을 지키고, 무장했을 때만 몇 px 늘어난다 —
+                      // 그 미세한 변화가 "상태가 바뀌었다"는 신호도 된다.
+                      className="relative grid h-8 min-w-8 flex-none place-items-center rounded-lg border border-line px-1 text-[13px] text-ink3 before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']"
                     />
                   )}
                   </div>
