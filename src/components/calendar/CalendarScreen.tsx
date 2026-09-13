@@ -249,8 +249,8 @@ export default function CalendarScreen() {
                 onAddToSlot={(slot) => selected && setSheet({ kind: 'create', date: selected, slot })}
               />
               <div className="mt-2 text-[11px] text-ink3">
-                기록 줄을 누르면 <b className="font-semibold">수정·삭제</b>할 수 있습니다. 체크박스는
-                먹음 여부만 바꿉니다.
+                줄을 누르면 <b className="font-semibold">수정</b>할 수 있습니다. 체크박스는 먹음
+                여부만 바꾸고, <b className="font-semibold">삭제</b>는 두 번 눌러야 지워집니다.
               </div>
             </>
           ) : null}

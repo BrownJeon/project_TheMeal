@@ -31,8 +31,22 @@
 import Check from '@/components/common/Check'
 import CalorieText from '@/components/common/CalorieText'
 import ConfirmButton from '@/components/common/ConfirmButton'
-import { Badge } from '@/components/common/ui'
 import type { SlotGroup, SlotRow } from '@/components/common/dayRows'
+
+/**
+ * 줄 끝 글자 버튼 — `추가` 와 `삭제` 가 **같은 모양**이다(사용자 요청 2026-09-14).
+ *
+ * 전에는 `삭제` 가 테두리 두른 `✕` 상자였는데, 같은 열에서 `추가` 는 글자 버튼이라
+ * 둘이 다른 종류의 물건처럼 보였다. 한 열에 있는 같은 급의 동작은 같은 모양이어야 한다.
+ *
+ * ⚠️ **보이는 크기는 30px 인데 누르는 크기는 44px 다.** 글자 버튼을 44px 로 키우면 줄이
+ * 그만큼 두꺼워져 하루가 한 화면에 안 들어온다 — 그래서 `::before` 로 히트영역만 넓힌다
+ * (`Segmented` · 공유 링크들과 같은 방법). **세로로만** 넓히는 이유: 이 버튼은 카드
+ * 오른쪽 끝에 붙어 있어 좌우로 넓히면 카드 밖으로 새거나 옆 요소의 탭을 가로챈다.
+ */
+const ACTION_CLASS =
+  "relative min-h-[30px] flex-none px-1 text-[13px] font-medium text-accent " +
+  "before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']"
 
 export default function DayDetail({
   groups,
@@ -65,13 +79,8 @@ export default function DayDetail({
           <div className="min-w-0">
             {g.rows.length === 0 ? (
               <div className="flex min-h-[30px] items-center gap-2">
-                <span className="w-[30px] flex-none text-[10.5px] tracking-wider text-ink3">기록</span>
                 <span className="text-ink3">없음</span>
-                <button
-                  type="button"
-                  onClick={() => onAddToSlot(g.slot)}
-                  className="ml-auto min-h-[30px] flex-none px-1 text-[13px] font-medium text-accent"
-                >
+                <button type="button" onClick={() => onAddToSlot(g.slot)} className={`ml-auto ${ACTION_CLASS}`}>
                   추가
                 </button>
               </div>
@@ -104,9 +113,6 @@ export default function DayDetail({
                     aria-label={`${row.name} ${row.eaten ? '기록' : '계획'} 수정`}
                     className="flex min-h-[30px] min-w-0 flex-1 cursor-pointer items-center gap-2"
                   >
-                    <span className="w-[30px] flex-none text-[10.5px] tracking-wider text-ink3">
-                      기록
-                    </span>
                     {/* 계획이 있을 때만 토글이다. 없으면 켜고 끌 것이 없다(머리말 표). */}
                     {row.plan ? (
                       <Check
@@ -118,42 +124,22 @@ export default function DayDetail({
                       />
                     ) : null}
                     <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                    {row.sourceLabel ? (
-                      <span className="flex-none">
-                        <Badge>{row.sourceLabel}</Badge>
-                      </span>
-                    ) : null}
                     <CalorieText calories={row.calories} eaten={row.eaten} />
-                    <span aria-hidden="true" className="flex-none text-ink3">
-                      ›
-                    </span>
                   </div>
                   {/* 계획이 없는 기록에만 붙는다. 계획이 있는 줄은 체크를 풀면 되므로
                       지우는 길이 따로 필요 없다(계획까지 지우는 것은 수정 시트의 몫). */}
                   {row.plan ? null : (
                     <ConfirmButton
-                      label="✕"
-                      // 장보기 행과 같은 문구다 — 같은 동작에 다른 말을 쓰지 않는다.
-                      confirmLabel="삭제"
+                      label="삭제"
+                      // 평소 라벨이 이미 `삭제` 라서, 무장 상태는 **다른 말**이어야 한다
+                      // (장보기 행은 `✕` → `삭제` 였다). 글자가 늘어나면서 버튼이 함께
+                      // 넓어지는 것도 "상태가 바뀌었다"는 신호가 된다.
+                      confirmLabel="정말 삭제"
                       resetKey={row.key}
                       disabled={pendingKey === row.key}
                       ariaLabel={`${row.name} 기록 지우기`}
                       onConfirm={() => onDelete(row)}
-                      // 경계선을 넣으면서 **보이는 크기와 누르는 크기를 나눈다**(사용자 요청
-                      // 2026-09-14). 44px 짜리 상자에 테두리를 두르면 32×44 세로 막대가 돼
-                      // 버튼이 아니라 칸처럼 보인다. 그래서 테두리는 **32×32 정사각**에 두고,
-                      // 히트영역만 `::before` 로 44px 까지 넓힌다(`Segmented` 와 같은 방법).
-                      //
-                      // ⚠️ **세로로만** 넓힌다(`inset-x-0`) — 이 버튼은 카드 오른쪽 끝에 붙어
-                      //    있어서 좌우로 넓히면 카드 밖으로 새거나 옆 칸을 가로챈다.
-                      //
-                      // 폭을 `w-8` 로 **고정하지 않는다**: 무장하면 라벨이 `✕`(1글자)에서
-                      // `삭제`(2글자)로 바뀌는데, 실측에서 글자폭 30px / 상자 안쪽 30px 로
-                      // **정확히 딱 맞았다.** 기기 폰트가 조금만 넓으면 테두리 밖으로 삐져나온다
-                      // (테두리가 없을 때는 티가 안 나던 것이 이제 눈에 보인다).
-                      // `min-w-8` 로 평소 32px 정사각을 지키고, 무장했을 때만 몇 px 늘어난다 —
-                      // 그 미세한 변화가 "상태가 바뀌었다"는 신호도 된다.
-                      className="relative grid h-8 min-w-8 flex-none place-items-center rounded-lg border border-line px-1 text-[13px] text-ink3 before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']"
+                      className={ACTION_CLASS}
                     />
                   )}
                   </div>
