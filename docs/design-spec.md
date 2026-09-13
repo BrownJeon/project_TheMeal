@@ -543,8 +543,10 @@ Google은 WebView 내 OAuth를 거부하므로 로그인만 Custom Tabs에서 �
 - 플러그인: `app`(딥링크·뒤로가기), `browser`(OAuth Custom Tabs), `camera`(사진), `share`+`filesystem`(공유 카드·영상), `status-bar`, `splash-screen`. 웹 폴백: `<input capture>`, `navigator.share`.
 - 브리지 감지: `Capacitor.isNativePlatform()` — 로그인 버튼·카메라·공유 세 곳만 분기.
 - AndroidManifest: `themeal://` intent-filter, `targetSdk 35`, 인터넷 권한, 카메라 권한.
-- **빌드 환경 전제(사용자 확인 필요)**: 서버에는 JDK 11만 있고 Android SDK가 없다. Capacitor 7은 JDK 17+ 필요. 선택지 ① 서버에 `cmdline-tools`+JDK 17 설치(`~/.node-local/android-sdk`, ~2GB, 헤드리스 gradle 빌드) ② 사용자 PC Android Studio에서 `android/` 열어 빌드. 1차는 ①을 권장(자동화 가능).
-- 설치: 디버그 서명 APK를 S25+에 사이드로드(Play 스토어 미배포).
+- **빌드 환경(2026-09-13 구축 완료)**: 서버에 `cmdline-tools` + **JDK 21** 설치, `~/.node-local/android-sdk`, 헤드리스 gradle 빌드. 위 선택지 ①로 확정됐다.
+  > ⚠️ **이 문서가 적었던 "JDK 17+"는 틀렸다.** `@capacitor/android` 의 `capacitor/build.gradle:67` 이 `JavaVersion.VERSION_21` 을 **선언**하므로 JDK 17 에서는 빌드가 실패한다. 사용자가 17 을 설치한 뒤 다시 21 을 설치하는 왕복이 실제로 발생했다 — **버전 요구는 문서가 아니라 빌드 파일이 정한다.**
+- 설치: 디버그 서명 APK 를 S25+ 에 사이드로드(Play 스토어 미배포).
+  > ⚠️ `~/.android/debug.keystore` 를 **백업하라.** 잃어버리면 서명이 달라져 기존 앱 위에 덮어 설치되지 않고, 지우고 다시 깔아야 한다(로그인 상태가 날아간다).
 
 ---
 

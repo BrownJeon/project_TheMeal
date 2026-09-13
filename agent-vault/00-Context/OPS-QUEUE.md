@@ -425,3 +425,61 @@ Capacitor 10개 패키지 · `capacitor.config.ts` · `npx cap add android` · *
 `themeal://` intent-filter + 카메라 권한** · `android/` 를 NFS 에 보존 + `sync-local.sh` 연동.
 
 > 설계안 §12 의 "JDK 17+" 를 **"JDK 21"** 로 고쳐야 한다 → 설계 세션.
+
+
+---
+
+## 🔴 사용자 작업 — Gitea 저장소 + webhook (자동배포 마지막 한 칸, 2026-09-13)
+
+**서버 쪽은 전부 끝났다.** 남은 것은 **Gitea 토큰이 필요한 두 가지**뿐이다.
+
+| 완료 | 항목 |
+|---|---|
+| OK | `git init` + 초기 커밋(552파일, `main`) — **`.env`·시크릿 7종 미포함 확인** |
+| OK | `deploy-themeal.sh` 작성(미러 빌드·테스트 게이트·health) |
+| OK | `server.js` 의 `REPOS` 에 `project_TheMeal` 추가 · receiver 재시작 |
+| OK | 서명된 push 이벤트로 **체인 실호출 검증**(200 -> 스크립트 실행 -> 로그 기록) |
+| 대기 | **Gitea 저장소 `project_TheMeal` 생성** <- 토큰 필요 |
+| 대기 | **webhook 등록 + Actions 비활성화** <- 토큰 필요 |
+| 대기 | `git remote add origin` + 첫 push |
+
+### 사용자가 실행할 것
+
+`<TOKEN>` 에 **write:repository 권한 PAT** 를 넣는다(Gitea -> 설정 -> 애플리케이션 -> 토큰 생성).
+
+```bash
+TOKEN=<여기에_PAT>
+SECRET=$(cat /home/brownjeon/.local/webhook-deploy/.secret)
+G=http://192.168.219.154:3000/api/v1
+
+# 1) 저장소 생성 (비공개)
+curl -sS -X POST -u "brownjeon:$TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"project_TheMeal","private":true,"auto_init":false}' $G/user/repos
+
+# 2) webhook 등록
+curl -sS -X POST -u "brownjeon:$TOKEN" -H "Content-Type: application/json" \
+  -d "{\"type\":\"gitea\",\"config\":{\"url\":\"http://125.177.194.26:9999/deploy/project_TheMeal\",\"content_type\":\"json\",\"secret\":\"$SECRET\",\"http_method\":\"POST\"},\"events\":[\"push\"],\"branch_filter\":\"main\",\"active\":true}" \
+  $G/repos/brownjeon/project_TheMeal/hooks
+
+# 3) Actions 비활성화 (빨간 X UI 방지)
+curl -sS -X PATCH -u "brownjeon:$TOKEN" -H "Content-Type: application/json" \
+  -d '{"has_actions":false}' $G/repos/brownjeon/project_TheMeal
+
+# 4) 첫 push
+cd /home/brownjeon/NFS/homes/brownjeon/project/TheMeal
+git remote add origin http://brownjeon:$TOKEN@192.168.219.154:3000/brownjeon/project_TheMeal.git
+git push -u origin main
+```
+
+**토큰을 알려주면 1~4 를 대신 실행할 수 있다.** 다만 토큰은 채팅에 남으므로, 쓰고 나서
+Gitea 에서 **폐기(revoke)** 하는 편이 낫다.
+
+### 검증 방법
+`git push` 후 `tail -f /home/brownjeon/.local/webhook-deploy/logs/project_TheMeal.log` -
+`>>> OK` 로 끝나면 성공이다. 지금은 원격이 없어 `git fetch origin` 에서 `exit=128` 로 멈춘다
+(그것이 현재 로그의 마지막 줄이고, **정상적인 실패**다).
+
+### 주의 — push 전에 알아 둘 것
+배포 스크립트는 원격 기준으로 작업트리를 되돌리고 추적되지 않는 파일을 청소한다.
+`.env`·`node_modules`·`.next`·android 빌드 산출물은 예외로 보존하지만, **NFS 작업트리에
+커밋되지 않은 변경이 있으면 날아간다.** 배포는 커밋된 것만 반영한다는 뜻이다.
