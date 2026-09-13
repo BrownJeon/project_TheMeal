@@ -17,7 +17,7 @@ import { beginFlow, slotByHour, type Flow } from './mealFlow'
 import Toast, { useToast } from '@/components/common/Toast'
 import { apiGet, errorMessage } from '@/components/common/api'
 import { buildSlotGroups, type SlotRow } from '@/components/common/dayRows'
-import { setRowEaten } from '@/components/common/mealActions'
+import { useEatenToggle } from '@/components/common/useEatenToggle'
 import {
   fmtMonthDay,
   fmtNum,
@@ -52,7 +52,6 @@ export default function CalendarScreen() {
   const [day, setDay] = useState<DaySummaryDto | null>(null)
   const [dayLoading, setDayLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [pendingKey, setPendingKey] = useState<string | null>(null)
   const [sheet, setSheet] = useState<SheetTarget | null>(null)
   /**
    * 레시피로 기록한 뒤 이어지는 시트(평가 → 재료 차감 제안). **값 하나로 관리**한다 —
@@ -120,28 +119,13 @@ export default function CalendarScreen() {
     await Promise.all([loadDay(selected, true), loadDots(cursor.year, cursor.month)])
   }, [selected, cursor, loadDay, loadDots])
 
-  async function onToggle(row: SlotRow) {
-    setPendingKey(row.key)
-    try {
-      // 하루치는 변경 응답에 실려 온다. 월 그리드의 점은 별도 조회라 함께 다시 받는다 —
-      // 점만 옛 상태로 남으면 같은 날이 달력 위아래에서 다르게 보인다.
-      const next = await setRowEaten(row, !row.eaten)
-      if (next) setDay(next)
-      if (cursor) await loadDots(cursor.year, cursor.month)
-      if (!next) await refresh()
-      show(
-        row.eaten
-          ? row.plan
-            ? `'${row.name}' 기록을 해제했어요 · 계획만 남습니다`
-            : `'${row.name}' 기록을 지웠습니다`
-          : `'${row.name}' 먹은 것으로 기록했어요`,
-      )
-    } catch (e) {
-      show(errorMessage(e))
-    } finally {
-      setPendingKey(null)
-    }
-  }
+  // 먹음 토글은 **홈과 공유하는 훅**이 처리한다 — 계획이 없는 기록을 끄는 것은 삭제라
+  // 두 번 묻는다(사용자 보고 2026-09-13). 훅 머리말에 재현과 근거가 있다.
+  const { toggle: onToggle, pendingKey } = useEatenToggle({
+    onDay: setDay,
+    onReload: refresh,
+    show,
+  })
 
   function openRow(row: SlotRow) {
     if (!selected) return

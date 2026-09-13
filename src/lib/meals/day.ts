@@ -47,6 +47,7 @@ export { RATING_MAX, RATING_MIN, RATING_STEP } from '@/lib/recipes/taxonomy'
 // `RATING_MIN` 은 재-export 만 하고 이 파일에서는 쓰지 않는다(0 비교를 상수로 감싸면
 // 오히려 읽기 어렵다). 값 import 에서는 빼 둔다.
 import { RATING_MAX, RATING_STEP } from '@/lib/recipes/taxonomy'
+import { removeStoredFiles } from '@/lib/storage/removeStored'
 
 export function parseSlot(value: unknown): MealSlot {
   if (typeof value !== 'string' || !MEAL_SLOTS.includes(value as MealSlot)) {
@@ -484,18 +485,32 @@ export async function deleteMealLog(
   userId: string,
   logId: string,
 ): Promise<{ date: string } | null> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const log = await tx.mealLog.findFirst({
       where: { id: logId, userId },
-      select: { id: true, date: true, mealPlanId: true },
+      select: { id: true, date: true, mealPlanId: true, photoPath: true },
     })
     if (!log) return null
     await tx.mealLog.delete({ where: { id: log.id } })
     if (log.mealPlanId !== null) {
       await tx.mealPlan.updateMany({ where: { id: log.mealPlanId, userId }, data: { eaten: false } })
     }
-    return { date: fromDbDate(log.date) }
+    return { date: fromDbDate(log.date), photoPath: log.photoPath }
   })
+  if (result === null) return null
+
+  // **사진도 함께 지운다** — `deleteRecipe` 가 영상·썸네일에 대해 하는 것과 같은 이유다:
+  // 행만 지우면 **아무도 참조하지 않는 파일이 디스크에만 쌓인다**(사진 한 장이 최대 12MB).
+  // 2026-09-13 실측으로 확인한 구멍이다 — 기록을 지웠는데 파일은 그대로 남아 있었다.
+  //
+  // ⚠️ **트랜잭션 밖에서** 지운다. 안에서 지우면 뒤늦은 롤백에 파일만 사라져 되돌릴 수 없다.
+  // ⚠️ **다른 기록이 같은 사진을 쓰면 건드리지 않는다.** 같은 추정에서 두 번 저장하면
+  //    두 기록이 한 파일을 가리킬 수 있고, 그때 지우면 **남은 기록의 사진이 깨진다.**
+  if (result.photoPath !== null) {
+    const stillUsed = await prisma.mealLog.count({ where: { userId, photoPath: result.photoPath } })
+    if (stillUsed === 0) await removeStoredFiles([result.photoPath])
+  }
+  return { date: result.date }
 }
 
 export interface MealPlanPatch {

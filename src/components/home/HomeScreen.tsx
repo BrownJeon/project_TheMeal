@@ -16,8 +16,8 @@ import RecentRecipesRail from './RecentRecipesRail'
 import ExpiringSoon from './ExpiringSoon'
 import Toast, { useToast } from '@/components/common/Toast'
 import { apiGet, errorMessage } from '@/components/common/api'
-import { buildSlotGroups, type SlotRow } from '@/components/common/dayRows'
-import { setRowEaten } from '@/components/common/mealActions'
+import { buildSlotGroups } from '@/components/common/dayRows'
+import { useEatenToggle } from '@/components/common/useEatenToggle'
 import { fmtMonthDay, fmtNum, todayIso } from '@/components/common/format'
 import { ErrorBlock, LoadingBlock, Section, SectionHeader } from '@/components/common/ui'
 import type { DaySummaryDto } from '@/types/api'
@@ -50,7 +50,6 @@ export default function HomeScreen() {
   const [day, setDay] = useState<DaySummaryDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [pendingKey, setPendingKey] = useState<string | null>(null)
   const { message, show } = useToast()
 
   useEffect(() => setDate(todayIso()), [])
@@ -71,28 +70,14 @@ export default function HomeScreen() {
     if (date) void load(date)
   }, [date, load])
 
-  async function onToggle(row: SlotRow) {
-    if (!date) return
-    setPendingKey(row.key)
-    try {
-      // 변경 응답에 그날 요약이 실려 온다 — 그걸 그대로 그린다(다시 조회하지 않고,
-      // 화면에서 더하지도 않는다). 혹시 못 받으면 그때만 다시 조회한다.
-      const next = await setRowEaten(row, !row.eaten)
-      if (next) setDay(next)
-      else await load(date, true)
-      show(
-        row.eaten
-          ? row.plan
-            ? `'${row.name}' 기록을 해제했어요 · 계획만 남습니다`
-            : `'${row.name}' 기록을 지웠습니다`
-          : `'${row.name}' 먹은 것으로 기록했어요`,
-      )
-    } catch (e) {
-      show(errorMessage(e))
-    } finally {
-      setPendingKey(null)
-    }
-  }
+  // 달력과 **같은 훅**을 쓴다 — 한쪽만 고치면 조용히 어긋난다(mealActions 머리말).
+  const { toggle: onToggle, pendingKey } = useEatenToggle({
+    onDay: setDay,
+    onReload: async () => {
+      if (date) await load(date, true)
+    },
+    show,
+  })
 
   return (
     <>

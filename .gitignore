@@ -4,6 +4,8 @@
 /out/
 /build
 /coverage
+# tsc 증분 캐시 — 빌드마다 바뀌어 매 커밋에 섞인다(내용은 로컬 절대경로 목록이다)
+/tsconfig.tsbuildinfo
 
 # env & secrets
 .env
