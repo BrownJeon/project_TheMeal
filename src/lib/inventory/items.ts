@@ -27,6 +27,8 @@ import { DEFAULT_UNIT } from '@/lib/recipes/taxonomy'
 import {
   INVENTORY_ITEM_SELECT,
   MEMO_MAX,
+  nutritionColumns,
+  parseIngredientNutrition,
   parseLocation,
   parseName,
   parseNullableDate,
@@ -118,6 +120,9 @@ export async function createInventoryItem(
   const purchasedAt = parseNullableDate(body.purchasedAt ?? null, 'purchasedAt')
   const memo = parseNullableText(body.memo ?? null, 'memo', MEMO_MAX)
   const unitPrice = unitPriceFrom(parseTotalPrice(body.totalPrice), quantity)
+  // 이름 검색·바코드·라벨 사진 중 어디서 왔든 **같은 모양**으로 들어온다(task-015).
+  // 안 보냈으면(`undefined`) 비운 채로 저장한다 — 빈 영양이 정상 상태다.
+  const nutrition = parseIngredientNutrition(body.nutrition) ?? null
 
   const created = await prisma.$transaction(async (tx) => {
     const item = await tx.inventoryItem.create({
@@ -132,6 +137,7 @@ export async function createInventoryItem(
         purchasedAt: purchasedAt === null ? null : toDbDate(purchasedAt, 'purchasedAt'),
         memo,
         unitPrice,
+        ...nutritionColumns(nutrition),
       },
       select: { id: true },
     })
@@ -197,6 +203,12 @@ export async function updateInventoryItem(
     data.purchasedAt = value === null ? null : toDbDate(value, 'purchasedAt')
   }
   if (body.memo !== undefined) data.memo = parseNullableText(body.memo, 'memo', MEMO_MAX)
+  // 영양은 **다섯 칸이 한 덩어리**다 — 키가 왔을 때만, 그리고 통째로 바꾼다(`null` 이면
+  // 통째로 비운다). 한 칸만 고치는 길을 열면 "칼로리만 남고 기준량이 사라진" 행이 생기고,
+  // 그 행은 합계에서 곱할 근거 없이 세어진다(판단 ①).
+  if (body.nutrition !== undefined) {
+    Object.assign(data, nutritionColumns(parseIngredientNutrition(body.nutrition) ?? null))
+  }
 
   const nextUnit = body.unit === undefined ? null : parseUnit(body.unit)
   const quantityGiven = body.quantity !== undefined && body.quantity !== null

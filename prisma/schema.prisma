@@ -285,6 +285,41 @@ model InventoryItem {
   unitPrice      Decimal?        @db.Decimal(12, 2)
   /// 장보기 완료로 들어온 재고인지 — 완료 상태를 되돌릴 때 전량 재계산 대상 식별용(§7-3)
   shoppingListId String?
+
+  /// ── 1단위당 영양 + 기준량 + 출처 (task-015) ────────────────────────────────
+  ///
+  /// `RecipeIngredient` 와 **같은 모양·같은 이름**이다(task-014 판단 ② · task-015 판단 ②).
+  /// 레시피 재료가 이 값을 물려받으므로(판단 ⑤) 두 곳의 저장 기준이 다르면 물려받을 때
+  /// 환산이 갈라진다.
+  ///
+  /// ⚠️ **`perUnit*` 은 `nutritionBasisUnit` 1개당 값이다 — `unit`(재고 단위) 1개당이 아니다.**
+  /// 라벨은 `100g당` 이라고 적는데 재고는 `1개` 로 셀 수 있고, `우유 1개` 가 몇 ml 인지는
+  /// 우리가 알 방법이 없다(`lib/inventory/convert.ts` 가 계열을 넘지 않는 이유와 같다).
+  /// 기준을 **읽은 쪽에 묶어 두면** 값이 원문 그대로 남고, 환산은 쓰는 쪽(레시피 재료)에서
+  /// 할 수 있을 때만 한다 — 못 하면 물려받지 않는다. 저장 시점에 `개` 로 억지 환산하면
+  /// 되돌릴 근거가 사라진다.
+  ///
+  /// 소수 4자리까지 의미가 있다(밥 1g당 탄수화물 0.3524g) — `RecipeIngredient` 와 같은 이유.
+  perUnitCalories      Float?
+  perUnitCarbG         Float?
+  perUnitProteinG      Float?
+  perUnitFatG          Float?
+  /// 출처가 선언한 **기준량과 그 단위** — `100g당` 이면 100·`g`, `1회 제공량 30g` 이면 30·`g`.
+  ///
+  /// **기준 없는 숫자는 의미가 없다**(판단 ①). 한국 영양성분표는 `총 내용량` · `1회 제공량` ·
+  /// `100g당` 중 무엇 기준인지를 따로 적는데, 1회 제공량 기준을 100g 기준으로 잘못 읽으면
+  /// 값이 3배 넘게 틀어지고 그 값이 레시피 합산·분석·리포트까지 그대로 흘러간다.
+  /// 그래서 위 네 칸과 이 두 칸은 **함께 차거나 함께 빈다**(앱이 강제한다).
+  nutritionBasisAmount Float?
+  nutritionBasisUnit   String?         @db.VarChar(20)
+  /// 이 수치를 **어디서 가져왔는가**(§8-1). `제품 라벨 · 1회 제공량` · `식품안전나라` ·
+  /// `openfoodfacts` 처럼 사람이 읽는 문자열이다 — 출처마다 편차가 커서 고칠지 말지는
+  /// 사용자가 판단해야 한다. 손으로 적은 값이면 `null` 이고 화면은 `직접 입력` 으로 쓴다.
+  ///
+  /// 앱 검증 상한은 80자(`NUTRITION_SOURCE_MAX`)다. 컬럼을 더 넓게 잡는 이유는
+  /// `RecipeIngredient.nutritionSource` 와 같다 — 좁으면 검증을 통과한 값이 500 이 된다.
+  nutritionSource      String?         @db.VarChar(120)
+
   updatedAt      DateTime        @updatedAt
   createdAt      DateTime        @default(now())
 

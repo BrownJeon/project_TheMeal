@@ -11,6 +11,9 @@
  */
 import type { InventoryItemDto, InventorySort, RecipeCostDto } from '@/types/api'
 import { DOW, fmtNum, parseIso, todayIso } from '@/components/common/format'
+// 기준 문구는 **화면 세 곳이 같은 함수**를 쓴다(등록 시트·재고 행·레시피 재료 줄).
+// 각자 조립하면 같은 값이 `100g 기준` 과 `100g당` 으로 갈라져 읽힌다.
+import { describeBasis } from '@/lib/inventory/nutrition'
 
 /** `0.25` 는 그대로, `1.0` 은 `1` 로. 재고 수량은 정수가 훨씬 많다(데모 `qf`). */
 export function fmtQty(n: number): string {
@@ -55,12 +58,37 @@ export function expiryText(iso: string, today: string = todayIso()): string {
   return `${yearPrefix}${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}까지`
 }
 
-/** 재고 행 둘째 줄: `2개 · 3,600원 · 9/17까지`. **총액은 서버가 준 `totalPrice` 그대로.** */
+/**
+ * `100g 기준 350kcal` — **기준과 숫자를 늘 함께 적는다**(task-015 판단 ①).
+ *
+ * 🔴 `350kcal` 만 적으면 의미가 없다. `100g당` 인지 `1회 제공량 30g` 인지에 따라 같은
+ * 숫자가 3배 넘게 다른 값을 뜻하고, 어느 쪽인지는 **행에서는 확인할 방법이 없다.**
+ *
+ * 저장된 값은 `basisUnit` **1개당**이라 여기서 기준량을 다시 곱해 라벨에 인쇄돼 있던
+ * 숫자를 되돌린다(`lib/inventory/nutrition.fromPerUnit` 과 같은 산술이지만, 행에 필요한
+ * 것은 칼로리 하나뿐이라 네 칸을 다 만들지 않는다).
+ */
+export function nutritionMetaText(item: InventoryItemDto): string | null {
+  const n = item.nutrition
+  if (!n) return null
+  const basis = describeBasis(null, n.basisAmount, n.basisUnit)
+  return `${basis} ${fmtNum(n.perUnit.calories * n.basisAmount)}kcal`
+}
+
+/**
+ * 재고 행 둘째 줄: `2개 · 3,600원 · 9/17까지 · 100g 기준 350kcal`.
+ * **총액은 서버가 준 `totalPrice` 그대로.**
+ *
+ * 영양을 **맨 뒤에** 붙이는 것은 의도다 — 행은 한 줄로 잘리므로 좁은 폭에서 먼저 사라질
+ * 것을 고르는 일이고, 수량·금액·기한이 냉장고를 볼 때 먼저 필요한 값이다.
+ */
 export function itemMetaText(item: InventoryItemDto, today: string = todayIso()): string {
   const parts = [qtyUnit(item.quantity, item.unit)]
   // 단가를 모르면 `totalPrice` 가 null 이다 — 0 원으로 적으면 "공짜"로 읽힌다(계약).
   if (item.totalPrice !== null) parts.push(`${fmtNum(item.totalPrice)}원`)
   if (item.expiresAt) parts.push(expiryText(item.expiresAt, today))
+  const nutrition = nutritionMetaText(item)
+  if (nutrition !== null) parts.push(nutrition)
   return parts.join(' · ')
 }
 

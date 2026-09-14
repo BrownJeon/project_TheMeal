@@ -31,7 +31,9 @@ import {
   type ParsedIngredient,
   type RecipeScalars,
 } from '@/lib/recipes/dto'
-import { loadInventoryIndex } from '@/lib/recipes/match'
+import { loadInventoryIndex, matchInventoryRow } from '@/lib/recipes/match'
+import { inheritIngredientNutrition } from '@/lib/recipes/inherit'
+import { normalizeIngredientName } from '@/lib/recipes/normalize'
 // 공유 산출물 정리(Phase 7). 이 방향만 있다 — `lib/share/*` 는 레시피 서비스를 부르지 않는다.
 import { recipeShareAssetPaths } from '@/lib/share/service'
 
@@ -86,6 +88,52 @@ function ingredientRows(recipeId: string, ingredients: readonly ParsedIngredient
 // 화면이 보낸 `calories` 를 그대로 저장하면 화면의 산술 버그가 곧 DB 가 된다
 // (Phase 6 에서 클라이언트 합계를 그대로 저장한 것이 reviewer HIGH 로 잡혔고, 그 교훈의
 //  결과가 `meals/day.ts` 의 `macrosFromItems` 다 — 여기서도 같은 규칙을 지킨다).
+
+// ── 냉장고 → 재료 영양 물려받기 (task-015 판단 ⑤) ───────────────────────
+//
+// **비어 있는 줄만** 채운다. 이미 값이 있으면 손대지 않는다 — 사용자가 손으로 고친 값이
+// 저장할 때마다 조용히 바뀌면 안 된다. 규칙과 환산은 `lib/recipes/inherit.ts`(순수)에 있고
+// 여기서는 **재고를 한 번 읽어** 그 함수에 넘기는 일만 한다.
+//
+// 저장 경로 세 곳(직접 입력·수정·AI 초안)이 전부 이 함수를 지난다. 한 곳만 빠뜨리면
+// "등록할 때는 채워지는데 수정하면 비는" 종류의 어긋남이 생긴다.
+
+/**
+ * 재고를 읽어 빈 재료 영양을 채운다. **트랜잭션 밖에서** 부른다 — 조회 한 번을 트랜잭션
+ * 안에 넣으면 NAS DB 가 느릴 때 Prisma 의 5초 상한을 그만큼 더 빨리 태운다.
+ *
+ * 채울 것이 없으면 **재고를 읽지도 않는다**(모든 줄에 이미 영양이 있는 흔한 경우).
+ */
+async function withInventoryNutrition(
+  userId: string,
+  ingredients: ParsedIngredient[] | undefined,
+  /**
+   * **이미 저장돼 있던 재료 이름**(정규화). 수정 경로만 넘긴다.
+   *
+   * ── 🔴 "비어 있음"에는 두 가지가 있다 (Leader, 2026-09-14) ─────────────────
+   * 판단 ⑤ 는 *"비어 있을 때만 채운다"* 인데, 그것만으로는 **사용자가 일부러 비운 것**과
+   * **아직 안 채운 것**이 구별되지 않는다. 소금·물처럼 세고 싶지 않은 재료를 비워 두면
+   * 저장할 때마다 냉장고 값이 다시 들어오고, 사용자는 지우고 저장하고 지우기를 반복하게
+   * 된다 — **이길 수 없는 싸움**이다. 판단 ⑤ 의 글자는 지켰지만 뜻("사용자가 손으로 고친
+   * 값이 조용히 바뀌면 안 된다")을 어긴다.
+   *
+   * 그래서 **새로 생긴 줄만** 채운다. 이미 있던 이름이면 비어 있어도 손대지 않는다.
+   * "등록할 때 거들어 준다"는 목적은 그대로 살아 있다.
+   */
+  keepEmptyFor?: ReadonlySet<string>,
+): Promise<ParsedIngredient[] | undefined> {
+  if (ingredients === undefined || ingredients.length === 0) return ingredients
+  if (ingredients.every((item) => item.perUnit !== undefined && item.perUnit !== null)) return ingredients
+
+  const index = await loadInventoryIndex(userId)
+  if (index.entries.length === 0) return ingredients
+  return inheritIngredientNutrition(ingredients, (key) => {
+    const normalized = normalizeIngredientName(key)
+    // 예전에도 있던 줄인데 지금 비어 있다 → **사용자가 비운 것**이다. 채우지 않는다.
+    if (keepEmptyFor?.has(normalized) === true) return null
+    return matchInventoryRow(index, normalized)?.nutrition ?? null
+  }).ingredients
+}
 
 /** 합산에 필요한 두 칸만 뽑는다 — 합계를 내는 쪽은 이름·단위를 볼 이유가 없다. */
 function toNutritionRows(ingredients: readonly ParsedIngredient[]): IngredientNutritionRow[] {
@@ -199,8 +247,13 @@ export async function createRecipe(
   userId: string,
   body: Record<string, unknown>,
 ): Promise<RecipeDetailDto> {
-  const { scalars, ingredients } = parseRecipeBody(body, 'create')
+  const { scalars, ingredients: parsed } = parseRecipeBody(body, 'create')
   if (scalars.title === undefined) throw new InvalidInputError('제목을 입력하세요')
+
+  // **냉장고 값을 먼저 물려받는다**(판단 ⑤) — 합계를 내기 **전**이어야 한다. 뒤로 미루면
+  // 방금 물려받은 재료가 `영양칸에 넣기` 합계에서 빠져, 화면에는 값이 보이는데 레시피
+  // 영양칸만 비는 상태가 된다.
+  const ingredients = await withInventoryNutrition(userId, parsed)
 
   // **재료 합계를 먼저 반영한다** — 아래 칼로리 필수 검사보다 앞이어야 한다. 사용자가
   // `영양칸에 넣기` 로 칼로리를 채웠는데 그 값이 아직 스칼라에 없다는 이유로 400 이 나면,
@@ -317,6 +370,10 @@ export async function createRecipeFromDraft(userId: string, draft: RecipeDraftSa
   const aiFilled: AiFilledField[] =
     draft.aiFilled ?? AI_FILLED_FIELDS.filter((field) => draft[field] !== null && draft[field] !== undefined)
 
+  // URL 인제스트·바코드 초안은 재료 영양이 비어 있다 — 냉장고에 같은 이름이 있으면
+  // 그 값을 물려받는다(판단 ⑤). 없으면 예전처럼 빈 채로 저장된다.
+  const ingredients = (await withInventoryNutrition(userId, draft.ingredients)) ?? draft.ingredients
+
   const recipeId = await prisma.$transaction(async (tx) => {
     const created = await tx.recipe.create({
       data: {
@@ -344,8 +401,8 @@ export async function createRecipeFromDraft(userId: string, draft: RecipeDraftSa
       },
       select: { id: true },
     })
-    if (draft.ingredients.length > 0) {
-      await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, draft.ingredients) })
+    if (ingredients.length > 0) {
+      await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, ingredients) })
     }
     return created.id
   })
@@ -400,8 +457,22 @@ export async function updateRecipe(
   recipeId: string,
   body: Record<string, unknown>,
 ): Promise<RecipeDetailDto | null> {
-  const { scalars, ingredients } = parseRecipeBody(body, 'patch')
+  const { scalars, ingredients: parsed } = parseRecipeBody(body, 'patch')
   const apply = parseApplyIngredientNutrition(body)
+  // 물려받기는 **새로 생긴 줄만**(판단 ⑤ 보강). 이미 있던 이름은 비어 있어도 그대로 둔다 —
+  // 사용자가 일부러 비운 값이 저장할 때마다 되살아나면 안 된다. 트랜잭션 밖에서 먼저 끝낸다.
+  const previousNames =
+    parsed === undefined
+      ? undefined
+      : new Set(
+          (
+            await prisma.recipeIngredient.findMany({
+              where: { recipe: { id: recipeId, userId } },
+              select: { normalizedName: true },
+            })
+          ).map((row) => row.normalizedName),
+        )
+  const ingredients = await withInventoryNutrition(userId, parsed, previousNames)
 
   // 검증은 트랜잭션 **밖**에서 먼저 끝낸다 — 잘못된 본문 때문에 트랜잭션을 열 이유가 없다.
   const extras: Prisma.RecipeUpdateInput = {}

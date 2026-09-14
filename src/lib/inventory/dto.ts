@@ -10,10 +10,12 @@
 import type { Prisma } from '@prisma/client'
 import type {
   DiscardReason,
+  IngredientNutritionDto,
   InventoryEventDto,
   InventoryEventType,
   InventoryItemDto,
   InventorySort,
+  Macros,
   ShoppingItemDto,
   ShoppingListDto,
   StorageLocation,
@@ -22,6 +24,13 @@ import { DISCARD_REASONS, STORAGE_LOCATIONS, discardNeedsNote } from '@/types/ap
 import { InvalidInputError, fromDbDate, isDateString, toDbDate, todayKst } from '@/lib/dates'
 import { INGREDIENT_NAME_MAX, cleanDisplayName } from '@/lib/recipes/normalize'
 import { DEFAULT_UNIT } from '@/lib/recipes/taxonomy'
+import { AMOUNT_MAX, NUTRITION_SOURCE_MAX, PER_UNIT_DIGITS } from '@/lib/recipes/dto'
+import { MAX_CALORIES, MAX_MACRO_GRAM } from '@/lib/nutrition/macros'
+// 저장된 칸 → DTO 환산은 **순수 모듈**에 둔다(`lib/recipes/match.ts` 도 같은 함수를 쓰는데,
+// 그쪽이 이 파일을 import 하면 `match → inventory/dto → recipes/dto → match` 순환이 된다).
+import { readStoredNutrition } from '@/lib/inventory/nutrition'
+
+export { readStoredNutrition }
 
 // ── 길이·범위 한계 ──────────────────────────────────────────────────────
 //
@@ -88,6 +97,13 @@ export const INVENTORY_ITEM_SELECT = {
   purchasedAt: true,
   memo: true,
   unitPrice: true,
+  perUnitCalories: true,
+  perUnitCarbG: true,
+  perUnitProteinG: true,
+  perUnitFatG: true,
+  nutritionBasisAmount: true,
+  nutritionBasisUnit: true,
+  nutritionSource: true,
   createdAt: true,
 } as const
 
@@ -101,6 +117,15 @@ export interface InventoryItemRow {
   purchasedAt: Date | null
   memo: string | null
   unitPrice: Prisma.Decimal | null
+  /** 1단위당 영양 다섯 칸(task-015). **선택 필드**로 둔 이유는 `match.IngredientRow` 와
+   *  같다 — 영양 칸을 읽지 않는 기존 호출부(테스트 포함)가 이 타입을 만들 수 있어야 한다. */
+  perUnitCalories?: number | null
+  perUnitCarbG?: number | null
+  perUnitProteinG?: number | null
+  perUnitFatG?: number | null
+  nutritionBasisAmount?: number | null
+  nutritionBasisUnit?: string | null
+  nutritionSource?: string | null
   createdAt: Date
 }
 
@@ -121,6 +146,9 @@ export function toInventoryItem(row: InventoryItemRow, today: string): Inventory
     // (0 원은 "공짜"로 합산돼 재료 총액을 조용히 틀리게 만든다).
     totalPrice: unitPrice === null ? null : Math.round(unitPrice * row.quantity),
     dday: dDayOf(expiresAt, today),
+    // 파생이 아니라 저장값이다 — 다만 **다섯 칸이 함께 차거나 함께 빈다**는 규칙은 읽는
+    // 쪽에서 다시 강제한다(`readStoredNutrition`).
+    nutrition: readStoredNutrition(row),
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -315,6 +343,109 @@ export function parseTotalPrice(value: unknown, field = 'totalPrice'): number | 
 export function unitPriceFrom(totalPrice: number | null, quantity: number): number | null {
   if (totalPrice === null || !Number.isFinite(quantity) || quantity <= 0) return null
   return Math.round((totalPrice / quantity) * 100) / 100
+}
+
+// ── 영양 입력 (task-015) ────────────────────────────────────────────────
+
+/** 값 하나 — 숫자·유한·0 이상·상한 이하. 자릿수는 저장 자릿수에 맞춰 접는다. */
+function parseNutritionNumber(value: unknown, field: string, max: number, digits: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new InvalidInputError(`${field} 는 숫자여야 합니다`)
+  }
+  if (value < 0) throw new InvalidInputError(`${field} 는 0 이상이어야 합니다`)
+  if (value > max) throw new InvalidInputError(`${field} 는 ${max} 이하여야 합니다`)
+  const f = 10 ** digits
+  return Math.round(value * f) / f
+}
+
+/**
+ * 재고 한 줄의 영양. **다섯 칸이 함께 차거나 함께 빈다**(판단 ①·⑥).
+ *
+ * - `undefined`(키 없음) → `undefined`. 부분 수정에서 "손대지 않는다"는 뜻이다.
+ * - `null`              → `null`. **지운다.** 출처를 잘못 붙였을 때 비울 길이 있어야 한다.
+ * - 객체                → 다섯 칸을 전부 검사한다. 하나라도 없으면 **400 이다.**
+ *
+ * 🔴 **기준량 없는 값은 받지 않는다.** `perUnit` 만 오면 그 숫자가 어느 양 기준인지 알 수
+ * 없고, 레시피 재료가 물려받을 때 곱할 근거가 사라진다 — 기준을 잘못 짚은 값은 3배 넘게
+ * 틀어지면서도 화면에서는 그럴듯해 보인다(판단 ①). 그래서 부분 입력은 조용히 접지 않고
+ * 400 으로 되받는다: 누른 사람이 있으니 400 이 되돌아갈 자리가 있다.
+ *
+ * `perUnit` 상한은 레시피 재료와 같은 값을 쓰지만 **여기는 1단위당**이다. `1통` 처럼 단위가
+ * 클 때 한 줄이 상한 가까이 갈 수 있으므로 상한 자체를 좁히지 않는다.
+ */
+export function parseIngredientNutrition(
+  value: unknown,
+  field = 'nutrition',
+): IngredientNutritionDto | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new InvalidInputError(`${field} 는 객체이거나 null 이어야 합니다`)
+  }
+  const raw = value as Record<string, unknown>
+
+  const perUnitRaw = raw.perUnit
+  if (perUnitRaw === undefined || perUnitRaw === null || typeof perUnitRaw !== 'object' || Array.isArray(perUnitRaw)) {
+    throw new InvalidInputError(`${field}.perUnit 은 객체여야 합니다`)
+  }
+  const pu = perUnitRaw as Record<string, unknown>
+  const read = (key: keyof Macros, max: number): number => {
+    if (pu[key] === undefined || pu[key] === null) {
+      throw new InvalidInputError(
+        `${field}.perUnit 은 calories·carbG·proteinG·fatG 를 모두 담아야 합니다(빠진 값: ${key})`,
+      )
+    }
+    return parseNutritionNumber(pu[key], `${field}.perUnit.${key}`, max, PER_UNIT_DIGITS)
+  }
+  const perUnit: Macros = {
+    calories: read('calories', MAX_CALORIES),
+    carbG: read('carbG', MAX_MACRO_GRAM),
+    proteinG: read('proteinG', MAX_MACRO_GRAM),
+    fatG: read('fatG', MAX_MACRO_GRAM),
+  }
+
+  // 기준량은 **0 일 수 없다.** 0 이면 `perUnit × basisAmount` 가 0 이 되어 라벨에 인쇄돼
+  // 있던 숫자를 되돌려 보여줄 수 없고, 애초에 0 으로 나눠서 만들 수 있는 값도 아니다.
+  const basisAmount = parseNutritionNumber(raw.basisAmount, `${field}.basisAmount`, AMOUNT_MAX, 3)
+  if (basisAmount <= 0) {
+    throw new InvalidInputError(`${field}.basisAmount 는 0 보다 커야 합니다 — 기준 없는 숫자는 쓸 수 없습니다`)
+  }
+  const basisUnit = parseNullableText(raw.basisUnit ?? null, `${field}.basisUnit`, UNIT_MAX)
+  if (basisUnit === null) {
+    throw new InvalidInputError(`${field}.basisUnit 을 입력하세요 — 기준량의 단위(g·ml·개)가 필요합니다`)
+  }
+
+  return {
+    perUnit,
+    basisAmount,
+    basisUnit,
+    // 출처가 없으면 **직접 입력**이다(화면이 그렇게 표시한다). 빈 문자열도 null 로 접는다.
+    source: parseNullableText(raw.source ?? null, `${field}.source`, NUTRITION_SOURCE_MAX),
+  }
+}
+
+/** 저장용 컬럼 묶음 — `null` 이면 다섯 칸을 전부 비운다(부분적으로 남기지 않는다). */
+export function nutritionColumns(nutrition: IngredientNutritionDto | null) {
+  if (nutrition === null) {
+    return {
+      perUnitCalories: null,
+      perUnitCarbG: null,
+      perUnitProteinG: null,
+      perUnitFatG: null,
+      nutritionBasisAmount: null,
+      nutritionBasisUnit: null,
+      nutritionSource: null,
+    }
+  }
+  return {
+    perUnitCalories: nutrition.perUnit.calories,
+    perUnitCarbG: nutrition.perUnit.carbG,
+    perUnitProteinG: nutrition.perUnit.proteinG,
+    perUnitFatG: nutrition.perUnit.fatG,
+    nutritionBasisAmount: nutrition.basisAmount,
+    nutritionBasisUnit: nutrition.basisUnit,
+    nutritionSource: nutrition.source,
+  }
 }
 
 export function parseDiscardReason(value: unknown): DiscardReason {

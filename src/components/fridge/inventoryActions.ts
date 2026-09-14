@@ -9,7 +9,7 @@
  * 호출부는 그 `items` 로 전량 다시 그린다 — 바뀐 행만 갈아 끼우면 되돌리는 경로가 빠진다
  * ([[derived-state-not-incremental]]).
  */
-import { apiDelete, apiGet, apiPatch, apiPost } from '@/components/common/api'
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload, type ApiOptions } from '@/components/common/api'
 import type {
   ConsumeInput,
   DiscardInput,
@@ -21,6 +21,7 @@ import type {
   InventoryMutationDto,
   InventoryPatch,
   InventorySort,
+  NutritionLabelReadDto,
   RecipeCostDto,
   RevertInput,
 } from '@/types/api'
@@ -92,3 +93,39 @@ export const revertDiscard = (eventId: string, input: RevertInput) =>
     `/api/inventory/events/${encodeURIComponent(eventId)}/revert`,
     input,
   )
+
+// ── 영양성분표 사진 읽기 (task-015) ──────────────────────────────────────
+//
+// **URL 입력은 만들지 않는다** — Leader 실측으로 막혔다(쿠팡·SSG 403, 컬리는 200 이지만
+// HTML 에 영양정보가 0건인 클라이언트 렌더링). 대신 **인쇄된 글자를 읽는다**.
+//
+// 이름으로 찾는 길(`POST /api/nutrition/lookup`)은 공용 부품이 이미 갖고 있다
+// (`components/common/nutritionActions.ts` · `NutritionSearchButton`). 여기 있는 것은
+// 라벨 사진 쪽 한 갈래뿐이다.
+
+/**
+ * 서버 `PHOTO_MAX_BYTES`(`lib/analysis/photo.ts`)와 같은 값 — 라벨 사진도 같은 `savePhoto`
+ * 경로를 탄다. 큰 파일을 올리다 실패하는 왕복을 화면에서 먼저 끊는다.
+ */
+export const NUTRITION_LABEL_MAX_BYTES = 12 * 1024 * 1024
+
+/**
+ * 서버 비전 상한 120초 + 재시도 1회(최악 240초) + 여유 15초.
+ *
+ * **서버보다 짧게 끊지 마라** — 먼저 끊으면 서버가 준비한 안내(503 재인증 · 504 시간 초과)
+ * 대신 밋밋한 실패를 보게 된다(Phase 5 에서 화면 60초 / 서버 180초 불일치로 실제로 겪었다).
+ */
+export const NUTRITION_LABEL_TIMEOUT_MS = 255_000
+
+/**
+ * 영양성분표 사진 한 장을 읽는다.
+ *
+ * **빈 결과(`found:false`)는 200 이다**(판단 ①) — 라벨이 아닌 사진이거나 기준량이 안 보이면
+ * 정상적으로 못 읽은 것이고, 화면은 오류가 아니라 **직접 입력**으로 잇는다.
+ * 응답에 사진 경로가 없다 — 서버가 읽고 나서 그 자리에서 지운다.
+ */
+export const readNutritionLabel = (file: File, opts?: ApiOptions): Promise<NutritionLabelReadDto> => {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload<NutritionLabelReadDto>('/api/nutrition/label', form, 'POST', opts)
+}

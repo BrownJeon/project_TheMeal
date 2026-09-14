@@ -32,6 +32,7 @@ import NutritionSearchButton from '@/components/common/NutritionSearchButton'
 import { UNITS, isKnownUnit } from '@/lib/recipes/taxonomy'
 import {
   emptyIngredient,
+  isInherited,
   noteOf,
   type IngredientFillStatus,
   type IngredientRow,
@@ -182,7 +183,13 @@ export default function IngredientRows({
               <div className="line-clamp-2 text-[11px] leading-relaxed [overflow-wrap:anywhere]">
                 {note.warn ? <span className="text-warn">{note.warn}</span> : null}
                 {note.warn && note.source ? <span className="text-ink3"> · </span> : null}
-                {note.source ? <span className="text-ink3">{note.source}</span> : null}
+                {/* **냉장고에서 물려받은 값은 눈에 띄게 둔다**(task-015 판단 ⑤) — 사용자가
+                    적은 적이 없는 값이라, 회색 글씨로 묻히면 어디서 왔는지 보지 않고 저장한다. */}
+                {note.source ? (
+                  <span className={isInherited(row) ? 'text-accent' : 'text-ink3'}>
+                    {note.source}
+                  </span>
+                ) : null}
               </div>
             ) : null}
           </div>

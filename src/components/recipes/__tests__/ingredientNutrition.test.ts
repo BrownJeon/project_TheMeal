@@ -29,6 +29,7 @@ import {
   convertPerUnit,
   emptyIngredient,
   fillEtaMinutes,
+  isInherited,
   isStale,
   noteOf,
   pendingTargets,
@@ -227,6 +228,37 @@ test('출처 앞머리가 네 갈래로 갈린다 — 웹검색 / 저장된 값 
   assert.equal(sourceLabelOf({ ...found, cached: true }), '저장된 값 · 식품안전나라')
   assert.equal(sourceLabelOf({ ...found, nutritionSource: null }), '직접 입력')
   assert.equal(sourceLabelOf(row({})), null)
+})
+
+test('🔴 냉장고에서 물려받은 값은 앞머리를 겹쳐 붙이지 않는다 (task-015)', () => {
+  // 서버(`lib/recipes/inherit.inheritedSource`)가 `냉장고 · <원 출처>` 로 넣어 준다.
+  // `rowFromDto` 는 저장된 값이라 `cached: true` 가 되는데, 그대로 두면
+  // `저장된 값 · 냉장고 · 제품 라벨 · 100g당` 처럼 출처가 두 개인 문장이 된다.
+  const inherited = rowFromDto({
+    id: 'x',
+    order: 1,
+    name: '두부',
+    amount: 200,
+    unit: 'g',
+    note: null,
+    optional: false,
+    owned: true,
+    matchedName: '두부',
+    perUnit: macros(3.5, 0.6, 0.1, 0.08),
+    nutritionSource: '냉장고 · 제품 라벨 · 100g당',
+  })
+  assert.equal(sourceLabelOf(inherited), '냉장고 · 제품 라벨 · 100g당')
+  assert.equal(isInherited(inherited), true)
+
+  // ⚠️ 기준량(`100g당`)은 이 문자열 안에만 남는다 — `RecipeIngredient` 에 기준량 칸이 없다.
+  assert.match(sourceLabelOf(inherited) ?? '', /100g당/)
+
+  // 물려받지 않은 값은 그대로다.
+  const searched = row({ perUnit: macros(1, 0, 0, 0), nutritionSource: '식품안전나라', cached: true })
+  assert.equal(isInherited(searched), false)
+  assert.equal(sourceLabelOf(searched), '저장된 값 · 식품안전나라')
+  // 값이 없으면 물려받은 것도 아니다(출처만 남은 줄은 만들지 않는다).
+  assert.equal(isInherited(row({ nutritionSource: '냉장고 · 제품 라벨' })), false)
 })
 
 test('🔴 404 는 값을 덮지 않는다 — 못 찾음 문구가 붙어도 기존 출처가 남는다', () => {

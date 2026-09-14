@@ -25,6 +25,9 @@
  * 이 파일은 브라우저에서 돈다 — `@/lib/recipes/taxonomy` 와 타입만 import 한다.
  */
 import { DEFAULT_UNIT } from '@/lib/recipes/taxonomy'
+// 서버가 물려받은 값에 붙이는 앞머리. **여기서 문자열을 다시 적지 않는다** — 서버가
+// 바꾸면 화면이 조용히 못 알아보고 `저장된 값 · 냉장고 · …` 처럼 겹쳐 그린다.
+import { INHERITED_SOURCE_PREFIX } from '@/lib/recipes/inherit'
 import type { FillStatus } from '@/components/common/nutritionActions'
 import type { IngredientNutritionRow } from '@/lib/recipes/nutrition'
 import type {
@@ -171,6 +174,12 @@ export function rowFromDto(dto: RecipeIngredientDto): IngredientRow {
 /** 출처 문자열 상한 — 계약(`RecipeIngredientInput.nutritionSource`)이 80자로 못 박았다. */
 export const NUTRITION_SOURCE_MAX = 80
 
+/**
+ * **자기가 이미 출처를 말하는 앞머리들.** `웹검색`·`저장된 값` 을 겹쳐 붙이지 않는다.
+ * `바코드 ` 는 뒤에 번호가 붙으므로 공백까지 포함해 비교한다(`바코드 8801…`).
+ */
+const SELF_DESCRIBING_SOURCES = ['바코드 ', INHERITED_SOURCE_PREFIX] as const
+
 const clampSource = (s: string): string => s.slice(0, NUTRITION_SOURCE_MAX)
 
 /**
@@ -295,16 +304,39 @@ export const hasAmount = (row: IngredientRow): boolean => {
 /**
  * 출처 줄. **`source` 는 반드시 화면에 보여야 한다**(§8-1 계약).
  *
- * 앞머리를 네 갈래로 가른다 — `바코드`(제품 표기값) / `저장된 값`(캐시·DB) /
- * `웹검색`(방금) / `직접 입력`(사용자). 같은 표기로 두면 고칠지 말지의 판단이 갈린다.
+ * 앞머리를 다섯 갈래로 가른다 — `바코드`(제품 표기값) / `냉장고`(재고에서 물려받음) /
+ * `저장된 값`(캐시·DB) / `웹검색`(방금) / `직접 입력`(사용자). 같은 표기로 두면 고칠지
+ * 말지의 판단이 갈린다.
+ *
+ * ── 🔴 `냉장고 · …` 는 **덧붙이지 않고 그대로** 보여 준다 (task-015) ─────────
+ * 서버가 재고의 영양을 물려줄 때 출처 앞에 `냉장고` 를 붙인다(`lib/recipes/inherit.ts`).
+ * 그 문자열은 이미 **어디서 왔는지와 무슨 기준이었는지**를 함께 들고 있다
+ * (`냉장고 · 제품 라벨 · 1회 제공량 30g`). 여기에 `저장된 값 · ` 을 또 얹으면
+ *  ① 앞머리가 두 개가 되어 무엇이 출처인지 흐려지고,
+ *  ② `저장된 값` 은 "전에 웹검색해 둔 값"을 뜻하던 말이라 **물려받은 값과 구분이 사라진다.**
+ * 물려받은 값은 사용자가 손댄 적이 없는 값이라 고칠지 판단하는 근거가 특히 중요하다.
+ *
+ * ⚠️ 기준량(`1회 제공량 30g`)은 **이 문자열 안에만 남는다.** `RecipeIngredient` 에는
+ *    `basisAmount` 칸이 없어서(계약), 여기서 잘라 버리면 무슨 기준이었는지 영영 알 수 없다.
  */
 export function sourceLabelOf(row: IngredientRow): string | null {
   if (row.perUnit === null) return null
   if (row.nutritionSource === null) return '직접 입력'
-  // 바코드 출처는 앞머리를 이미 갖고 있다 — `웹검색 · 바코드 …` 로 겹쳐 붙이지 않는다.
-  if (row.nutritionSource.startsWith('바코드 ')) return row.nutritionSource
+  // 아래 앞머리들은 **자기가 이미 출처를 말한다** — `웹검색 · 바코드 …` 로 겹쳐 붙이지 않는다.
+  if (SELF_DESCRIBING_SOURCES.some((p) => row.nutritionSource?.startsWith(p))) {
+    return row.nutritionSource
+  }
   return `${row.cached ? '저장된 값' : '웹검색'} · ${row.nutritionSource}`
 }
+
+/**
+ * 재고에서 **물려받은 값**인가(task-015 판단 ⑤).
+ *
+ * 화면이 이 줄에 `냉장고` 배지를 붙이거나 안내를 다르게 적을 때 쓴다 — 문자열 비교를
+ * 호출부마다 적으면 서버가 앞머리를 바꾼 날 한쪽만 조용히 어긋난다.
+ */
+export const isInherited = (row: IngredientRow): boolean =>
+  row.perUnit !== null && (row.nutritionSource?.startsWith(INHERITED_SOURCE_PREFIX) ?? false)
 
 export interface IngredientNote {
   /** 사용자가 **할 일이 있는** 문구. 없으면 null. */

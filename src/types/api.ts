@@ -846,6 +846,65 @@ export function discardNeedsNote(reason: DiscardReason): boolean {
   return reason === 'OTHER'
 }
 
+// ── 식재료 영양 (task-015) ─────────────────────────────────────────────
+//
+// **기준 없는 숫자는 의미가 없다**(Leader 판단 ①). 한국 영양성분표는 `총 내용량 500g` ·
+// `1회 제공량 30g` · `100g당` 중 무엇 기준인지를 따로 적는다. 1회 제공량 기준을 100g 기준
+// 으로 잘못 읽으면 값이 3배 넘게 틀어지고, 그 값은 레시피 합산·분석·리포트까지 그대로
+// 흘러간 뒤에는 **어느 기준이었는지 알 방법이 없어 되돌릴 수 없다**(task-014 의 "총량 vs
+// 1인분"과 같은 종류의 실수다).
+//
+// 그래서 영양은 **낱개 숫자 네 개가 아니라 한 덩어리**로 오간다 — 기준량·기준단위·출처가
+// 값과 떨어질 수 없게 묶어 둔다. `perUnit` 만 있고 `basisAmount` 가 없는 상태는 **타입으로**
+// 만들 수 없다.
+
+/** 기준량의 종류 — 한국 영양성분표가 실제로 쓰는 세 가지. */
+export type NutritionBasisKind = 'TOTAL' | 'SERVING' | 'PER_100'
+export const NUTRITION_BASIS_KINDS: NutritionBasisKind[] = ['TOTAL', 'SERVING', 'PER_100']
+/**
+ * 기준 종류만 가리키는 문구. **실제 화면 문구는 `lib/inventory/nutrition.describeBasis` 가
+ * 기준량과 단위를 합쳐 만든다**(`1회 제공량 30g 기준` · `100g당`) — 종류만으로는 `100g당`
+ * 인지 `100ml당` 인지 알 수 없어서, 여기 값만 쓰면 문구가 반쪽이 된다.
+ */
+export const NUTRITION_BASIS_LABEL: Record<NutritionBasisKind, string> = {
+  TOTAL: '총 내용량',
+  SERVING: '1회 제공량',
+  PER_100: '100g(ml)당',
+}
+
+/**
+ * 식재료 한 줄의 영양 — **다섯 칸이 함께 차거나 함께 빈다.**
+ *
+ * ## 🔴 `perUnit` 은 **`basisUnit` 1개당**이다
+ *
+ * `InventoryItemDto.unit`(재고를 세는 단위) 1개당이 **아니다.** 라벨은 `100g당` 이라고
+ * 적는데 재고는 `우유 1개` 로 셀 수 있고, `1개` 가 몇 ml 인지는 우리가 알 방법이 없다
+ * (`lib/inventory/convert.ts` 가 계열을 넘지 않는 이유와 같다). 저장 시점에 `개` 로 억지
+ * 환산하면 되돌릴 근거가 사라지므로, **읽은 기준 그대로** 들고 있다가 쓰는 쪽(레시피
+ * 재료)에서 환산할 수 있을 때만 환산한다 — 못 하면 물려받지 않는다.
+ *
+ * 예) `1회 제공량 30g · 150kcal` 라벨
+ *   → `basisAmount: 30`, `basisUnit: 'g'`, `perUnit.calories: 5`(1g당)
+ *   → 화면은 `perUnit × basisAmount` 로 **라벨에 인쇄된 그 숫자**를 그대로 되돌려 보여준다.
+ */
+export interface IngredientNutritionDto {
+  /** **`basisUnit` 1개당** 값(총량도, 재고 `unit` 1개당도 아니다). 소수 4자리까지 의미 있다. */
+  perUnit: Macros
+  /** 출처가 선언한 기준량의 수. `100g당`→100, `1회 제공량 30g`→30. **0 일 수 없다.** */
+  basisAmount: number
+  /** 기준량의 단위(`g`·`ml`·`개`…). `perUnit` 이 **이 단위 1개당** 값이라는 뜻이다. */
+  basisUnit: string
+  /**
+   * **화면에 반드시 표시한다**(§8-1) — `제품 라벨 · 1회 제공량` · `식품안전나라` 등.
+   * 출처마다 편차가 커서 고칠지 말지는 사용자가 판단해야 한다.
+   * `null` 이면 **사용자가 손으로 적은 값**이고 화면은 `직접 입력` 으로 쓴다.
+   */
+  source: string | null
+}
+
+/** 저장 입력. 모양은 DTO 와 같다 — 받는 쪽과 주는 쪽이 갈라지지 않게 별칭으로 둔다. */
+export type IngredientNutritionInput = IngredientNutritionDto
+
 export interface InventoryItemDto {
   id: string
   name: string
@@ -862,6 +921,19 @@ export interface InventoryItemDto {
   totalPrice: number | null
   /** 파생: 오늘(KST) 기준 남은 일수. 기한 없음이면 null, 음수면 이미 지났다. */
   dday: number | null
+  /**
+   * 1단위당 영양 + 기준량 + 출처(task-015). **아직 안 채웠으면 `null` 이고 그게 정상**이다 —
+   * Phase 4 이전에 등록한 재고는 전부 비어 있다.
+   *
+   * ⚠️ `nutrition.perUnit` 은 **`nutrition.basisUnit` 1개당**이다. 위의 `unit`(재고 단위)
+   * 과 다를 수 있다 — `IngredientNutritionDto` 주석 참고.
+   *
+   * ⚠️ **선택 필드가 아니다**(task-015 통합에서 `?` 를 뗐다). 서버는 언제나 이 키를
+   * 보내고 값만 `null` 일 수 있다. `?` 로 두면 화면이 **"영양이 없다"와 "그 필드를 안
+   * 받아왔다"를 구분하지 못한다** — 목록 응답에서 칸이 빠진 날, 화면은 모든 재고가
+   * 영양 없음인 것처럼 그리고도 아무 데도 오류가 남지 않는다.
+   */
+  nutrition: IngredientNutritionDto | null
   createdAt: string
 }
 
@@ -901,6 +973,17 @@ export interface InventoryInput {
   memo?: string | null
   /** 구매 **총액**(원). 단가가 아니다. 모르면 생략. */
   totalPrice?: number | null
+  /**
+   * 영양(task-015). **다섯 칸을 함께 보낸다** — 일부만 보내면 400 이다.
+   * `null` 을 보내면 **지운다**(수정에서 "출처를 잘못 붙였으니 비운다"가 가능해야 한다).
+   * 생략하면 손대지 않는다.
+   *
+   * 값은 이름 검색(`POST /api/nutrition/lookup`) · 바코드(`BarcodeProductDto`) ·
+   * 영양성분표 사진(`POST /api/nutrition/label`) 셋 중 하나에서 오거나 직접 입력이다.
+   * 세 경로 모두 `lib/inventory/nutrition.ts` 의 순수 함수로 이 모양을 만든다 —
+   * 나눗셈이 화면마다 따로 구현되면 같은 라벨이 화면마다 다른 값이 된다.
+   */
+  nutrition?: IngredientNutritionInput | null
 }
 
 export type InventoryPatch = Partial<InventoryInput>
@@ -1651,6 +1734,48 @@ export interface NutritionLookupDto {
   source: string
   /** 캐시에서 왔나 — 화면이 "저장된 값"과 "방금 검색"을 구분한다 */
   cached: boolean
+}
+
+// ── 영양성분표 사진 읽기 (task-015 · §8-1) ─────────────────────────────
+//
+// **URL 입력은 만들지 않는다** — Leader 가 실측으로 막힌 것을 확인했다(쿠팡·SSG 403,
+// 컬리는 200 이지만 HTML 에 영양정보가 **0건**인 클라이언트 렌더링 페이지). 받는 것과
+// 데이터를 얻는 것은 다른 문제고, 이건 배달앱 때(task-013)와 같은 결론이다.
+//
+// 대신 **인쇄된 글자를 읽는다.** `photoCalorie`(사진에서 양을 *추정*)와 성격이 다르다 —
+// 정답이 라벨에 적혀 있으므로 모델에게 **읽기만** 시키고 지어내기를 시키지 않는다
+// (`orderScreenshot` 과 같은 성격이고, 그건 실물 스크린샷에서 잘 동작했다).
+//
+//   POST /api/nutrition/label   multipart/form-data: file
+//     → NutritionLabelReadDto
+//
+// 업로드·저장·소유자 검사·형식 판정은 **사진 칼로리와 같은 경로**(`savePhoto`)를 쓴다.
+// 다만 읽고 나면 **그 자리에서 파일을 지운다** — 라벨 사진을 참조하는 기록이 없어서
+// 남겨 둘 이유가 없다(`sweepOrphanPhotos` 의 24시간을 기다릴 것도 없다).
+
+/**
+ * 라벨 한 장에서 읽은 결과.
+ *
+ * ## 🔴 **기준량을 못 읽으면 숫자도 주지 않는다**(판단 ①)
+ *
+ * `found: false` 면 `basis`·`nutrition` 이 **둘 다 `null`** 이다. 숫자만 채운 부분 성공은
+ * 없다 — 기준 없는 `120kcal` 는 의미가 없는 숫자이고, 그것이 저장되면 사용자는 그것이
+ * **라벨에서 읽은 값인 줄 안다.** 그게 더 나쁘다.
+ *
+ * **빈 결과는 오류가 아니다**(`orderScreenshot` 과 같은 규약) — 라벨이 아닌 사진이거나
+ * 글자가 흐리면 정상적으로 `found: false` 가 나오고, 화면은 직접 입력으로 잇는다.
+ * 그래서 이 응답은 **200** 이다.
+ */
+export interface NutritionLabelReadDto {
+  /** 기준량과 수치를 **둘 다** 읽었는가. false 면 아래 두 칸은 null 이다. */
+  found: boolean
+  /** 무엇 기준이었는가 — 화면이 `1회 제공량 30g 기준` 같은 문구를 만든다. */
+  basis: NutritionBasisKind | null
+  /**
+   * 읽은 값. `source` 는 서버가 붙인다(`제품 라벨 · 1회 제공량`) — 화면이 지어내지 않는다.
+   * 그대로 `InventoryInput.nutrition` 으로 보내면 저장된다.
+   */
+  nutrition: IngredientNutritionDto | null
 }
 
 // ── 사진 칼로리 (§7-5) ─────────────────────────────────────────────────

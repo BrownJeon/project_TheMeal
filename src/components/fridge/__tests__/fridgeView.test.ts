@@ -26,6 +26,7 @@ import {
   fmtQty,
   fmtTimeKst,
   itemMetaText,
+  nutritionMetaText,
   qtyUnit,
   recipeCostText,
   sortItems,
@@ -47,6 +48,8 @@ function item(part: Partial<InventoryItemDto> & { id: string; name: string }): I
     unitPrice: null,
     totalPrice: null,
     dday: null,
+    // 서버는 이 키를 **언제나** 보낸다(값만 null 일 수 있다) — 계약이 선택 필드가 아니다.
+    nutrition: null,
     createdAt: '2026-09-01T00:00:00.000Z',
     ...part,
   }
@@ -97,6 +100,39 @@ test('행 둘째 줄 — 총액은 서버 값 그대로, 단가를 모르면 아
   // 단가를 모르면 `totalPrice` 가 null 이다 — 0원으로 적으면 "공짜"로 읽힌다.
   const unpriced = item({ id: 'i2', name: '대파', quantity: 3, unit: '대' })
   assert.equal(itemMetaText(unpriced, TODAY), '3대')
+})
+
+test('🔴 재고 행의 칼로리는 **기준과 함께** 적는다 — `350kcal` 만으로는 뜻이 없다', () => {
+  // 저장된 값은 `basisUnit` 1개당이다. 행은 기준량을 다시 곱해 라벨의 숫자를 되돌린다.
+  const labelled = item({
+    id: 'i3',
+    name: '두부',
+    quantity: 1,
+    unit: '모',
+    nutrition: {
+      perUnit: { calories: 3.5, carbG: 0.6, proteinG: 0.1, fatG: 0.08 },
+      basisAmount: 100,
+      basisUnit: 'g',
+      source: '제품 라벨 · 100g당',
+    },
+  })
+  assert.equal(nutritionMetaText(labelled), '100g 기준 350kcal')
+  assert.equal(itemMetaText(labelled, TODAY), '1모 · 100g 기준 350kcal')
+
+  // 1회 제공량 30g 기준이면 **같은 350 이 다른 값**이다 — 기준을 빼면 구분할 수 없다.
+  const serving = item({
+    id: 'i4',
+    name: '시리얼',
+    nutrition: {
+      perUnit: { calories: 5, carbG: 0.6, proteinG: 0.0667, fatG: 0.2333 },
+      basisAmount: 30,
+      basisUnit: 'g',
+      source: '제품 라벨 · 1회 제공량 30g',
+    },
+  })
+  assert.equal(nutritionMetaText(serving), '30g 기준 150kcal')
+
+  assert.equal(nutritionMetaText(item({ id: 'i5', name: '대파' })), null)
 })
 
 test('정렬 — 기한 임박순, 기한 없는 것은 맨 뒤', () => {

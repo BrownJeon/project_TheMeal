@@ -43,6 +43,14 @@ export async function GET(request: Request) {
  *
  * **이름만 넣어도 저장된다**(§7-3 빠른 추가). 금액은 **총액**으로 받아 단가로 환산해
  * 저장한다 — 사용자는 영수증 총액을 알지 단가를 모른다.
+ *
+ * `nutrition`(task-015)은 **다섯 칸을 함께** 보낸다(`perUnit` 넷 + `basisAmount` +
+ * `basisUnit` + `source`). 부분 입력은 **400** 이다 — 기준 없는 숫자는 어느 양 기준인지
+ * 알 수 없어 곱할 근거가 없고, 그런 값이 저장되면 레시피 합산·분석·리포트까지 흘러간
+ * 뒤에 되돌릴 수 없다(판단 ①). 값은 세 경로 중 하나에서 온다:
+ *   · 이름 검색  `POST /api/nutrition/lookup` → `nutritionFromLookup`
+ *   · 바코드     `POST /api/barcode/lookup`   → `nutritionFromBarcode`
+ *   · 라벨 사진  `POST /api/nutrition/label`  → 응답의 `nutrition` 을 그대로
  */
 export async function POST(request: Request) {
   const session = await auth()

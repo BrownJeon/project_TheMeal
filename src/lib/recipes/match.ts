@@ -12,9 +12,10 @@
  * N+1 회피: 레시피 N건을 그릴 때 재고를 건건이 조회하지 않는다. `loadInventoryIndex()`
  * 로 사용자의 재고를 **한 번** 읽어 인덱스를 만들고, 그 인덱스를 N건에 돌려 쓴다.
  */
-import type { Macros, RecipeIngredientDto } from '@/types/api'
+import type { IngredientNutritionDto, Macros, RecipeIngredientDto } from '@/types/api'
 import { prisma } from '@/lib/db'
 import { normalizeIngredientName } from '@/lib/recipes/normalize'
+import { readStoredNutrition } from '@/lib/inventory/nutrition'
 
 /**
  * 부분 일치로 인정하는 최소 길이.
@@ -38,6 +39,18 @@ export interface InventoryRow {
   unit?: string
   /** 원/단위. **모르면 `null` 이고 `0` 이 아니다**(0 은 "공짜"로 합산된다). */
   unitPrice?: number | null
+  /**
+   * 1단위당 영양 + 기준량 + 출처(task-015). 레시피 재료가 **비어 있을 때만** 물려받는다
+   * (판단 ⑤ · `lib/recipes/inherit.ts`).
+   *
+   * ⚠️ `nutrition.perUnit` 은 **`nutrition.basisUnit` 1개당**이다 — 위 `unit`(재고 단위)
+   * 1개당이 아니다. 라벨이 `100g당` 인데 재고를 `1개` 로 셀 수 있기 때문이고, 그래서
+   * 물려줄 때는 `basisUnit → 재료 unit` 환산이 성립할 때만 물려준다.
+   *
+   * **선택 필드**로 둔 이유는 `unit`·`unitPrice` 와 같다 — 배지만 그리는 호출부와 기존
+   * 테스트가 영양 칸을 모른 채 이 타입을 만들 수 있어야 한다.
+   */
+  nutrition?: IngredientNutritionDto | null
 }
 
 interface IndexEntry {
@@ -94,7 +107,23 @@ export function buildInventoryIndex(rows: readonly InventoryRow[]): InventoryInd
 export async function loadInventoryIndex(userId: string): Promise<InventoryIndex> {
   const rows = await prisma.inventoryItem.findMany({
     where: { userId },
-    select: { id: true, name: true, normalizedName: true, quantity: true, unit: true, unitPrice: true },
+    select: {
+      id: true,
+      name: true,
+      normalizedName: true,
+      quantity: true,
+      unit: true,
+      unitPrice: true,
+      // task-015: 레시피 재료가 물려받을 값. **같은 한 번의 조회**에 실어 보낸다 — 따로
+      // 읽으면 그 사이 재고가 바뀌었을 때 배지·금액·영양이 서로 다른 시점을 가리킨다.
+      perUnitCalories: true,
+      perUnitCarbG: true,
+      perUnitProteinG: true,
+      perUnitFatG: true,
+      nutritionBasisAmount: true,
+      nutritionBasisUnit: true,
+      nutritionSource: true,
+    },
   })
   return buildInventoryIndex(
     rows.map((row) => ({
@@ -105,6 +134,7 @@ export async function loadInventoryIndex(userId: string): Promise<InventoryIndex
       unit: row.unit,
       // Prisma `Decimal` → number. 그대로 두면 곱셈이 `[object Object]` 로 흘러간다.
       unitPrice: row.unitPrice === null ? null : Number(row.unitPrice),
+      nutrition: readStoredNutrition(row),
     })),
   )
 }

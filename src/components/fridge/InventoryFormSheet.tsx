@@ -15,12 +15,19 @@
  * 수정 모드는 데모에 없지만 `PATCH`·`DELETE /api/inventory/:id`(설계안 §10)를 여기서
  * 쓴다. **삭제는 폐기가 아니다** — 잘못 친 줄을 지우는 것이라 원장에 남기지 않는다.
  * 폐기로 대신하면 폐기율이 오염된다.
+ *
+ * ── 영양 입력 (task-015) ────────────────────────────────────────────────────
+ * 입구가 셋이다 — 이름 칸 옆 **돋보기**(웹검색) · **영양성분표 사진** · **직접 입력**.
+ * **URL 입력은 없다**(실측으로 막힌 길이라 화면에 흔적도 남기지 않는다).
+ * 값 규칙은 전부 `inventoryNutrition.ts`(순수)에 있고, 저장 직전에 `readDraft` 가
+ * **기준량 없는 숫자를 막는다**(판단 ①) — 규칙 ①("이름만 넣어도 저장된다")은 그대로다.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Sheet from '@/components/common/Sheet'
 import Segmented from '@/components/common/Segmented'
 import UnitInput from '@/components/common/UnitInput'
 import ConfirmButton from '@/components/common/ConfirmButton'
+import NutritionSearchButton from '@/components/common/NutritionSearchButton'
 import { Btn, BtnRow, ErrorBlock, Field } from '@/components/common/ui'
 import { errorMessage } from '@/components/common/api'
 import { toNum } from '@/components/recipes/numText'
@@ -36,6 +43,15 @@ import {
   deleteInventoryItem,
   updateInventoryItem,
 } from './inventoryActions'
+import InventoryNutritionField from './InventoryNutritionField'
+import {
+  EMPTY_NUTRITION_DRAFT,
+  draftFromDto,
+  draftFromLookup,
+  readDraft,
+  savedNutritionSuffix,
+  type NutritionDraft,
+} from './inventoryNutrition'
 import {
   STORAGE_LABEL,
   STORAGE_LOCATIONS,
@@ -59,11 +75,17 @@ export default function InventoryFormSheet({
   target,
   onClose,
   onSaved,
+  onToast,
 }: {
   target: InventoryFormTarget | null
   onClose: () => void
   /** 변경 응답을 **그대로** 넘긴다 — 목록은 부모가 통째로 다시 그린다. */
   onSaved: (result: InventoryMutationDto, message: string) => void
+  /**
+   * 영양 검색·라벨 읽기의 결과 안내. **`setError` 로 대신하지 않는다** — 못 찾음은
+   * 오류가 아니고(§8-1), 오류 블록에 띄우면 사용자는 저장이 막힌 줄 안다.
+   */
+  onToast: (message: string) => void
 }) {
   const [name, setName] = useState('')
   const [quantity, setQuantity] = useState('')
@@ -73,8 +95,19 @@ export default function InventoryFormSheet({
   const [preset, setPreset] = useState<PresetKey>(presetKey(DEFAULT_EXPIRY_DAYS))
   const [expiry, setExpiry] = useState('')
   const [memo, setMemo] = useState('')
+  const [nutrition, setNutrition] = useState<NutritionDraft>(EMPTY_NUTRITION_DRAFT)
+  /** 라벨을 읽는 동안 저장을 막는다 — 저장하고 닫히면 기다리던 결과가 통째로 사라진다. */
+  const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  /**
+   * 방금 검색이 **아무것도 안 채웠는가**. `NutritionSearchButton` 은 `onFound` 직후 곧바로
+   * `'X' 영양정보를 채웠습니다` 를 띄우는데, 기준량이 없어 채우지 못한 경우에는 그게
+   * 거짓말이다. 두 호출이 같은 클릭 안에서 연달아 일어나므로 ref 하나로 가른다
+   * (공용 부품은 읽기 전용이라 프롭을 늘릴 수 없다 — `IngredientRows` 와 같은 장치).
+   */
+  const suppressToast = useRef(false)
 
   // 시트를 열 때마다 대상 값으로 되채운다. 앞서 연 재료의 값이 남아 있으면 엉뚱한 줄을
   // 덮어쓴다(레시피 시트와 같은 이유). 의존성이 `target` 하나인 것은 의도다 — 열려 있는
@@ -83,6 +116,7 @@ export default function InventoryFormSheet({
     if (!target) return
     setError(null)
     setBusy(false)
+    setReading(false)
     if (target.kind === 'create') {
       setName('')
       setQuantity('')
@@ -92,6 +126,7 @@ export default function InventoryFormSheet({
       setPreset(presetKey(DEFAULT_EXPIRY_DAYS))
       setExpiry(expiryFromPreset(DEFAULT_EXPIRY_DAYS))
       setMemo('')
+      setNutrition(EMPTY_NUTRITION_DRAFT)
       return
     }
     const it = target.item
@@ -105,6 +140,8 @@ export default function InventoryFormSheet({
     setPreset(CUSTOM)
     setExpiry(it.expiresAt ?? '')
     setMemo(it.memo ?? '')
+    // 서버는 이 키를 **언제나** 보낸다(값이 null 일 뿐이다) — 계약이 그렇게 못 박았다.
+    setNutrition(draftFromDto(it.nutrition))
   }, [target])
 
   if (!target) return null
@@ -138,6 +175,13 @@ export default function InventoryFormSheet({
       setError('금액을 넣었으면 수량도 함께 넣어 주세요 — 단가를 계산할 수 없습니다')
       return
     }
+    // 🔴 **기준량 없는 숫자는 저장하지 않는다**(판단 ①). 조용히 빼면 사용자는 자기가 넣은
+    // 영양이 왜 사라졌는지 알 수 없고, 그대로 보내면 서버가 400 을 내 저장 자체가 막힌다.
+    const nutritionResult = readDraft(nutrition)
+    if (nutritionResult.kind === 'invalid') {
+      setError(`영양정보 — ${nutritionResult.message}`)
+      return
+    }
 
     const body = {
       name: trimmed,
@@ -149,14 +193,18 @@ export default function InventoryFormSheet({
       memo: memo.trim() || null,
       // 0 원은 "공짜"가 아니라 "모름"으로 다뤄야 한다 — 빈 값과 같이 null 로 보낸다.
       totalPrice: priceNum !== null && priceNum > 0 ? priceNum : null,
+      // **항상 보낸다.** 생략하면 서버가 손대지 않으므로(계약), 수정에서 비운 영양이
+      // 그대로 남는다 — `null` 이 곧 "지운다"다.
+      nutrition: nutritionResult.kind === 'ok' ? nutritionResult.nutrition : null,
     }
+    const nutritionLabel = savedNutritionSuffix(nutrition)
 
     if (editing) {
-      run(() => updateInventoryItem(editing.id, body), `'${trimmed}' 을(를) 고쳤습니다`)
+      run(() => updateInventoryItem(editing.id, body), `'${trimmed}' 을(를) 고쳤습니다${nutritionLabel}`)
       return
     }
     const qtyLabel = qtyNum !== null && qtyNum > 0 ? ` ${qtyNum}${unit}` : ''
-    run(() => createInventoryItem(body), `${trimmed}${qtyLabel} 담았습니다`)
+    run(() => createInventoryItem(body), `${trimmed}${qtyLabel} 담았습니다${nutritionLabel}`)
   }
 
   return (
@@ -170,13 +218,42 @@ export default function InventoryFormSheet({
     >
       <div className="mt-3 flex min-w-0 flex-col gap-3">
         <Field label="이름" htmlFor="fr-name">
-          <input
-            id="fr-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="예: 두부"
-            className="h-[46px] w-full min-w-0 rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-accent"
-          />
+          {/* 돋보기를 이름 옆에 두는 이유: **검색어가 곧 이 이름**이다(레시피 재료 줄과 같은
+              자리·같은 부품). 줄어드는 칸은 입력 하나뿐이라 360px 에서 어디가 좁아질지가
+              예측 가능하다 — 돋보기는 `flex-none` 44×44 고 히트영역을 넓히지 않는다. */}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <input
+              id="fr-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="예: 두부"
+              className="h-[46px] min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 outline-none focus:border-accent"
+            />
+            <NutritionSearchButton
+              name={name}
+              disabled={busy || reading}
+              onFound={(dto) => {
+                const next = draftFromLookup(dto)
+                // **기준량이 없으면 채우지 않는다**(판단 ①) — 404 와 같은 취급이다.
+                // 기존 값을 덮어쓰지 않는 것이 이 규약의 존재 이유다(§8-1).
+                suppressToast.current = next === null
+                if (next === null) {
+                  onToast(
+                    `'${dto.name}' 은(는) 기준량을 알 수 없어 채우지 않았어요 — 기존 값을 그대로 둡니다`,
+                  )
+                  return
+                }
+                setNutrition(next)
+              }}
+              onToast={(m) => {
+                if (suppressToast.current) {
+                  suppressToast.current = false
+                  return
+                }
+                onToast(m)
+              }}
+            />
+          </div>
         </Field>
 
         <div className="flex min-w-0 items-end gap-2">
@@ -294,18 +371,28 @@ export default function InventoryFormSheet({
           />
         </Field>
 
+        {/* 영양은 **선택**이다 — 규칙 ①("이름만 넣어도 저장된다")을 깨지 않도록 값이 없으면
+            입력칸을 접어 두고 입구(촬영·앨범·직접 입력)만 보여 준다. */}
+        <InventoryNutritionField
+          draft={nutrition}
+          onDraft={setNutrition}
+          onToast={onToast}
+          onBusy={setReading}
+          disabled={busy}
+        />
+
         {error ? <ErrorBlock message={error} /> : null}
 
         {/* 확정이 왼쪽, 되돌릴 수 없는 동작이 오른쪽(설계안 §11). */}
         <BtnRow>
-          <Btn onClick={onSave} disabled={busy}>
+          <Btn onClick={onSave} disabled={busy || reading}>
             {editing ? '저장' : '추가'}
           </Btn>
           {editing ? (
             <ConfirmButton
               label="삭제"
               confirmLabel="정말 지울까요?"
-              disabled={busy}
+              disabled={busy || reading}
               resetKey={editing.id}
               onArm={() => setError('한 번 더 누르면 지워집니다 — 폐기 이력에는 남지 않습니다')}
               onConfirm={() =>

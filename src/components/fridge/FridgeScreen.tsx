@@ -369,7 +369,12 @@ export default function FridgeScreen() {
         </div>
       </Sheet>
 
-      <InventoryFormSheet target={form} onClose={() => setForm(null)} onSaved={applyMutation} />
+      <InventoryFormSheet
+        target={form}
+        onClose={() => setForm(null)}
+        onSaved={applyMutation}
+        onToast={show}
+      />
       <ConsumeSheet
         item={consuming}
         onClose={() => setConsuming(null)}

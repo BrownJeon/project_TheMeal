@@ -499,7 +499,144 @@ remount 하라고 했다(`PhotoItemCard` 가 쓴 방법). **그대로 하면 첫
 closeGuard·lookup503·media413·editLoad·editMedia·typeFocus` 등).
 
 ## Reviewer 기록
-(작성 예정)
+
+**REV-014 · 판정: PASS** (Critical 0 · High 0 · Medium 0 · Low 4) — Read 전용 감사, 6영역 전부 검토.
+
+### 최우선 위험 — 1회 나눗셈 원칙 (지시 ①)
+
+**확인했고 문제 없다.** `src/lib/recipes/nutrition.ts:59-105`(`summarizeIngredientNutrition`)가
+`raw`(총량) 을 만든 뒤 **`perServing` 을 낼 때 한 번만** `n`(servings) 으로 나눈다(93-102행).
+반올림도 총량을 먼저 반올림하지 않고 **원본 합계를 나눈 뒤** `roundMacros` 한 번만 태운다
+— 재료마다 접어 더하는 경로가 없다. 이 함수를 부르는 자리를 전부 추적:
+- 서버 저장: `service.ts:144-176`(`applyIngredientNutrition`) → `summary.perServing` 만
+  `scalars.{calories,carbG,proteinG,fatG}` 에 쓴다. `total` 은 저장되지 않는다.
+- 서버 상세 응답: `dto.ts:241`(`toRecipeDetail`)이 **같은 함수**로 `nutritionSummary` 를 만든다.
+- 화면 미리보기: `RecipeFormSheet.tsx:277-280`·`IngredientSumCard`·`barcodeDraft` 전부
+  이 함수 하나(`@/lib/recipes/nutrition`)를 직접 import — 화면이 자체 합산 로직을 두지 않는다.
+어디서도 두 번 나누거나 화면이 서버와 다른 공식을 쓰는 경로를 찾지 못했다.
+
+### 클라이언트 합계 신뢰 여부 (지시 ②, Phase 6 재발 확인)
+
+**서버가 재계산한다 — 확인.** `service.ts:442-464`(`updateRecipe` 트랜잭션 내부)가
+`applyIngredientNutrition:true` 일 때 **이 요청의 `ingredients` 에서**(없으면 트랜잭션 안에서
+**저장된 재료를 다시 읽어**) `toNutritionRows` → `applyIngredientNutrition` 으로 재계산하고,
+화면이 보낸 `calories/carbG/proteinG/fatG` 는 `toRecipeData` 호출 **이전에** 스칼라가 이미
+덮인 뒤라 무시된다(467행 주석이 순서를 명시). `RecipeInput.applyIngredientNutrition` 계약
+주석(`types/api.ts:467-498`)도 "같은 요청의 네 칸은 무시된다"를 명시. 화면도 실제로 플래그가
+켜지면 네 칸을 아예 안 보낸다(`RecipeFormSheet.tsx:589-603`).
+
+### 부분합 조용히 저장 여부 (지시 ③, 판단 ③)
+
+문제 없음. `applyIngredientNutrition` 은 **사용자가 `영양칸에 넣기` 를 눌러야만** 호출되고
+(`applyIngredientNutrition?:boolean` 플래그, 기본 false), 화면은 `partial` 이거나 기존 값이
+있으면 `IngredientSumCard.tsx:119-124` 에서 `ConfirmButton` 2단계 확인을 강제한다. 부분합이어도
+서버는 시키는 대로 저장하지만(설계 의도상 정상), **자동으로는 절대 저장되지 않는다** — flag가
+없으면 `service.ts` 의 두 저장 경로 모두 영양칸을 건드리지 않는다.
+
+### 소유자 검사
+
+전부 쿼리 안(`where:{id,userId}`)에서 본다 — `service.ts`(get/create/update/delete/rating/favorite),
+`media.ts:199-243`(`replaceMedia`/`clearMedia`, 쓰기 전에 먼저 확인), 라우트 4개(`recipes/[id]/{photo,video}/route.ts`)
+전부 404 로 통일(403 미사용). 남의 레시피에 대한 미디어 업로드는 **디스크에 파일을 쓰기 전에**
+소유자를 확인한다(`media.ts:203-204` 주석).
+
+### 파일 정리 (지시 ⑤)
+
+- 교체: 새 파일 **먼저 쓰고** → DB 갱신 → **그 다음** 옛 파일 삭제(`media.ts:206-218`). 실패 시
+  되감기 없음이 의도(레시피 텍스트를 되돌리지 않는 것과 같은 원칙, 주석에 명시).
+- 삭제: 몇 번 눌러도 200(`clearMedia:222-243`), 파일이 이미 없어도 성공 처리.
+- 트랜잭션 **밖**에서 지운다(`deleteRecipe` 와 같은 규약) — DB 반영이 끝난 뒤에만 지운다.
+- 경계: `resolveInsideDataRoot` 가 쓰기·읽기 양쪽에 쓰인다(`media.ts:142,320`). 업로드 파일명은
+  서버가 `randomBytes(8)` 로 만들고 사용자 입력이 경로에 섞이지 않는다.
+- ⚠️ 아바타(`saveAvatar`)가 레시피 사진과 **같은 디렉터리 함정**(`sweepOrphanPhotos` 참조 누락)에
+  있던 것을 developer 가 발견해 이미 고쳤다 — `lib/analysis/photo.ts:203-210` 에
+  `readAvatarPath(userId)` 를 참조 목록에 추가했고, `lib/analysis/__tests__/sweepOrphanPhotos.test.ts`
+  4건(끈 상태 fail 확인 포함)으로 고정돼 있다. **직접 읽고 확인함 — 수정이 실제로 들어가 있다.**
+
+### 자유 텍스트 길이 상한
+
+`nutritionSource`: 앱 검증 80자(`dto.ts:62` `NUTRITION_SOURCE_MAX`, 화면 `ingredientNutrition.ts:172`
+도 80으로 동일) < DB 컬럼 `VarChar(120)`(`schema.prisma:244`) — Recipe.title 과 같은 여유 규칙을
+그대로 따른다. 500 대신 400 이 나는 것을 확인.
+
+### 브라우저 번들에 prisma/node 혼입 여부
+
+`lib/recipes/nutrition.ts` → `@/types/api`(타입만) + `@/lib/nutrition/macros.ts` → `@/types/api` +
+`@/lib/dates.ts`(import 없음, `InvalidInputError` 클래스 정의만). **import 사슬 끝까지 추적했고
+prisma·node 내장 모듈이 없다.** 배럴/인덱스 파일(`lib/recipes/index.ts`)도 없어 클라이언트가
+`nutrition.ts` 를 직접 골라 import 할 수 있다 — `service.ts`·`dto.ts`·`match.ts`(prisma 의존)를
+화면이 import 하는 경로는 없음. (단, `npm run build` 실사용 번들 검사는 developer 도 못 했고
+Reviewer 도 실행하지 않았다 — 정적 추적만. QA 로 위임.)
+
+### 재수출 다리 (지시 ⑧)
+
+`components/calendar/photoActions.ts`·`orderItems.ts` → `components/common/nutritionActions.ts`
+재수출 확인. 순환 없음(`common/nutritionActions.ts` 는 calendar 를 import 하지 않는다) · 중복
+정의 없음(타입·상수·함수 전부 한 곳에서만 정의되고 `export {...} from` 으로만 다리를 놓는다).
+
+### 히트영역 (지시 ⑨, 달력 재발 여부)
+
+재현되지 않는다. `IngredientRows.tsx`: 행 컨테이너 `gap-2`(8px), 돋보기/삭제 버튼은
+`h-11`(44px, `w-11`/`w-9`) 요소 **자신의** 높이 — `::before`/절대위치 확장 없음. 행 높이
+46px · 버튼 44px → 위아래 각 1px 여유, 실제 이웃 거리 8+1+1=10px, 겹침 0(가이드 §4-3 수치와
+일치). 전체 검색 중 잠금 오버레이(`searchLocked` 시 `absolute inset-0`)도 부모(`relative flex-none`,
+버튼과 같은 44×44 박스) 크기를 벗어나지 않는다 — 달력에서 났던 `-inset-2.5` 류 확장을 이
+파일에서 찾지 못했다. `key={row.id}` 사용 확인(41행 재수출 포함) — `key={i}` 잔존 없음.
+
+### `applied` 상태기계 (지시 ⑩)
+
+가이드 §6-4 는 `key` remount 를 지시했지만 구현은 **controlled value**(`RecipeNutritionField.tsx`
+가 `value={shown.calories}` 등을 그대로 받는다, key 미사용)를 택했다고 보고했다 — **코드로
+확인**: `RecipeFormSheet.tsx:292-299`(`shown`)이 `applyOn` 여부로 파생값/사용자값을 분기해
+`RecipeNutritionField` 에 `value` 로 내려주고, `editMacro`(408-423행)가 **손으로 고친 즉시**
+`shown` 의 나머지 세 칸을 그 순간 값으로 스냅샷하며 `setApplied(false)` 를 호출한다 — 플래그가
+안 꺼지는 경로, 세 칸이 되감기는 경로 둘 다 찾지 못했다. `key` remount 를 안 썼기 때문에
+포커스 유지·되감김 방지는 "매 렌더 같은 DOM 노드" 라는 React 규칙상 타당하다(개발자의
+`sameNode: true` 실측 주장과 논리적으로 부합, 다만 이 실측 자체는 재현하지 않았다 — 브라우저
+실행이 필요해 QA 위임).
+
+### 그 외 확인 — 발견 없음
+
+- `parsePerUnit`(`dto.ts:458-481`)·`applyBarcode`(`ingredientNutrition.ts:224-247`) 둘 다 네 칸을
+  **함께 차거나 함께 비운다**(하나라도 없으면 전체 `null`) — 클라이언트·서버 양쪽에서 강제.
+- `RecipeNutritionSummaryDto` 는 `perUnit===0`(진짜 0kcal, 물·식초)과 `null`(안 찾음)을 값이 아닌
+  타입으로 구분 — 혼용 코드 없음.
+- `useNutritionFill.ts` 는 `for...of` + `await` 순차 루프 — 동시 요청 없음(concurrency=1 준수).
+- `IngredientRows.tsx`/`BarcodePanel.tsx` 모두 `rowsToInput` **한 곳**으로 저장 페이로드를 만든다
+  (바코드 바로 등록 경로도 동일 함수 사용, `BarcodePanel.tsx:275-276`).
+
+### Low 4건 (전부 developer 가 이미 "범위 밖/보고 완료"로 남긴 것 — 재확인만 함)
+
+| # | 내용 | 근거 | 비고 |
+|---|---|---|---|
+| L1 | `src/components/share/VideoSharePane.tsx:119-120` 이 `recipeThumbUrl`/`recipeVideoUrl` 를 `v` 없이 호출 — 미디어 교체 직후 공유 화면에 최대 1시간 옛 파일이 보일 수 있다(`max-age=3600`) | 코드 확인(grep) | task-014 파일 경계 밖(developer 보고 항목 ②), 새 회귀 아님 |
+| L2 | `NutritionSearchButton.tsx:50` 의 빈 이름 안내 문구가 `음식 이름을...` 로 고정 — 재료 화면 맥락과 어색(`suppressToast` ref 는 `found` 케이스만 가로채고 이 문구는 못 막는다) | 코드 확인 | Leader 판단 대기 중(미결 2), 기능 결함 아님 |
+| L3 | `RecipeFormSheet.tsx:557-562` `kcalNum = applyOn ? (summed>0?summed:null) : ...` — 재료 합계가 정확히 0kcal(예: 물만 있는 레시피)이면 서버는 저장을 허용하는데(요건: `scalars.calories !== null`) 화면이 먼저 "칼로리를 채우라"며 막는다 | 코드 확인 | 극단적 edge case, 서버·화면 불일치이나 데이터 손상 없음 |
+| L4 | `RecipeFormSheet.tsx:815-821` `+ 단계 추가` 링크 아직 `py-1.5`(~32px) — 44px 미달 | 코드 확인 | 가이드 §11 미결 8, 이번 범위(재료·미디어·합계) 밖으로 명시적으로 제외됨 |
+
+### QA 에 넘길 high_risk_areas (코드로는 못 잡는 것 — 실행 검증 필요)
+
+1. **`npm run build` 후 클라이언트 청크에 `@prisma/client` 부재 확인** — 정적 import 추적은
+   끝냈으나 번들러 실측은 아무도 안 했다(developer 서버/화면 둘 다 "확인 못 함"으로 남김).
+2. **nginx 32MB 실제 업로드 검증** — `UPLOAD_VIDEO_MAX_BYTES=30MB` 설정과 운영 `client_max_body_size 32m`
+   가 실제로 맞물려 `413` 이 우리 JSON 봉투로 오는지, 그 밑에서는 정상 업로드되는지.
+3. **`elementFromPoint` 실측 재현** — 정적으로는 `gap-2`+`h-11` 산수가 맞지만, 재료 행에 상태
+   줄(2줄)이 낀 조합·360px 실기기 스크롤바에서 실제 hit-test 가 자기 자신을 돌려주는지.
+4. **`applied` 되돌리기 왕복** — `되돌리기` 클릭 후 `appliedUndo` 복원이 실제 인풋 값과 일치하는지,
+   분량을 바꾼 뒤 되돌리기를 눌렀을 때의 동작(코드상 `appliedUndo` 는 절대값 문자열 스냅샷이라
+   그 사이 분량이 바뀌면 "직전 총량" 기준이 아니라 "직전 1인분" 기준으로 복원됨 — 의도대로인지
+   화면에서 확인 필요).
+5. **바코드 → 직접 입력 → 저장 실왕복**(제품 DB 실호출) 및 영상 실파일 ffprobe 길이 컷.
+6. **다크모드 명암비**(developer 미실측으로 남긴 항목).
+
+### 결론
+
+이번 작업 최대 위험(총량/1인분 이중 나눗셈)과 Phase 6 재발 위험(클라이언트 합계 신뢰) 둘 다
+**코드 추적으로 근거를 확인**했고 문제를 찾지 못했다. 소유자 검사·파일 정리·길이 상한·번들
+경계·재수출 다리·히트영역·상태기계 6개 항목 전부 검토했고 Critical/High 없음. Low 4건은 전부
+developer 가 이미 인지·보고한 범위 밖 항목의 재확인이며 신규 발견 아님. **PASS.**
+
+→ [[task-014-recipe-media-and-ingredient-nutrition]]
 
 ## QA 기록
 (작성 예정)
