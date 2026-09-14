@@ -89,6 +89,7 @@ export function MediaSurface({
    * 자리(타일·홈 레일)가 더 많고, 빠뜨렸을 때 **안 보이는 쪽보다 두 번 보이는 쪽이 덜 나쁘다**.
    */
   showLabel = true,
+  version = null,
   className = '',
   children,
 }: {
@@ -96,6 +97,15 @@ export function MediaSurface({
   label: string
   /** 썸네일이 있으면 `recipeThumbUrl(id)` 로 그린다. 경로는 서버가 안 준다(권한 경계). */
   hasThumb?: boolean
+  /**
+   * 캐시 무효화 값(`RecipeDetailDto.updatedAt`). **사진을 갈아 끼울 수 있는 자리(상세)에서는
+   * 반드시 넘긴다** — 주소가 그대로인데 `serveStoredFile` 이 `max-age=3600` 을 걸어,
+   * 안 넘기면 바꾼 사진이 **한 시간 동안 옛것으로** 보인다(task-014).
+   *
+   * 목록·타일·홈 레일은 `RecipeSummaryDto` 에 `updatedAt` 이 없어 넘길 값이 없다 —
+   * 거기서는 최대 한 시간 옛 썸네일이 보일 수 있다(Leader 확인 항목).
+   */
+  version?: string | null
   showLabel?: boolean
   ratio?: boolean
   radius?: string
@@ -105,7 +115,7 @@ export function MediaSurface({
 }) {
   // 주소는 **계약의 헬퍼로만** 만든다. 서버 경로(`users/…`)를 그대로 `src` 에 넣던 시절이
   // 있었는데, 그건 `DATA_ROOT` 를 정적 서빙해야 동작하고 그러면 남의 쿠키까지 열린다.
-  const src = hasThumb ? recipeThumbUrl(id) : null
+  const src = hasThumb ? recipeThumbUrl(id, version) : null
   return (
     <div
       className={`relative grid min-w-0 place-items-center overflow-hidden ${radius} ${

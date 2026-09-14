@@ -34,6 +34,7 @@ import { prisma } from '@/lib/db'
 import { InvalidInputError } from '@/lib/dates'
 import { analyzeImages, resolveInsideDataRoot, DataPathError } from '@/lib/ai/visionClient'
 import { ensureDir, toDataRootRelative, userPhotosDir } from '@/lib/ingest/paths'
+import { readAvatarPath } from '@/lib/storage/avatar'
 import { sniffImageType } from '@/lib/storage/avatar'
 import { removeStoredFiles } from '@/lib/storage/removeStored'
 import { roundMacros } from '@/lib/nutrition/macros'
@@ -177,6 +178,19 @@ export async function sweepOrphanPhotos(userId: string, now: number = Date.now()
       select: { photoPath: true },
     })
     const referenced = new Set(rows.map((r) => r.photoPath).filter((p): p is string => p !== null))
+
+    // ── 🔴 이 폴더에 사는 것이 끼니 사진만이 아니다 (2026-09-14 발견) ──────────
+    // `saveAvatar` 도 **같은 `users/<id>/photos/`** 에 쓰는데(`storage/avatar.ts`), 아바타의
+    // 참조는 `MealLog.photoPath` 가 아니라 **`UserSetting`** 에 있다. 위 목록에만 의존하면
+    // 아바타는 언제나 "참조 없는 파일"로 보이고, **24시간이 지난 뒤 사용자가 끼니 사진을
+    // 한 장 올리는 순간 조용히 지워진다.**
+    //
+    // 아직 아무도 안 물렸다 — 확인 시점에 아바타 설정 행이 0개였다. 물리기 전에 막는다.
+    //
+    // 앞으로 이 폴더에 **다른 종류의 파일을 두려거든 여기 참조도 함께 추가하라.** 그게 싫으면
+    // 폴더를 나눠라 — 레시피 사진이 `thumbs/` 로 간 것이 그 판단이다(`lib/recipes/media.ts`).
+    const avatarPath = await readAvatarPath(userId)
+    if (avatarPath !== null) referenced.add(avatarPath)
 
     let removed = 0
     for (const name of names) {

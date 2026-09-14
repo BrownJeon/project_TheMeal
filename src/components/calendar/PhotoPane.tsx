@@ -40,7 +40,7 @@ import { createLog } from '@/components/common/mealActions'
 import { errorMessage, isAbort } from '@/components/common/api'
 import { fmtNum } from '@/components/common/format'
 import { MEAL_SLOTS, SLOT_LABEL, type MealPhotoMode, type MealSlot } from '@/types/api'
-import OrderFillBar from './OrderFillBar'
+import OrderFillBar from '@/components/common/OrderFillBar'
 import PhotoItemCard from './PhotoItemCard'
 import {
   PHOTO_MAX_BYTES,
@@ -71,7 +71,7 @@ import {
   type OrderFillStatus,
 } from './orderItems'
 import { MODE_COPY, MODE_OPTIONS } from './photoModeCopy'
-import { useNutritionFill } from './useNutritionFill'
+import { useNutritionFill } from '@/components/common/useNutritionFill'
 
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }))
 

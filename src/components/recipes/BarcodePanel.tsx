@@ -21,6 +21,7 @@ import { errorMessage } from '@/components/common/api'
 import { fmtNum } from '@/components/common/format'
 import ClassifyBlock from './ClassifyBlock'
 import { draftFromProduct, type BarcodeDraft } from './barcodeDraft'
+import { rowsToInput } from './ingredientNutrition'
 import { toPositive } from './numText'
 import { DEFAULT_CUISINE, DEFAULT_DIFFICULTY } from '@/lib/recipes/taxonomy'
 import { BARCODE_STAGE_LABEL } from '@/types/api'
@@ -269,9 +270,10 @@ export default function BarcodePanel({
       // (데모 S3 도 바코드 결과에는 `영양 추정값` 배지를 달지 않고 출처 줄을 쓴다).
       nutritionEstimated: false,
       summary: draft.summary,
-      ingredients: draft.ingredients
-        .filter((g) => g.name.trim())
-        .map((g) => ({ name: g.name.trim(), amount: toPositive(g.amount), unit: g.unit })),
+      // 바코드 탭에서 **바로 등록**할 때도 재료 줄에 `perUnit`·출처를 실어 보낸다
+      // (task-014 §7) — 그래야 등록 직후 상세의 재료 합계가 맞는다. 변환은
+      // `rowsToInput` 한 곳이다(직접 입력 탭과 규칙이 갈라지면 안 된다).
+      ingredients: rowsToInput(draft.ingredients),
       steps: [],
       },
     })

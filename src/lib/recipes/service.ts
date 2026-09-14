@@ -12,8 +12,10 @@
  *  Leader 보고 항목.)
  */
 import { Prisma } from '@prisma/client'
-import type { RecipeDetailDto } from '@/types/api'
+import type { Macros, RecipeDetailDto, RecipeNutritionSummaryDto } from '@/types/api'
 import { prisma } from '@/lib/db'
+import { MAX_CALORIES, MAX_MACRO_GRAM } from '@/lib/nutrition/macros'
+import { summarizeIngredientNutrition, type IngredientNutritionRow } from '@/lib/recipes/nutrition'
 import { removeStoredFiles } from '@/lib/storage/removeStored'
 import { InvalidInputError } from '@/lib/dates'
 // 별점 0.5 배수 규칙의 구현은 이것 **하나뿐**이다(§7-1(5)). 레시피 쪽에 같은 검사를
@@ -67,7 +69,110 @@ function ingredientRows(recipeId: string, ingredients: readonly ParsedIngredient
     unit: item.unit,
     note: item.note,
     optional: item.optional,
+    // **1단위당** 값이다(총량 아님). 네 칸은 함께 차거나 함께 빈다 — `parsePerUnit` 이
+    // 부분 입력을 400 으로 막으므로 여기서 다시 나눠 담지 않는다.
+    perUnitCalories: item.perUnit?.calories ?? null,
+    perUnitCarbG: item.perUnit?.carbG ?? null,
+    perUnitProteinG: item.perUnit?.proteinG ?? null,
+    perUnitFatG: item.perUnit?.fatG ?? null,
+    nutritionSource: item.perUnit ? (item.nutritionSource ?? null) : null,
   }))
+}
+
+// ── 재료 합계 → 레시피 영양칸 (task-014) ────────────────────────────────
+//
+// **결정은 사용자가, 산술은 서버가.** 화면은 `영양칸에 넣기` 를 눌렀다는 사실만 보내고
+// (`applyIngredientNutrition`), 합계는 **이 요청의 재료에서 서버가 다시 계산한다.**
+// 화면이 보낸 `calories` 를 그대로 저장하면 화면의 산술 버그가 곧 DB 가 된다
+// (Phase 6 에서 클라이언트 합계를 그대로 저장한 것이 reviewer HIGH 로 잡혔고, 그 교훈의
+//  결과가 `meals/day.ts` 의 `macrosFromItems` 다 — 여기서도 같은 규칙을 지킨다).
+
+/** 합산에 필요한 두 칸만 뽑는다 — 합계를 내는 쪽은 이름·단위를 볼 이유가 없다. */
+function toNutritionRows(ingredients: readonly ParsedIngredient[]): IngredientNutritionRow[] {
+  return ingredients.map((item) => ({ amount: item.amount, perUnit: item.perUnit ?? null }))
+}
+
+/**
+ * 저장된 네 칸 → `Macros | null`. **하나라도 비면 통째로 null** 이다(`match.readPerUnit` 과
+ * 같은 규칙) — 빈 칸을 0 으로 채우면 그 재료가 "찾음"으로 세어지면서 탄단지에 0 을 보탠다.
+ */
+function readStoredPerUnit(row: {
+  perUnitCalories: number | null
+  perUnitCarbG: number | null
+  perUnitProteinG: number | null
+  perUnitFatG: number | null
+}): Macros | null {
+  const { perUnitCalories, perUnitCarbG, perUnitProteinG, perUnitFatG } = row
+  if (
+    perUnitCalories === null ||
+    perUnitCarbG === null ||
+    perUnitProteinG === null ||
+    perUnitFatG === null
+  ) {
+    return null
+  }
+  return {
+    calories: perUnitCalories,
+    carbG: perUnitCarbG,
+    proteinG: perUnitProteinG,
+    fatG: perUnitFatG,
+  }
+}
+
+export function parseApplyIngredientNutrition(body: Record<string, unknown>): boolean {
+  const raw = body.applyIngredientNutrition
+  if (raw === undefined || raw === null) return false
+  if (typeof raw !== 'boolean') {
+    throw new InvalidInputError('applyIngredientNutrition 은 true/false 여야 합니다')
+  }
+  return raw
+}
+
+/**
+ * 재료 합계(1인분)를 저장 스칼라에 **덮어쓴다.** 아무것도 못 셌으면 손대지 않는다.
+ *
+ * - 저장되는 것은 **1인분**(`perServing`)이다. 총량을 넣으면 분량을 바꿀 때 값이 배수로
+ *   틀어지고, 저장된 뒤에는 어느 기준이었는지 알 방법이 없다(판단 ①).
+ * - **영양이 있는 재료가 하나도 없으면 아무것도 하지 않는다**(판단: 사용자가 손으로 넣은
+ *   값이 0 으로 덮이면 안 된다). 400 도 아니다 — 같은 요청의 다른 수정까지 버려진다.
+ * - `nutritionEstimated` 는 **항상 true** 다(판단 ⑥). 웹검색 결과도 추정값이고, 출처가
+ *   붙는다고 정확해지지 않는다.
+ *
+ * 상한을 넘으면 **던진다.** 조용히 잘라 저장하면 사용자는 자기가 넣은 값과 다른 숫자가
+ * 저장된 것을 알 수 없다 — 누른 사람이 있으니 400 이 되돌아갈 자리가 있다.
+ */
+export function applyIngredientNutrition(
+  scalars: Partial<RecipeScalars>,
+  rows: readonly IngredientNutritionRow[],
+  servings: number | null | undefined,
+): RecipeNutritionSummaryDto {
+  const summary = summarizeIngredientNutrition(rows, servings)
+  if (summary.countedCount === 0) return summary
+
+  const { calories, carbG, proteinG, fatG } = summary.perServing
+  if (calories > MAX_CALORIES) {
+    throw new InvalidInputError(
+      `재료 합계의 1인분 칼로리(${calories}kcal)가 상한 ${MAX_CALORIES}kcal 을 넘습니다 — 재료 수량을 확인하세요`,
+    )
+  }
+  for (const [field, value] of [
+    ['탄수화물', carbG],
+    ['단백질', proteinG],
+    ['지방', fatG],
+  ] as const) {
+    if (value > MAX_MACRO_GRAM) {
+      throw new InvalidInputError(
+        `재료 합계의 1인분 ${field}(${value}g)이(가) 상한 ${MAX_MACRO_GRAM}g 을 넘습니다 — 재료 수량을 확인하세요`,
+      )
+    }
+  }
+
+  scalars.calories = calories
+  scalars.carbG = carbG
+  scalars.proteinG = proteinG
+  scalars.fatG = fatG
+  scalars.nutritionEstimated = true
+  return summary
 }
 
 /** 상세 한 건. 남의 것/없는 것은 `null`. */
@@ -96,6 +201,13 @@ export async function createRecipe(
 ): Promise<RecipeDetailDto> {
   const { scalars, ingredients } = parseRecipeBody(body, 'create')
   if (scalars.title === undefined) throw new InvalidInputError('제목을 입력하세요')
+
+  // **재료 합계를 먼저 반영한다** — 아래 칼로리 필수 검사보다 앞이어야 한다. 사용자가
+  // `영양칸에 넣기` 로 칼로리를 채웠는데 그 값이 아직 스칼라에 없다는 이유로 400 이 나면,
+  // 화면에는 숫자가 보이는데 저장만 안 되는 상태가 된다.
+  if (parseApplyIngredientNutrition(body)) {
+    applyIngredientNutrition(scalars, toNutritionRows(ingredients ?? []), scalars.servings)
+  }
 
   // **조리시간·칼로리는 등록 시 반드시 정해진다**(§7-1(4)). 비워 두면 그 레시피는
   // '오늘 뭐먹지?'의 시간·칼로리 조건 어디에도 걸리지 않아, 등록은 됐는데 추천에는
@@ -289,21 +401,23 @@ export async function updateRecipe(
   body: Record<string, unknown>,
 ): Promise<RecipeDetailDto | null> {
   const { scalars, ingredients } = parseRecipeBody(body, 'patch')
-  const data = toRecipeData(scalars)
+  const apply = parseApplyIngredientNutrition(body)
 
+  // 검증은 트랜잭션 **밖**에서 먼저 끝낸다 — 잘못된 본문 때문에 트랜잭션을 열 이유가 없다.
+  const extras: Prisma.RecipeUpdateInput = {}
   const favorite = body.favorite
   if (favorite !== undefined) {
     if (typeof favorite !== 'boolean') {
       throw new InvalidInputError('favorite 는 true/false 여야 합니다')
     }
-    data.favorite = favorite
+    extras.favorite = favorite
   }
   // 별점은 전용 경로(`PUT /api/recipes/:id/rating`)가 정식이지만, 상세 화면이 한 번에
   // 저장할 수 있게 여기서도 받는다. **검증·`ratedAt` 갱신은 같은 규칙을 탄다.**
   if (body.rating !== undefined) {
     const rating = parseRating(body.rating)
-    data.rating = rating
-    data.ratedAt = rating === null ? null : new Date()
+    extras.rating = rating
+    extras.ratedAt = rating === null ? null : new Date()
   }
 
   const ok = await prisma.$transaction(async (tx) => {
@@ -311,9 +425,47 @@ export async function updateRecipe(
       where: { id: recipeId, userId },
       // aiFilled 를 줄이려면 **바뀌기 전 값**이 필요하다. 같은 트랜잭션 안에서 읽는다 —
       // 밖에서 읽으면 그 사이 다른 요청이 고친 값과 비교하게 된다.
-      select: { id: true, aiFilled: true, cuisine: true, difficulty: true, cookTimeMin: true, calories: true },
+      // `servings` 도 같은 이유로 여기서 읽는다: 분량을 안 보낸 수정에서 **저장된 분량**으로
+      // 나눠야 하는데, 밖에서 읽으면 그 사이 바뀐 분량으로 나눌 수 있다.
+      select: {
+        id: true,
+        aiFilled: true,
+        cuisine: true,
+        difficulty: true,
+        cookTimeMin: true,
+        calories: true,
+        servings: true,
+      },
     })
     if (found === null) return false
+
+    if (apply) {
+      // **이 요청이 재료를 보냈으면 그것, 아니면 저장된 재료.** 화면이 보낸 합계가 아니라
+      // 실제로 저장될(또는 이미 저장된) 재료에서 다시 계산한다.
+      const rows =
+        ingredients !== undefined
+          ? toNutritionRows(ingredients)
+          : (
+              await tx.recipeIngredient.findMany({
+                where: { recipeId },
+                select: {
+                  amount: true,
+                  perUnitCalories: true,
+                  perUnitCarbG: true,
+                  perUnitProteinG: true,
+                  perUnitFatG: true,
+                },
+              })
+            ).map((row) => ({
+              amount: row.amount,
+              perUnit: readStoredPerUnit(row),
+            }))
+      applyIngredientNutrition(scalars, rows, scalars.servings ?? found.servings)
+    }
+
+    // `applyIngredientNutrition` 이 스칼라를 고친 **뒤에** Prisma 입력을 만든다 —
+    // 먼저 만들면 덮어쓴 칼로리가 반영되지 않고, `pruneAiFilled` 도 옛 값을 비교한다.
+    const data = { ...toRecipeData(scalars), ...extras }
 
     const nextAiFilled = pruneAiFilled(found, scalars)
     if (nextAiFilled !== null) data.aiFilled = asJson(nextAiFilled)

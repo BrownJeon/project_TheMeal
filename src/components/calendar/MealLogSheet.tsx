@@ -50,7 +50,7 @@ import {
 import { SOURCE_LABEL } from '@/components/common/dayRows'
 import RecipePickPane from './RecipePickPane'
 import PhotoPane from './PhotoPane'
-import NutritionSearchButton from './NutritionSearchButton'
+import NutritionSearchButton from '@/components/common/NutritionSearchButton'
 import type { RecipeMealTarget } from './mealFlow'
 
 export type SheetTarget =

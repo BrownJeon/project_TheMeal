@@ -407,6 +407,8 @@ export default function RecipesScreen() {
         target={sheet}
         onClose={() => setSheet(null)}
         onSaved={onSaved}
+        // 시트 안의 영양 검색·미디어 업로드가 말할 자리(task-014) — 시트에는 토스트가 없다.
+        onToast={show}
         // 잡이 시작(또는 기존 잡을 이어받음)되면 배너가 그 잡을 따라간다 — 시트를 닫아도
         // 진행 상황을 잃지 않는다.
         onIngestStarted={(job) => setBannerJobId(job.id)}

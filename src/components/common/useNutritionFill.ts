@@ -38,9 +38,9 @@ import {
   isToolUnavailable,
   lookupNutrition,
   startDeadline,
-  type PhotoDeadline,
-} from './photoActions'
-import { fillSummaryMessage, type FillCounts, type OrderFillStatus } from './orderItems'
+  type Deadline as PhotoDeadline,
+} from './nutritionActions'
+import { fillSummaryMessage, type FillCounts, type FillStatus as OrderFillStatus } from './nutritionActions'
 
 export interface FillRunState {
   /** 1부터 센 **지금 순서**(`3개 중 2번째`). */

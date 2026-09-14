@@ -1,0 +1,505 @@
+---
+task_id: task-014
+title: "레시피 사진·영상 업로드 + 식재료별 영양 검색·합산"
+status: doing
+roles_involved: [leader, designer, developer, reviewer, qa]
+related_tasks:
+  - task-005-phase2-recipes
+  - task-006-phase3-url-ingest
+  - task-011-phase6-analysis
+  - task-013-delivery-order
+tags:
+  - type/task
+  - domain/recipes
+  - domain/ai
+aliases:
+  - 재료영양
+created: 2026-09-14
+updated: 2026-09-14
+---
+
+## 사용자 요청 (원문)
+
+> *"레시피 직접등록시 **사진 / 영상 업로드** 및 각 **식재료에 대한 검색을 통한 칼로리와
+> 영양소정보 검색기능** 추가해줘. **여러개의 식재료를 검색할 경우 검색정보를 합산하여
+> 계산**해줄수있도록 해. 이건 **바코드검색으로 등록시에도** 적용해주고 **추가화면 외에
+> 수정화면도** 함께 적용해줘"*
+
+## 이 요청이 메우는 빈칸 — 우리가 이미 알고 있던 것
+
+`src/components/recipes/nutritionScale.ts` 머리말이 지금 상태를 정확히 적어 뒀다:
+
+> **재료를 바꿨을 때 칼로리를 다시 계산하지 않는 이유**
+> **재료별 열량 DB 가 없다.** `Recipe` 에도 `InventoryItem` 에도 100g당 열량 같은 칸이
+> 없고, 영양 조회는 **요리 이름**을 찾는 경로뿐이다. 그러므로 *"계란 1개를 뺐으니 -70kcal"*
+> 을 계산할 근거가 이 앱에는 없다. **지어내면 그 값이 그대로 저장돼 분석·리포트까지 오염된다.**
+> 대신 **바뀌었다는 사실만** 알린다 — 판단은 사람이 한다.
+
+이번 요청은 **그 근거를 만들어 주는 일**이다. 재료마다 영양을 찾아 두면 합산이 성립하고,
+"바뀌었다는 사실만 알린다"는 임시 방편을 걷어낼 수 있다.
+
+⚠️ **다만 걷어내는 것은 재료 영양이 있는 레시피뿐이다.** URL 인제스트로 들어온 기존 레시피와
+예전 직접입력은 재료 영양이 비어 있다 — 그것들은 지금 동작(알리기만)을 그대로 유지한다.
+
+## 현황 실측 (Leader, 2026-09-14)
+
+| 무엇 | 상태 |
+|---|---|
+| `Recipe.calories/carbG/proteinG/fatG` | 있다. **1인분 기준**(상세 제목이 `영양 (1인분)`) |
+| `Recipe.servings` | 있다(기본 1) · `nutritionScale.macroTotals` 가 1인분↔총량 변환을 이미 한다 |
+| `Recipe.videoPath / thumbPath` | 칸은 있는데 **URL 인제스트만 채운다** — 직접 업로드 경로가 없다 |
+| `RecipeIngredient` | `name·normalizedName·amount·unit·note·optional` — **영양 칸이 없다** |
+| `POST /api/nutrition/lookup` | 있다(웹검색·**출처 필수**·`NutritionCache`·못 찾으면 404) |
+| `NutritionLookupMiss` | 있다(task-013, TTL 7일) — 못 찾은 이름은 다시 90초 태우지 않는다 |
+| `NutritionSearchButton` | 있다 — 돋보기 부품, 세 자리가 이미 공유한다 |
+| `POST /api/recipes` 업로드 | **없다**(JSON 전용). 미디어 경로는 새로 만들어야 한다 |
+| `RecipeFormSheet` | **직접등록·수정·바코드 세 경로를 한 컴포넌트가 처리한다**(521줄) |
+
+→ 요청의 "추가·수정·바코드 셋 다"는 **한 곳을 고치면 셋이 함께 된다.**
+
+## Leader 확정 — 설계 판단
+
+**① 합산은 총량, 저장은 1인분. 섞으면 값이 조용히 배수로 틀어진다.**
+재료를 더한 값은 **레시피 전체**다. 그런데 `Recipe.calories` 는 **1인분**이다.
+`1인분 = 재료합계 ÷ servings`. `nutritionScale.ts` 가 세워 둔 경계를 그대로 따른다 —
+거기 머리말이 *"그 둘을 섞으면 최악이다"* 라고 적어 둔 이유가 이것이다.
+화면은 **둘을 나란히** 보여 주고 어느 쪽이 무엇인지 적는다.
+
+**② 재료마다 `perUnit`(1단위당 값)을 저장한다. 총량만 저장하지 않는다.**
+총량만 들고 있으면 **양을 바꿀 때 되돌릴 근거가 사라진다** — `400g·198kcal` 을 `300g` 으로
+고칠 때 무엇을 곱해야 하는지 알 수 없다. 사진 항목(`MealItemInput.perUnit`)이 **같은 이유로
+같은 선택**을 했고 그 규칙(`photoItems.ts`)은 이미 테스트로 고정돼 있다. 그대로 따른다.
+
+**③ 일부만 찾은 합계를 "레시피 칼로리"로 조용히 저장하지 않는다.**
+재료 10개 중 6개만 찾았으면 그 합은 **부분합**이다. 그걸 그대로 저장하면 실제보다 낮은 값이
+목록·추천·분석·리포트까지 흘러간다. **몇 개 중 몇 개를 찾았는지 화면에 적고**, 합계를
+영양칸에 넣는 것은 **사용자가 누를 때**만 한다(자동 덮어쓰기 금지).
+
+**④ 출처는 반드시 표시한다.** §8-1 계약이고 `NutritionSearchButton` 이 이미 지킨다.
+못 찾으면(404) **기존 값을 덮어쓰지 않는다.**
+
+**⑤ 검색은 순차다. 병렬로 쏘지 마라.**
+`src/lib/ai/claudeCli.ts:393` 이 **동시성 1의 직렬 큐**다. 재료 10개를 동시에 쏘면 뒤 항목은
+큐에서 기다리다 **자기 차례도 오기 전에 타임아웃 문구**를 띄운다(task-013 실측: 3건 순차
+193.4초, 동시였으면 3초 차이로 상한에 걸렸다). **한 번에 하나씩 + 진행 표시 + 나머지 취소.**
+재료가 많으면 총 시간이 길다 — **전체 자동 검색은 사용자가 시작시키는 동작**이어야 하고,
+개별 돋보기는 언제나 따로 눌러 쓸 수 있어야 한다.
+
+**⑥ `nutritionEstimated` 배지는 유지한다.** 웹검색 결과도 **추정값**이다. 출처가 붙는다고
+정확해지는 것이 아니다 — 사이트마다 편차가 커서 §8-1 이 출처 표시를 요구하는 것이다.
+
+**⑦ 미디어 업로드는 기존 저장 경로를 재사용한다.**
+`lib/analysis/photo.ts` 의 `savePhoto` 가 크기 상한·매직바이트 판정·`DATA_ROOT` 경계·소유자
+디렉터리를 이미 다 한다. **새로 짜지 마라.** 영상은 `MAX_VIDEO_*` 와 기존 `videoPath` 규약을
+따르고, 삭제 시 파일 정리는 `deleteRecipe` 가 이미 한다(영상·썸네일·공유 산출물).
+
+**⑧ 바코드는 "재료 한 줄"로 들어온다.** 바코드 조회 결과(`BarcodeProductDto`)에는 이미 영양이
+있다 — **그 값을 재료의 `perUnit` 으로 옮기면** 웹검색 없이 바로 합산에 참여한다. 같은 상품을
+또 찍어도 `ProductBarcode` 캐시가 받는다.
+
+## 범위
+
+| # | 무엇 | 어디 |
+|---|------|------|
+| 1 | `RecipeIngredient` 에 1단위당 영양 + 출처 | `prisma/schema.prisma` |
+| 2 | 저장 시 **재료합계 ÷ servings → `Recipe` 영양** (서버가 권위) | `src/lib/recipes/**` |
+| 3 | 레시피 **사진·영상 업로드** 라우트 | `src/app/api/recipes/**` |
+| 4 | 재료 행에 **돋보기**(개별) + **전체 검색**(순차·진행·취소) | `src/components/recipes/**` |
+| 5 | **합계 카드**: 총량 / 1인분 · 찾은 개수 · `영양칸에 넣기` 버튼 | 〃 |
+| 6 | 바코드 결과 → 재료 `perUnit` 으로 이어붙이기 | 〃 |
+| 7 | `nutritionScale.ts` 의 "다시 계산하지 않는다"를 **재료 영양이 있을 때만** 해제 | 〃 |
+
+## 완료 기준
+
+1. 직접등록에서 사진·영상을 올리면 상세에 그대로 보인다(수정에서 교체·삭제도 된다)
+2. 재료 행의 돋보기로 **출처와 함께** 영양이 채워진다 · 못 찾으면 값이 유지된다
+3. 재료 여러 개를 찾으면 **총량과 1인분이 나란히** 보이고, 누르면 영양칸에 들어간다
+4. **몇 개 중 몇 개를 찾았는지** 화면에 있다 — 부분합이 조용히 저장되지 않는다
+5. 바코드로 등록한 상품이 재료로 들어가 합산에 참여한다
+6. **수정 화면에서도 1~5가 같다**
+7. 360/390/412 잘림 0 · 44px · 타입체크·테스트·lint·빌드
+
+## 작업 분담 (파일 경계 — NFS 에 잠금이 없다)
+
+| 역할 | 파일 |
+|------|------|
+| **designer** | 가이드 문서만(`agent-vault/10-Flow/tasks/task-014-design-guide.md`) |
+| **developer(서버)** | `prisma/schema.prisma` · `src/lib/recipes/**` · `src/app/api/recipes/**` · `src/types/api.ts` |
+| **developer(화면)** | `src/components/recipes/**` |
+| **Leader** | 문서 · 통합 · 배포 |
+
+---
+
+## Leader 판단 — designer 미결 처리 (2026-09-14)
+
+**미결 ④ nginx `client_max_body_size` → 확인했고 문제없다.**
+추측하지 않고 실제 설정을 읽었다:
+`/etc/nginx/sites-available/meal.xn--lh0b87pnudm10a4vd.com.conf:17` → **`client_max_body_size 32m`**.
+설계안 §13 이 적어 둔 값 그대로 적용돼 있다. 영상이 32MB 를 넘으면 그때는 nginx 가 HTML 413 을
+돌려주므로 **화면이 그 경우를 구분해 안내**해야 한다(우리 JSON 봉투가 아니다) — 화면 담당에게 넘긴다.
+
+**미결 ①② 공용 부품 위치 → 옮겼다(Leader 가 직접 처리).**
+`useNutritionFill`·`NutritionSearchButton`·`OrderFillBar` 가 `components/calendar/` 에 있어
+레시피가 쓰려면 **`recipes/` 가 `calendar/` 를 import** 해야 했다. 그건 "달력을 고치면 레시피가
+깨질 수 있다"는 뜻이고, 두 화면은 서로 모르는 사이여야 한다.
+
+- 세 파일을 `components/common/` 으로 이동
+- 흩어져 있던 기본요소(`startDeadline`·`lookupNutrition`·`isNotFound`·`isToolUnavailable`·
+  `LOOKUP_TIMEOUT_MS`·진행상태·`FillCounts`·진행/요약 문구)를 **`common/nutritionActions.ts`** 로 모음
+- `calendar/photoActions.ts`·`orderItems.ts` 는 **기존 이름 그대로 재수출** — 진실은 한 곳이고
+  기존 import 경로(`PhotoPane`·`PhotoItemCard`·`MealLogSheet`·`orderItems.test`)는 그대로 산다
+
+검증: `tsc` 0 · **663/663** · eslint 0 error · `npm run build` 성공.
+→ **화면 담당은 `@/components/common/**` 에서 가져다 쓴다. 중복 구현 금지.**
+
+**데모 어긋남 ②④ → 둘 다 designer 안을 채택한다.**
+- ②`재료로 AI 추정` 링크 제거: 링크 하나로는 **부분합·출처·찾은 개수**를 말할 자리가 없다.
+  판단 ③(부분합을 조용히 저장하지 않는다)을 지키려면 카드가 필요하다.
+- ④비율 → 고정폭: 360px 에서 `<select>` 가 min-content 로 버텨 **줄이 프레임을 넘는다**.
+  줄어드는 칸을 이름 하나로 몰아 두는 편이 예측 가능하다.
+→ **데모가 기준이라는 원칙의 예외**이므로 설계 세션에 알린다(OPS-QUEUE).
+
+**히트영역 → designer 수치를 그대로 따른다.** 행 46 · 버튼 44 · 행 간격 8 → 이웃과 10px.
+**이 화면에서 `::before` 세로 확장은 금지다** — 관용값 `-inset-2.5`(사방 10px)를 쓰면 정확히
+겹쳐서, 달력에서 났던 *"위 줄을 노렸는데 아래 줄이 지워지는"* 결함이 재현된다.
+
+## Leader 처리 — 서버 담당이 올린 3건 (2026-09-14)
+
+### 🔴 ① 아바타가 24시간 뒤 지워지는 상태였다 — 확인하고 고쳤다
+
+서버 담당이 *"`saveAvatar` 도 `photos/` 에 쓰는데 sweep 의 참조 목록에 없다"* 고 보고했다.
+**그대로 믿지 않고 코드로 대조했고, 사실이었다:**
+
+- `sweepOrphanPhotos`(`lib/analysis/photo.ts:175`)의 참조 목록은 **`MealLog.photoPath` 하나뿐**
+- `saveAvatar`(`lib/storage/avatar.ts:125`)는 **같은 `userPhotosDir(userId)`** 에 쓴다
+- 아바타의 참조는 **`UserSetting`**(`profile.avatar`)에 있다 → 목록에 없다
+
+→ 아바타는 언제나 "고아"로 보였고, **하루가 지난 뒤 끼니 사진을 한 장 올리는 순간 사라진다**
+(`savePhoto` 가 업로드마다 sweep 을 부른다). 눈으로는 절대 안 잡힌다 — 올린 날엔 멀쩡하고
+**다음 날 다른 동작을 해야** 터지기 때문이다.
+
+**아직 아무도 안 물렸다.** 아바타 설정 행이 **0개**였다(DB 로 확인) — 사용자가 아직 아바타를
+올리지 않았다. 물리기 전에 막았다.
+
+수정: 참조 목록에 `readAvatarPath(userId)` 를 더한다. **테스트로 고정**했고
+(`lib/analysis/__tests__/sweepOrphanPhotos.test.ts`, 4건), **수정을 끄면 실제로 실패하는 것까지
+확인**했다(끈 상태 1 fail → 켠 상태 4 pass). 통과만 하는 회귀 테스트는 없느니만 못하다.
+
+> 이 폴더에 **다른 종류의 파일을 또 두려거든 참조도 함께 추가하라.** 그게 싫으면 폴더를
+> 나눠라 — 레시피 사진이 `thumbs/` 로 간 것이 그 판단이다.
+
+### ② `MAX_VIDEO_MB=300` vs nginx `32m` → **"한쪽을 고르는" 문제가 아니었다**
+
+두 값이 **다른 경로**에 걸린다:
+- `MAX_VIDEO_MB`(300MB) = **yt-dlp 가 서버에서 직접 내려받을 때**. nginx 를 지나지 않는다 → 유효
+- **사용자 업로드** = nginx 를 통과한다 → 진짜 천장은 **32MB**
+
+서버 담당이 업로드에도 `MAX_VIDEO_MB` 를 그대로 쓴 것이 문제였다. 300MB 를 받겠다고 해도
+32MB 에서 nginx 가 먼저 끊고, 그때 오는 것은 우리 JSON 봉투가 아니라 **HTML 413** 이라
+화면이 엉뚱한 말을 한다.
+
+→ 업로드 전용 상한 **30MB** 를 둔다(`lib/recipes/media.ts`). 32 가 아니라 30 인 이유:
+`client_max_body_size` 는 파일이 아니라 **요청 본문 전체**에 걸리므로 멀티파트 경계·다른
+필드가 함께 실린다. 더 큰 영상을 받으려면 **nginx 와 이 값을 함께** 올려야 한다(sudo).
+
+### ③ `.mov` 거절 → **백로그로 둔다**
+
+`serveStoredFile` 의 MIME 표에 `.mov` 가 없다. 다만 사용자 기기가 **갤럭시 S25+** 이고
+안드로이드는 `.mp4` 로 녹화한다 — 지금 막히는 경로가 아니다. 지원하려면 MIME 표뿐 아니라
+`sniffVideoExt` 의 매직바이트 판정(QuickTime `ftyp`)도 함께 손봐야 해서 한 줄이 아니다.
+**실사용에서 걸리면 그때 한다.**
+
+**검증**: `tsc` 0(경고는 화면 담당이 편집 중인 `components/recipes/**` 뿐) ·
+서버 테스트 **411/411** · eslint 0 error.
+
+## Designer 기록
+
+- [13:01] S3 등록·수정 시트 화면 가이드 완료 → [[task-014-design-guide]] (15절). **서버 계약이 이미
+  들어와 있어**(`types/api.ts` `applyIngredientNutrition`·`RecipeNutritionSummaryDto`·미디어 4라우트,
+  `lib/recipes/nutrition.ts`, `schema.prisma` perUnit 4칸) 계약을 다시 정하지 않고 **그 계약대로
+  화면만** 정했다. 가장 큰 영향: `영양칸에 넣기` 는 네 칸에 숫자를 쓰는 동작이 아니라 **플래그를
+  켜는 동작**이라, 켜진 동안 네 칸이 파생값으로 따라오고 **손으로 고치면 반드시 꺼야 한다**(안 끄면
+  서버가 사용자의 수정을 버린다) — 상태기계를 §6-4 에 그렸다.
+- [13:01] **재료 행 폭을 비율 → 고정폭으로 바꿨다**(수량 56·단위 74·돋보기 44·삭제 36·gap 6×4).
+  돋보기를 넣으면 360px 에서 `<select>` 가 min-content 로 버텨 줄 전체가 프레임을 넘는다.
+  줄어드는 칸을 **이름 하나**로 몰아 예측 가능하게 했다(360에서 94px).
+- [13:01] **히트영역 수치를 못 박았다**(지시사항의 달력 결함 대응): 행 46 · 버튼 44 · 행 간격 8 →
+  이웃과 실제 거리 **10px**. 규칙은 `위 확장 + 아래 확장 ≤ 행 간격` 이고, 여기서는 **`::before`
+  세로 확장 금지**(관용값 `-inset-2.5` 를 쓰면 10px 겹쳐 위 줄을 노려도 아래 줄이 지워진다).
+- [13:01] **`6/10 찾음` 만으로는 부족하다**가 합계 카드의 결론이다 — 못 센 **재료 이름**(3개+외 N)과
+  `영양 못 찾음`/`수량 비었음` **두 갈래**를 나눠 적는다(사용자가 할 일이 다르다). 부분합·기존값
+  충돌은 2단계 확인(`ConfirmButton`) + 누르기 **전** 차이 표시 + 누른 뒤 `되돌리기`.
+- [13:01] 전체 검색은 **자동 시작 금지**, 버튼에 `(N개 · 약 M분)` 을 적고 `useNutritionFill`·
+  `OrderFillBar` 를 그대로 쓴다(동시성 1). 시트 닫기는 검색 중일 때만 **두 번 묻는다**.
+- [13:01] 데모 어긋남 **8건**(특히 ②데모의 `재료로 AI 추정` 링크 제거 · ④비율→고정폭)과
+  **미결 8건**을 §10·§11 에 목록으로 남겼다. 미결 1·2(`useNutritionFill`·`NutritionSearchButton`
+  이 `components/calendar/` 소유 — 옮길지)와 4(nginx `client_max_body_size` 413)는 **Leader·인프라
+  판단**이 필요하다. 개발자가 임의로 메우지 말 것.
+
+## Developer 기록
+
+### 서버
+
+- [14:12] **① 스키마**: `RecipeIngredient` 에 `perUnitCalories/CarbG/ProteinG/FatG`(Float?) +
+  `nutritionSource`(VarChar(120)?) 5칸 추가. 전부 nullable — URL 인제스트·예전 직접입력이 비어
+  있는 것이 **정상 상태**다. 컬럼(120)을 앱 검증(80)보다 넓게 잡은 것은 `Recipe.title` 과 같은
+  이유(좁으면 검증 통과분이 400 이 아니라 **500** 이 된다). `db push` 는 미러에서 돌렸고 성공.
+- [14:12] **② 합산**: 산술을 `src/lib/recipes/nutrition.ts` **한 곳**에 뒀다(prisma·node 미import
+  순수 모듈 — 화면이 저장 전 미리보기를 같은 함수로 그려야 두 합계가 안 갈라진다).
+  `perServing = total ÷ servings`, **반올림은 마지막 한 번만**(재료마다 접으면 오차가 쌓이고
+  `total` 과 `perServing` 이 서로 안 맞는다).
+- [14:12] **서버가 권위인 방식 — 플래그 하나로 갈랐다**: 화면은 `applyIngredientNutrition: true`
+  로 *"넣어 달라"* 고만 말하고, **합계는 서버가 그 요청의 재료에서 다시 계산한다.** 화면이 보낸
+  `calories` 는 무시된다(Phase 6 클라이언트 합계 저장이 reviewer HIGH 로 잡힌 그 교훈).
+  동시에 판단 ③(자동 덮어쓰기 금지)도 지켜진다 — 안 누르면 서버는 영양칸을 건드리지 않는다.
+  `PATCH` 에서 `ingredients` 를 생략하면 **저장된 재료**를, `servings` 를 생략하면 **저장된
+  분량**을 트랜잭션 안에서 읽어 쓴다.
+- [14:12] **③ 미디어**: `POST|DELETE /api/recipes/:id/{photo,video}` 4개. 소유자 조건은
+  **읽기·쓰기 쿼리 양쪽에** 넣었고(`where: {id, userId}`) 남의 것은 404. 교체는 덮어쓰기가 아니라
+  **새 파일 + 옛 파일 삭제**(난수 파일명 — 같은 이름이면 `max-age=3600` 캐시가 한 시간 동안 옛
+  사진을 준다). 정리는 트랜잭션 **밖**, `removeStoredFiles` 로 `deleteRecipe` 와 같은 규약.
+- [14:12] **④ 계약**: `types/api.ts` 에 `perUnit`(= **1단위당**, 총량 아님)·`nutritionSource`·
+  `RecipeNutritionSummaryDto`(total/perServing 나란히 + 몇 개 중 몇 개)·`applyIngredientNutrition`·
+  `RecipeDetailDto.updatedAt` 추가. **"총량인가 1인분인가"를 필드마다 못 박았다.**
+
+**⚠️ 지시에서 한 곳 벗어났다 — `savePhoto` 를 그대로 부르지 않았다**
+
+지시는 `lib/analysis/photo.ts` 의 `savePhoto` 재사용(판단 ⑦)이었고 **그 함수의 안전 검사는 전부
+가져왔다**(12MB 상한·앞머리 바이트 판정·`resolveInsideDataRoot` 경계·서버가 만드는 난수 파일명).
+**저장 디렉터리만** `users/<id>/photos/` → `users/<id>/thumbs/` 로 바꿨다. 이유:
+
+> `savePhoto` 는 저장할 때마다 `sweepOrphanPhotos` 를 띄우고, 그 청소는 **`MealLog.photoPath` 가
+> 참조하지 않는 24시간 지난 파일을 전부 지운다**(`lib/analysis/photo.ts:168`). 레시피 사진은
+> `Recipe.thumbPath` 가 참조하므로 그 목록에 없다 — **올린 다음 날 식사 사진을 한 장 올리면
+> 레시피 사진이 조용히 사라진다.**
+
+`thumbs/` 는 URL 인제스트가 이미 쓰는 자리이고, 청소 대상이 아니며, `deleteRecipe` 가 이미
+`thumbPath` 를 지운다. 근거는 `lib/recipes/media.ts` 머리말에 적어 뒀다.
+
+**Leader 확인 필요 (3건)**
+
+1. **프로필 사진이 같은 구멍에 이미 들어가 있다.** `saveAvatar` 는 `users/<id>/photos/avatar-*`
+   에 쓰는데 참조는 `UserSetting` 이라 `sweepOrphanPhotos` 의 참조 목록에 없다 → **24시간 뒤
+   식사 사진을 올리면 지워진다.** `lib/analysis/**`·`lib/storage/**` 가 담당 범위 밖이라 손대지
+   않았다. 코드로는 확인했고 **실측은 안 했다**(24시간 대기가 필요).
+2. **영상 업로드의 메모리**: Next 의 `request.formData()` 가 멀티파트를 **먼저 버퍼링**한다.
+   `Content-Length` 로 미리 잘라(413) 상한 밖은 막았지만, 상한 안(기본 `MAX_VIDEO_MB=300`)이면
+   그만큼이 한 번에 메모리에 오른다. 디스크 쓰기는 `file.stream()` 으로 흘려보내 이중 버퍼링만
+   피했다. **직접 업로드용 상한을 따로 둘지는 사양 변경이라 Leader 판단 영역**이다.
+
+   ↳ **[14:30 추가] Leader 가 위에 적어 둔 nginx 실측이 이 걱정을 거의 덮는다.**
+   `client_max_body_size 32m` 이므로 **운영에서 실제 상한은 32MB 지 300MB 가 아니다**(앱 WebView
+   도 같은 nginx 를 탄다). 즉 메모리 위험은 사실상 32MB 로 묶여 있다. 다만 그래서 **내 413 문구는
+   운영에서 거의 안 보인다** — 32MB 를 넘으면 nginx 가 먼저 **HTML 413**(우리 JSON 봉투가 아님)을
+   돌려준다. 화면은 이 경우를 따로 구분해야 하고(Leader 가 이미 화면 담당에게 넘겼다), 서버 쪽
+   상한을 실제로 맞추려면 `MAX_VIDEO_MB` 를 32 근처로 낮추거나 nginx 값을 올리는 **둘 중 하나를
+   Leader 가 정해야 한다.** 지금은 두 숫자가 10배 가까이 벌어져 있다.
+3. **QuickTime(.mov)은 거절한다.** `serveStoredFile` 의 MIME 표에 `.mov` 가 없어 `video/mp4` 로
+   내보내면 안 열릴 수 있다. 갤럭시 기준 앱이라 mp4·webm 만 받고 안내 문구로 끊었다.
+
+**확인한 것 (실측)**
+
+- `prisma db push` 성공 · `generate` 성공 · **tsc 0** · **테스트 663/663**(신규 39) ·
+  **eslint 0 error**(경고 34는 전부 기존 파일, 내 파일은 `--max-warnings=0` 통과)
+- **DB 왕복**: perUnit·출처 저장→조회 · `nutritionSummary` 총량/1인분 · PATCH 가 저장된 재료로
+  재계산(960÷4=240) · 영양 없으면 영양칸 불변 · **남의 레시피는 `null`**(수정도 못 함)
+- **파일 왕복**(실제 `DATA_ROOT`): 상대경로 저장 · 교체 시 옛 파일 소멸 · 삭제 멱등 ·
+  남의 레시피엔 디스크도 안 건드림 · `image/png` 라고 말하는 HTML 거절
+
+**확인 못 한 것**
+
+- **HTTP 실호출 0건.** pm2 `themeal` 은 `next start`(운영 빌드)라 새 라우트가 없고, `next dev` 를
+  띄우면 `.next` 를 갈아엎어 **운영이 재시작 루프에 빠진다**(CLAUDE.md 경고). 그래서 라우트
+  래퍼(auth→formData→서비스→오류매핑, `api/profile/avatar` 와 같은 모양) 대신 **서비스를 직접**
+  검증했다. 401/404/400/413 실측은 Leader 통합 빌드 후 QA 몫.
+- 영상 업로드 **실파일**(ffprobe 길이 검사·300MB 경계) · 바코드→재료 이어붙이기(화면 담당) ·
+  `npm run build`(지시대로 안 돌림) · 실기기
+
+**⚠️ 트러블슈팅 — `sync-local.sh` 직후 tsc 가 유령 오류를 낸다**
+
+`sync-local.sh` 직후 tsc 를 돌리면 `.next/types/validator.ts` 에서
+`Type '"/api/recipes/[id]/photo"' does not satisfy 'AppRouteHandlerRoutes'` 류가 4건 난다.
+**내 코드 문제가 아니다** — `.next/types` 가 재생성되는 중에 `validator.ts` 와 `routes.d.ts` 를
+반쯤 갈린 상태로 읽은 것이다(`routes.d.ts` 를 직접 열어 보니 두 라우트가 양쪽 union 에 모두
+들어 있었다). **그대로 다시 돌리면 0 이다.** pm2 는 멀쩡했다(online·43m·unstable restarts 0).
+
+**뒷정리**: 임시 스크립트 없음(전부 영구 테스트 파일). 미디어 테스트가 `DATA_ROOT` 에 남긴
+테스트 사용자 디렉터리 2개를 발견해 **`purge()` 에 `removeDirIfInside` 정리를 넣었고**(재발 방지)
+이미 남아 있던 파일 4개·디렉터리 4개는 열거해서 지웠다. 실사용자 트리는 손대지 않았다.
+
+**self_check**: `unit_test: true`(663/663) · `lint: true`(0 error) · `type_check: true`(tsc 0)
+
+### 화면
+
+- [16:05] **한 컴포넌트가 세 경로를 다 처리한다는 전제 그대로** — `RecipeFormSheet` 하나를 고쳐
+  직접등록·수정·바코드가 함께 됐다. 바코드는 `fillFromBarcode` 로 직접 입력 탭에 넘어오므로
+  재료 줄이 이미 `perUnit` 을 들고 온다(따로 배선한 것이 아니라 구조가 그렇다).
+- [16:05] **파일을 나눴다**(가이드 §12): `ingredientNutrition.ts`(값 규칙 순수 함수) ·
+  `RecipeMediaField.tsx` · `IngredientSumCard.tsx` · `RecipeNutritionField.tsx`(영양 네 칸 —
+  가이드에 없던 추가 분리) + `IngredientRows.tsx` 재작성. 시트는 521→887줄로 늘었지만
+  **새로 든 세 덩어리는 전부 시트 밖**이다.
+
+**🔴 가이드에서 한 곳 벗어났다 — `key` remount 를 쓰지 않았다**
+
+가이드 §6-4 는 `applied` 인 동안 영양 네 칸을 `key={applied ? sum-<지문> : 'manual'}` 로
+remount 하라고 했다(`PhotoItemCard` 가 쓴 방법). **그대로 하면 첫 타자에 포커스가 날아간다**:
+한 글자 치는 순간 `applied` 가 꺼지고 → key 가 `manual` 로 바뀌고 → 입력칸이 remount 돼
+**그 뒤 타자가 아무 데도 안 들어간다.**
+
+`PhotoItemCard` 가 remount 를 쓴 이유는 그 입력칸이 **타이핑 중 문자열을 로컬 state 로** 들기
+때문이다. 여기 네 칸은 시트가 통째로 controlled 라 파생값을 `value` 로 그냥 내려주면 된다 —
+실측으로 확인했다: 플래그가 꺼진 뒤에도 **입력 DOM 노드가 동일**(`sameNode: true`)했다.
+근거는 `RecipeNutritionField.tsx` 머리말에 적어 뒀다.
+
+**손으로 고치면 나머지 세 칸도 그 순간 파생값으로 고정한다.** 안 그러면 칼로리만 고쳤을 때
+탄단지가 *적용 전 옛 값*으로 조용히 되돌아간다(적용 전이 비어 있었으면 빈 칸으로). 실측:
+`{kcal 759, carb 6, pro 53, fat 60.5}` 에서 칼로리만 111 로 고치면 `{111, 6, 53, 60.5}`.
+
+**공용 부품 재사용 — 중복 구현 0**
+
+`NutritionSearchButton`·`useNutritionFill`·`OrderFillBar`·`nutritionActions` 를 전부
+`@/components/common/**` 에서 가져왔다. 다만 **읽기 전용이라 못 고친 두 곳**을 화면에서 감쌌다:
+
+1. **`onFound` 직후의 "채웠습니다" 토스트가 거짓말이 되는 경우.** 단위가 안 맞아
+   (`100g` 기준 → `개` 수량) **아무것도 안 채웠는데** 부품은 무조건 채웠다고 말한다.
+   두 호출이 같은 클릭 안에서 연달아 오므로 `suppressToast` ref 로 갈랐다(`IngredientRows`).
+   → 부품에 `subject`/결과 반환 프롭이 있으면 더 깔끔하다(designer 미결 2, **Leader 판단**).
+2. **`onStatus(id,'found')` 가 `unitMismatch` 를 덮어쓴다.** 훅이 `onFound` 바로 뒤에
+   `found` 를 보내기 때문이다. `mismatchIds` ref 로 그 한 박자를 가로챘다.
+
+**총량 ↔ 1인분**
+
+화면이 더하지 않는다 — `lib/recipes/nutrition.summarizeIngredientNutrition`(**서버가 저장할 때
+부르는 그 함수**)을 매 렌더 부른다. 실측 대조: 수정 시트를 열었을 때 화면이 계산한 카드가
+서버가 준 `nutritionSummary` 와 **숫자까지 일치**했다(5개 중 2개 · 총량 792 · 1인분 396).
+분량을 2→4 로 바꾸면 총량은 726 그대로고 1인분만 363→182.
+
+⚠️ **카드의 그램은 `fmtNum` 이 아니라 소수 1자리로 찍는다.** 정수로 접으면 카드는 `단 28`,
+250px 아래 입력칸은 `27.5` 라 **같은 값이 두 숫자로** 읽힌다(첫 구현에서 실제로 그랬다).
+
+**부분합·못 센 재료**
+
+카드가 넷을 다 말한다: 분모(`재료 5개 중 2개`) · `부분합` 배지 · **못 센 재료 이름**(3개+외 N) ·
+두 갈래(`영양이 없어 못 센` / `수량이 비어 못 센`) + 이름이 바뀐 줄 수.
+⚠️ 첫 문구가 `영양을 못 찾은 재료` 였는데 **아직 찾아 보지도 않은 줄이 대부분**이라
+"검색해도 없는 재료"로 읽힌다 — `영양이 없어 못 센 재료` 로 바꿨다.
+
+**히트영역 — `::before` 를 쓰지 않고 44px 을 요소 높이로 만들었다**
+
+`elementFromPoint` 로 **실제로 눌러** 확인했다(마크업만 보면 멀쩡한 종류다). 재료 5행에서
+돋보기 5 · ✕ 5 · `+ 재료 추가` · `영양 전체 검색` **12개 전부**, 각각 `상단+2px`·`중앙`·
+`하단−2px` 세 점이 **자기 자신**을 돌려줬다(360·390·412 전부). 이웃 행 침범 0.
+`+ 재료 추가` 는 `py-1.5`(31.5px) → `h-11`.
+
+**전체 검색이 도는 동안 개별 돋보기** — `disabled` 만 걸면 눌러도 아무 일이 없어 고장으로
+읽힌다. 같은 44×44 자리에 **덮개 버튼**을 얹어 토스트만 띄운다(자리·크기가 같아 히트영역
+불변, 실측 확인).
+
+**확인한 것 (전부 실측 — 실제 컴포넌트를 번들해 헤드리스에서 구동)**
+
+- **가로 넘침 0** — 360/390/412 × {빈 폼, 재료 5행, 검색 후, 미디어 2개, 56자 무공백 이름} 15조합.
+  `<select>` 를 고정폭(74px)으로 바꿔 min-content 이탈 없음. 이름 칸은 360에서 79px
+  (스크롤바 15px 있는 헤드리스 기준 — 실기기 오버레이 스크롤바면 94px)
+- **첫 화면 예산**(패널 상단 기준, 접히는 선 686): 이름 204 · 사진/영상 285 · 재료 1행 368 ·
+  `+ 재료 추가`/`전체 검색` 420 · 조리 단계 451 → 재료 3행이어도 528/559 로 **안에 들어온다.**
+  미디어 2개를 붙이면 +104px(가이드 예상 +156보다 적다)
+- **돋보기**: 찾음 → `웹검색 · 식품안전나라` · **404 → 값 유지**(78kcal 그대로) + `기존 값을
+  그대로 둡니다` · **단위 불일치 → 값 안 들어감**(카드가 아예 안 그려진다) + 거짓 토스트 없음
+- **단위 변경**: `g`→`kg` 환산(78 → 78,000, ×1000) · `g`→`개` **비움 + 토스트**
+- **이름 변경**: 값 유지 + `옛 이름 기준` 줄 + 카드에 `이름이 바뀐 재료 1개`, **합계에는 계속 들어간다**
+- **전체 검색**: 버튼 `(N개 · 약 M분)` · 순차 · `나머지 취소` 후 **찾은 값 유지** + 나머지에
+  `아직 찾지 않았어요` + 요약 토스트 `5개 중 1개를 채웠어요 · 건너뜀 4개`
+- **503**: 호출이 **딱 1번**(나머지는 안 쏜다) + 서버 문구 그대로
+- **닫기 가드**: 검색 중 1번째 = 경고 토스트만, 2번째 = 닫힘 / 검색 중이 아니면 **바로 닫힘**
+- **검색 중 저장**: 검색을 멈추고 저장, 메시지에 `(2/5 반영)`, 이미 찾은 `perUnit` 이 요청에 실림
+- **저장 페이로드**: `applied` 면 `applyIngredientNutrition: true` + **영양 네 칸을 아예 안 보냄**
+  (계약 주석이 권한 가장 안전한 형태) / 평소엔 네 칸을 보내고 플래그 없음 ·
+  `perUnit` 없는 재료는 `nutritionSource` 도 안 나감
+- **미디어**: 수정에서 바꾸기(POST)·삭제(2단계 확인 → DELETE)·`onMediaChanged` 콜백 ·
+  12MB 초과는 **업로드 전에** 차단 · **nginx HTML 413** 을 우리 봉투와 구분해 고정 문구
+  (`errorMessage` 는 그 경우 `요청을 처리하지 못했습니다 (413)` 이라는 엉뚱한 말을 한다)
+- **가운데 줄 삭제**: `key={row.id}` 로 바꾼 뒤 남은 두 줄의 출처·값이 그대로(합계 741 정확)
+- **수정 진입**: 저장된 재료가 `저장된 값 · 출처` 로 보이고 stale 아님, 수량 없는 줄은
+  `수량을 적어야 합계에 들어가요`
+
+**캐시 무효화도 함께 고쳤다** — `recipeThumbUrl(id)`·`recipeVideoUrl(id)` 를 `v` 없이 부르던
+상세 3곳(`RecipeDetailScreen` 의 `<video src>`·`poster`, `MediaSurface`)에 `recipe.updatedAt`
+을 넘겼다. 안 넘기면 **사진을 바꾼 직후 상세가 한 시간 동안 옛 사진**을 보여 준다
+(`serveStoredFile` 의 `max-age=3600`).
+
+**변경 파일** (전부 `src/components/recipes/**`)
+
+| 파일 | 무엇 |
+|---|---|
+| `ingredientNutrition.ts` | **신규** 412줄 — `IngredientRow`·`convertPerUnit`·`applyLookup`·`applyBarcode`·`withUnit`·`isStale`·`sourceLabelOf`·`noteOf`·`rowsToInput`·`rowsForSummary`·`pendingTargets`·`fillEtaMinutes` |
+| `IngredientRows.tsx` | 고정폭 재배치 · 돋보기 · 상태 줄 · `key={row.id}` · `+ 재료 추가` 44px · 잠금 덮개 |
+| `RecipeMediaField.tsx` | **신규** — 첨부 전/후, 미리보기, objectURL 해제, 즉시/지연 업로드, 2단계 삭제, 413 |
+| `IngredientSumCard.tsx` | **신규** — 총량/1인분 · 분모 · 못 센 재료 이름 두 갈래 · 2단계 확인 · 되돌리기 |
+| `RecipeNutritionField.tsx` | **신규** — 영양 네 칸 + `재료 합계` 배지 + 총량 안내(시트에서 분리) |
+| `RecipeFormSheet.tsx` | 상태 9개 · 미디어·카드·전체검색 배선 · `applied` 상태기계 · `guardedClose` · 저장 3단계 |
+| `barcodeDraft.ts` | 조회 결과 → 재료 `perUnit` · 출처 `바코드 <번호> · <출처>` |
+| `BarcodePanel.tsx` | 바로 등록 경로도 `rowsToInput` 으로 — 직접 입력 탭과 규칙을 하나로 |
+| `recipeActions.ts` | `uploadRecipePhoto/Video` · `deleteRecipePhoto/Video` |
+| `RecipeMedia.tsx` · `RecipeDetailScreen.tsx` | `version`(`?v=updatedAt`) 전달 |
+| `nutritionScale.ts` | 머리말 갱신 — "재료별 열량 DB 가 없다"는 **절반만 참**이 됐다(두 갈래 표) |
+| `RecipesScreen.tsx` · `RecipeDetailScreen.tsx` | `onToast`(+`onMediaChanged`) 배선 |
+| `__tests__/ingredientNutrition.test.ts` | **신규** 35개 — 환산 6갈래·불일치·바코드·총량↔1인분·부분합 |
+| `__tests__/barcodeDraft.test.ts` | +4 — 제공량과 짝 맞춘 나눗셈·바코드 출처·네 칸 동반 |
+
+**⚠️ Leader 확인 필요 (4건)**
+
+1. **목록·타일·홈 레일의 썸네일은 캐시를 못 깬다.** `RecipeSummaryDto` 에 `updatedAt` 이 없어
+   `recipeThumbUrl(id)` 에 넘길 값이 없다 → 사진을 바꾸면 **목록에서 최대 한 시간** 옛 썸네일이
+   보인다(상세는 고쳤다). 계약 변경이라 손대지 않았다.
+2. **`src/components/share/VideoSharePane.tsx` 도 `v` 없이 부른다**(119-120행). 담당 범위 밖이라
+   두었다 — 공유 화면에서 바꾸기 전 영상이 뜰 수 있다.
+3. **`NutritionSearchButton` 의 문구가 재료 화면에서 어색하다**(`음식 이름을 먼저 입력해 주세요`).
+   designer 미결 2 그대로다. 공용 부품이라 못 고쳤고, 대신 거짓 토스트만 ref 로 막았다.
+4. **`+ 단계 추가` 는 아직 31.5px** 다(designer 미결 8). `+ 재료 추가` 만 44px 로 고쳐 **두 링크
+   높이가 달라졌다** — 조리 단계는 이번 범위 밖이라 designer 안대로 두었다.
+
+**확인 못 한 것**
+
+- **HTTP 실호출 0건.** 서버 몫과 같은 이유다(pm2 는 운영빌드라 새 라우트가 없고, `next dev` 는
+  `.next` 를 갈아엎어 운영이 재시작 루프에 빠진다). 그래서 **`fetch` 를 목업으로 갈아끼우고
+  실제 컴포넌트를 번들해** 구동했다 — 화면 로직·요청 페이로드는 실측이지만 **서버 응답은 가짜**다.
+  401/404/실제 413/실제 90초 검색은 Leader 통합 빌드 후 QA 몫.
+- **실기기·실제 카메라/갤러리 선택기** · 실제 바코드 스캔 왕복 · `npm run build`(지시대로 안 돌림)
+- **다크모드 명암비** — 토큰만 썼지만 4.5:1 실측은 안 했다(QA 항목)
+- **클라이언트 번들에 prisma 가 안 섞이는지**(가이드 §14-16) — `npm run build` 가 필요해 못 했다.
+  다만 `lib/recipes/nutrition.ts` → `lib/nutrition/macros.ts` → `lib/dates.ts` 의 import 사슬을
+  따라가 보니 **셋 다 prisma·node 를 import 하지 않는다**(정적 확인).
+
+**⚠️ 트러블슈팅 — 재발 가능**
+
+1. **`--window-size` 로 찍은 스크린샷은 폭이 거짓말을 한다.** `--screenshot=...` 은 412px 로
+   잘라 주지만 **레이아웃은 헤드리스 기본 500px** 으로 잡혀, 멀쩡한 화면이 오른쪽 88px 잘린
+   것처럼 찍힌다(처음에 이걸 이탈로 오해했다). `--dump-dom` 과 마찬가지로 **iframe 안에 넣고**
+   바깥 창을 더 크게 잡아야 진짜 412 배치가 나온다.
+2. **전수 넘침 스크립트는 `<input>` 과 `truncate` 를 제외해야 한다.** 입력칸은 값이 길면 늘
+   `scrollWidth > clientWidth` 고(스크롤되므로 값을 안 잃는다), `truncate` 도 설계대로 잘린 것이다.
+   안 빼면 진짜 이탈이 오탐에 묻힌다.
+3. **NAS MariaDB 가 느릴 때 DB 테스트가 무더기로 깨진다.** Prisma 의 interactive transaction
+   상한이 **5,000ms** 인데 8초 넘는 테스트가 19개였다 → `Transaction already closed` 뒤
+   `Server has closed the connection` 이 연쇄한다. **깨지는 파일이 실행마다 다르고**, 따로
+   돌리면 전부 통과한다(inventory+meals 35/35 · recipes+meals 92/92 · inventory+recipes 99/99).
+   내 변경과 무관하다.
+
+**self_check**: `unit_test: true`(순수 테스트 162/162 · 전체는 DB 지연으로 699/708, 해당 파일
+단독 재실행 99/99 통과) · `lint: true`(0 error, 38 warning — 내 파일은 기존부터 있던
+`set-state-in-effect` 1건뿐) · `type_check: true`(tsc 0)
+
+**뒷정리**: 미러 임시파일(`.t014-build-css.mjs`)은 빌드 스크립트가 스스로 지웠고, **프로젝트
+트리에 남긴 임시 파일은 없다**(`tsconfig.tsbuildinfo` 는 `.gitignore` 에 있는 빌드 산출물).
+⚠️ **측정 하네스 `~/.node-local/themeal-harness-t014/` 는 지우려 했으나 안전장치가 `rm -rf` 를
+막아 남아 있다.** 프로젝트 밖이고 `themeal-harness-phase5/6` 과 같은 자리다 — QA 가 같은 검증을
+다시 돌릴 수 있으니 남겨 두거나, Leader 가 지워도 된다.
+사용법: `bash ~/.node-local/themeal-harness-t014/build.sh` → `bash run.sh <시나리오> <폭> [m=edit]`
+(시나리오: `empty·rows·filled·media·longText·apply·applySave·plainSave·hitFilled·cancelRest·
+closeGuard·lookup503·media413·editLoad·editMedia·typeFocus` 등).
+
+## Reviewer 기록
+(작성 예정)
+
+## QA 기록
+(작성 예정)

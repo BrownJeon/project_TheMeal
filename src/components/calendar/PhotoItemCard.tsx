@@ -18,7 +18,7 @@ import UnitInput from '@/components/common/UnitInput'
 import { Card, Field } from '@/components/common/ui'
 import { UNITS } from '@/lib/recipes/taxonomy'
 import type { NutritionLookupDto } from '@/types/api'
-import NutritionSearchButton from './NutritionSearchButton'
+import NutritionSearchButton from '@/components/common/NutritionSearchButton'
 import {
   changeUnit,
   crossUnitMessage,

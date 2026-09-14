@@ -44,21 +44,17 @@ export const ORDER_ITEM_UNIT = '인분'
  * 박은 요구). 나머지 다섯은 값이 없거나 없을 예정이라는 뜻이고, 각각 사용자가 해야 할 일이
  * 다르다 — 그래서 하나로 뭉치지 않는다.
  */
-export type OrderFillStatus =
-  /** 차례를 기다리는 중(아직 요청을 보내지 않았다) */
-  | 'pending'
-  /** 지금 이 항목을 찾는 중 */
-  | 'searching'
-  /** 채웠다 — 출처는 `sourceLabelOf` 가 말한다 */
-  | 'found'
-  /** 404. **오류가 아니라 '못 찾음'** 이고 입력값을 덮어쓰지 않았다(§8-1) */
-  | 'notfound'
-  /** 그 밖의 실패(시간 초과·서버 오류) */
-  | 'failed'
-  /** 사용자가 멈췄거나 도구가 죽어 **보내 보지도 못했다** */
-  | 'canceled'
+// ⚠️ 진행 상태·진행 문구·요약은 **공용으로 옮겼다**(task-014) — 레시피 재료가 같은 장치를
+//    쓴다. 진실은 `components/common/nutritionActions.ts` 한 곳이고, 여기서는 기존 이름으로
+//    그대로 내보낸다(이 파일을 import 하는 곳과 테스트를 건드리지 않으려는 다리다).
+import type { FillStatus as OrderFillStatus } from '@/components/common/nutritionActions'
 
-export type OrderFillStatusMap = Readonly<Record<string, OrderFillStatus>>
+export type {
+  FillStatus as OrderFillStatus,
+  FillStatusMap as OrderFillStatusMap,
+  FillCounts,
+} from '@/components/common/nutritionActions'
+export { fillProgressLabel, fillSummaryMessage } from '@/components/common/nutritionActions'
 
 /**
  * 항목 밑에 붙는 한 줄. `found` 만 `null` 인 이유는 그 자리에 **출처**가 대신 오기 때문이다.
@@ -163,35 +159,6 @@ export function statusAfterChange(
 }
 
 // ── 진행·요약 문구 ───────────────────────────────────────────────────────────
-
-export interface FillCounts {
-  found: number
-  notfound: number
-  failed: number
-  skipped: number
-}
-
-/** `3개 중 2번째 찾는 중…` — 몇 개가 남았는지 모르면 취소할지 기다릴지 정할 수 없다. */
-export const fillProgressLabel = (index: number, total: number, name: string): string =>
-  `${total}개 중 ${index}번째 찾는 중 · ${name}`
-
-/**
- * 검색이 끝난 뒤 **딱 한 번** 띄우는 요약.
- *
- * 항목마다 토스트를 띄우지 않는 이유: 12개가 연달아 실패하면 토스트 12개가 쌓인다(도구
- * 로그인이 만료되면 실제로 전부 실패한다). 개별 결과는 이미 항목마다 글자로 붙어 있으므로
- * 여기서는 **한 줄 요약**만 말한다.
- */
-export function fillSummaryMessage(counts: FillCounts): string {
-  const total = counts.found + counts.notfound + counts.failed + counts.skipped
-  if (total === 0) return '영양을 찾을 항목이 없어요'
-  const rest: string[] = []
-  if (counts.notfound > 0) rest.push(`못 찾음 ${counts.notfound}개`)
-  if (counts.failed > 0) rest.push(`실패 ${counts.failed}개`)
-  if (counts.skipped > 0) rest.push(`건너뜀 ${counts.skipped}개`)
-  const head = `${total}개 중 ${counts.found}개를 채웠어요`
-  return rest.length === 0 ? head : `${head} · ${rest.join(' · ')}`
-}
 
 /** 저장 직전 확인 문구 — 값이 없는 항목이 섞여 있으면 **저장을 막지는 않고 말해 준다.** */
 export function unfilledWarning(count: number): string | null {

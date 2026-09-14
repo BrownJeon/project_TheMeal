@@ -266,6 +266,67 @@ export interface RecipeIngredientDto {
   owned: boolean
   /** 파생: 매칭된 재고 이름(디버깅·툴팁용) */
   matchedName: string | null
+
+  /**
+   * **`unit` 하나당** 영양(task-014). 아직 안 찾았으면 `null` — 그게 정상 상태다
+   * (URL 인제스트로 들어온 레시피와 예전 직접입력은 전부 여기가 비어 있다).
+   *
+   * ⚠️ **총량이 아니다.** `양파 200g · 40kcal` 이면 여기 들어 있는 값은 `40` 이 아니라
+   * `{ calories: 0.2, ... }`(1g당) 다. 그 재료가 레시피에 넣는 양은 **`perUnit × amount`**
+   * 이고, 사용자가 `200g` 을 `300g` 으로 고치면 화면은 이 값에 300 을 다시 곱한다.
+   * 총량만 들고 있으면 양을 바꿀 때 무엇을 곱해야 하는지 알 수 없다
+   * (`MealItemInput.perUnit` 이 같은 이유로 같은 선택을 했다 — §7-5·§8-1).
+   *
+   * 네 칸은 **함께 차거나 함께 빈다.** 서버가 그렇게 강제한다 — 칼로리만 있는 행이
+   * "찾음"으로 세어지면서 탄단지에 조용히 0 을 보태면 합계가 거짓이 된다.
+   */
+  perUnit: Macros | null
+  /**
+   * `perUnit` 을 **어디서 가져왔는가**. §8-1 이 출처 표시를 계약으로 요구한다 — 사이트마다
+   * 편차가 커서 판단은 사용자가 해야 하기 때문이다.
+   *
+   * `perUnit` 이 있는데 이 값이 `null` 이면 **사용자가 손으로 적은 값**이다(화면은 그때
+   * `직접 입력` 으로 표시한다). `perUnit` 이 `null` 이면 여기도 항상 `null` 이다.
+   */
+  nutritionSource: string | null
+}
+
+/**
+ * 재료 영양 합계 — **총량과 1인분을 나란히, 그리고 몇 개 중 몇 개인지.**
+ *
+ * ## 왜 서버가 주나
+ * 이 산술의 구현은 `lib/recipes/nutrition.ts` **하나뿐**이고 서버와 화면이 같은 함수를
+ * 부른다. 화면이 따로 더하면 "화면이 보여준 합계"와 "서버가 저장한 1인분"이 갈라지고,
+ * 그 어긋남은 저장된 뒤에는 되돌릴 수 없다(Phase 6 에서 클라이언트 합계를 그대로 저장한
+ * 것이 reviewer HIGH 로 잡힌 뒤 `macrosFromItems` 가 생긴 것과 같은 교훈).
+ *
+ * ## 총량인가 1인분인가 — 헷갈릴 수 없게 적는다
+ * - `total`      = 재료를 전부 더한 값 = **레시피 한 판 전체**
+ * - `perServing` = `total ÷ servings` = **1인분** = `Recipe.calories/carbG/proteinG/fatG` 가
+ *   저장하고 상세가 `영양 (1인분)` 으로 보여 주는 바로 그 값
+ *
+ * 둘을 섞으면 분량을 바꿀 때 저장값이 조용히 배수로 틀어진다.
+ */
+export interface RecipeNutritionSummaryDto {
+  /** 재료 수 전체. */
+  ingredientCount: number
+  /** 합계에 실제로 들어간 재료 수 — `perUnit` 이 있고 `amount > 0` 인 줄. */
+  countedCount: number
+  /** 영양을 아직 못 찾은 재료 수. */
+  missingNutrition: number
+  /** 영양은 찾았는데 **수량이 비어** 곱할 수 없는 재료 수(`소금 약간` 같은 줄). */
+  missingAmount: number
+  /**
+   * 하나라도 빠졌는가. **true 면 화면은 합계 옆에 `6/10개 기준` 처럼 분모를 반드시 적는다** —
+   * 부분합을 총합인 척 보여 주면 실제보다 낮은 값이 목록·추천·분석·리포트까지 흘러간다(판단 ③).
+   */
+  partial: boolean
+  /** **총량**(레시피 한 판 전체). */
+  total: Macros
+  /** **1인분**(`total ÷ servings`). 영양칸에 들어가는 값. */
+  perServing: Macros
+  /** 나눈 분량 — 화면이 "총량 ÷ 3인분" 문구를 만들 때 다시 읽지 않아도 되게 함께 준다. */
+  servings: number
 }
 
 export interface RecipeStepDto {
@@ -287,6 +348,18 @@ export interface RecipeSummaryDto {
    * 화면은 `recipeThumbUrl(id)` 로 주소를 만든다.
    */
   hasThumb: boolean
+  /**
+   * 썸네일 캐시를 깨는 값 — `recipeThumbUrl(id, thumbVersion)` 의 `?v=` 로 들어간다.
+   *
+   * **없으면 사진을 바꿔도 목록이 옛 사진을 계속 보여 준다.** 주소가 `.../thumb` 로 똑같아서
+   * 브라우저가 캐시를 그대로 쓰기 때문이다 — 사용자에게는 "바꿨는데 안 바뀐다"로 보이고,
+   * 상세로 들어가면 새 사진이라 더 헷갈린다(상세는 이 값을 이미 쓰고 있었다).
+   *
+   * `Recipe.updatedAt` 에서 만든다. 사진만의 갱신 시각이 아니라 레시피 전체의 것이라 제목만
+   * 고쳐도 값이 바뀌지만, **덜 깨지는 것보다 더 깨지는 편이 낫다** — 틀린 그림을 보여 주는
+   * 쪽이 나쁘다.
+   */
+  thumbVersion: string
   servings: number
   cookTimeMin: number | null
   difficulty: Difficulty
@@ -322,6 +395,25 @@ export interface RecipeDetailDto extends RecipeSummaryDto {
    * 직접 입력 레시피는 항상 빈 배열이다.
    */
   aiFilled: string[]
+
+  /**
+   * 지금 저장된 재료로 **서버가 계산한** 합계(task-014). 재료 영양이 하나도 없으면
+   * `countedCount === 0` 이고 `total`·`perServing` 은 네 칸 모두 0 이다 —
+   * **그때 화면은 합계 카드를 그리지 않는다**(0kcal 짜리 레시피로 읽힌다).
+   *
+   * 위의 `calories/carbG/proteinG/fatG`(= 저장된 1인분 값)와 **다를 수 있고, 그게 정상이다.**
+   * 저장값은 사용자가 손으로 넣었거나 AI 가 찍은 값이고, 이쪽은 재료에서 파생한 값이다.
+   * 둘이 다르면 화면은 `영양칸에 넣기` 를 제안할 수 있다 — **자동으로 덮어쓰지 않는다**(판단 ③).
+   */
+  nutritionSummary: RecipeNutritionSummaryDto
+  /**
+   * 마지막 수정 시각. **썸네일·영상 캐시 무효화에 쓴다**(task-014).
+   *
+   * `recipeThumbUrl(id)` 는 파일이 바뀌어도 **주소가 그대로**인데 `serveStoredFile` 이
+   * `max-age=3600` 을 건다 — 사진을 갈아 끼우고도 한 시간 동안 옛 사진이 보인다.
+   * 그래서 미디어를 바꾼 뒤에는 `recipeThumbUrl(id, recipe.updatedAt)` 으로 부른다.
+   */
+  updatedAt: string
 }
 
 export interface RecipeIngredientInput {
@@ -330,6 +422,24 @@ export interface RecipeIngredientInput {
   unit?: string | null
   note?: string | null
   optional?: boolean
+
+  /**
+   * **`unit` 하나당** 영양(task-014). 생략하거나 `null` 이면 "영양 없음"으로 저장된다.
+   *
+   * ⚠️ **총량을 보내지 마라.** 돋보기 검색(`POST /api/nutrition/lookup`)은 `amount`·`unit`
+   * 기준량과 함께 수치를 돌려주므로, 화면은 **그 수치를 기준량으로 나눈 값**을 여기 담는다
+   * (`lib/analysis/photo.ts` 의 `toPerUnit` 과 같은 환산). 바코드는 `BarcodeProductDto` 의
+   * `servingAmount` 로 같은 나눗셈을 한다(판단 ⑧).
+   *
+   * 네 칸은 **함께 보내야 한다** — 하나라도 빠지면 400 이다. 칼로리만 채워 보내면 그 재료가
+   * 합계에서 "찾음"으로 세어지면서 탄단지에 0 을 보태 합계를 조용히 낮춘다.
+   */
+  perUnit?: Macros | null
+  /**
+   * `perUnit` 의 출처(§8-1, 최대 80자). `perUnit` 없이 보내면 무시된다.
+   * 생략하면 `null` = **직접 입력**이다.
+   */
+  nutritionSource?: string | null
 }
 
 /**
@@ -353,6 +463,39 @@ export interface RecipeInput {
   summary?: string | null
   steps?: RecipeStepDto[]
   ingredients?: RecipeIngredientInput[]
+
+  /**
+   * **`영양칸에 넣기` 를 눌렀다**는 신호(task-014). 기본은 `false`.
+   *
+   * ## 왜 플래그인가 — 결정은 사용자가, 산술은 서버가
+   * 재료 합계를 저장할지는 **사용자가 정한다**(판단 ③ — 부분합이 조용히 저장되면 실제보다
+   * 낮은 값이 목록·추천·분석·리포트까지 흘러간다). 그래서 서버는 묻지 않은 채로 영양칸을
+   * 건드리지 않는다.
+   *
+   * 그런데 **합계를 믿을 수는 없다.** 화면이 계산한 `calories` 를 그대로 저장하면 화면의
+   * 산술 버그가 곧 DB 가 된다(Phase 6 에서 클라이언트 합계를 그대로 저장한 것이 reviewer
+   * HIGH 로 잡혔다). 그래서 화면은 **"넣어 달라"고만** 말하고, 서버는 **이 요청의 재료에서
+   * 직접 다시 계산한다.**
+   *
+   * ## 켜면 무슨 일이 일어나나
+   * - `calories/carbG/proteinG/fatG` 는 **서버 계산값으로 덮인다.** 같은 요청에 그 네 칸을
+   *   함께 보냈더라도 무시된다 — 두 값이 다를 때 어느 쪽이 맞는지 서버는 알 수 없고,
+   *   "넣어 달라"고 한 쪽이 사용자의 의도다.
+   * - 저장되는 값은 **1인분**(`nutritionSummary.perServing`)이다. 총량이 아니다.
+   *   `PATCH` 에서 `ingredients` 를 생략하면 **저장된 재료**로, `servings` 를 생략하면
+   *   **저장된 분량**으로 계산한다.
+   * - `nutritionEstimated` 는 **항상 `true`** 가 된다(판단 ⑥) — 웹검색 결과도 추정값이다.
+   *   출처가 붙는다고 정확해지지 않는다. 같은 요청의 `nutritionEstimated: false` 는 무시된다.
+   * - **영양이 있는 재료가 하나도 없으면 아무것도 하지 않는다.** 사용자가 손으로 넣은 값이
+   *   0 으로 덮이면 안 된다(400 도 아니다 — 같은 요청의 다른 수정까지 통째로 버려진다).
+   * - 재료 합계의 1인분 값이 상한(20,000kcal · 5,000g)을 넘으면 **400** 이다. 조용히 잘라
+   *   저장하면 사용자는 자기가 넣은 값과 다른 숫자가 저장된 것을 알 수 없다.
+   *
+   * ⚠️ **함께 보낸 영양 네 칸도 범위 검증은 그대로 탄다.** 어차피 덮일 값이라고 범위 밖
+   * 입력을 통과시키면 화면의 버그가 어느 요청에서는 조용히 넘어가고 어느 요청에서는
+   * 막힌다. 화면은 이 플래그를 켤 때 **영양 네 칸을 아예 안 보내는 것이 가장 안전하다.**
+   */
+  applyIngredientNutrition?: boolean
 }
 
 /** 별점은 0~5 의 **0.5 배수**. `null` 은 평가 없음(지우기). */
@@ -607,13 +750,56 @@ export interface BarcodeRegisterInput {
 // 둘 다 **레시피 소유자만** 통과한다(남의 recipeId 는 404 — 403 은 존재를 알려 준다).
 // 화면은 경로를 조립하지 말고 아래 헬퍼를 쓴다.
 
-export function recipeVideoUrl(recipeId: string): string {
-  return `/api/files/recipes/${encodeURIComponent(recipeId)}/video`
+/**
+ * `v` 는 **캐시 무효화용**이다(task-014). 사진·영상을 갈아 끼워도 주소가 그대로인데
+ * `serveStoredFile` 이 `private, max-age=3600` 을 걸기 때문에, 그냥 두면 한 시간 동안
+ * 옛 파일이 보인다(프로필 사진이 `updatedAt` 을 `?v=` 로 실어 해결한 것과 같은 문제).
+ *
+ * 넘길 값은 `RecipeDetailDto.updatedAt` 이다 — 시간이 바뀌면 주소가 바뀌고, 안 바뀌면
+ * 캐시가 그대로 산다.
+ */
+export function recipeVideoUrl(recipeId: string, v?: string | null): string {
+  const base = `/api/files/recipes/${encodeURIComponent(recipeId)}/video`
+  return v ? `${base}?v=${encodeURIComponent(v)}` : base
 }
 
-export function recipeThumbUrl(recipeId: string): string {
-  return `/api/files/recipes/${encodeURIComponent(recipeId)}/thumb`
+export function recipeThumbUrl(recipeId: string, v?: string | null): string {
+  const base = `/api/files/recipes/${encodeURIComponent(recipeId)}/thumb`
+  return v ? `${base}?v=${encodeURIComponent(v)}` : base
 }
+
+// ── 레시피 사진·영상 업로드 (task-014) ─────────────────────────────────
+//
+// 직접 등록·수정에서 미디어를 올리는 경로다. **`POST /api/recipes` 는 JSON 전용으로 둔다** —
+// 한 라우트에서 JSON 과 multipart 를 갈라 받으면 오류 처리·검증이 두 갈래로 나뉘고, 등록
+// 실패 시 "레시피는 저장됐는데 사진만 안 올라간 상태"를 화면이 복구할 방법이 없다.
+// 그래서 **레시피를 먼저 만들고(또는 이미 있고), 그 id 에 파일을 붙인다.**
+//
+//   POST   /api/recipes/:id/photo    multipart/form-data · file=<JPG|PNG|WebP>
+//   DELETE /api/recipes/:id/photo
+//   POST   /api/recipes/:id/video    multipart/form-data · file=<MP4|WebM>
+//   DELETE /api/recipes/:id/video
+//
+// 넷 다 응답은 `{ recipe }`(`RecipeMutationDto`) 다 — 화면이 상세를 다시 조회하지 않아도
+// 되고, `updatedAt` 이 함께 와서 곧바로 `recipeThumbUrl(id, updatedAt)` 을 만들 수 있다.
+// 남의 레시피·없는 레시피는 **404**(403 은 그 id 가 존재한다는 것을 알려 준다).
+//
+// **교체는 덮어쓰기가 아니라 새 파일 + 옛 파일 삭제**다(파일명에 난수가 붙는다).
+// 같은 이름으로 덮어쓰면 캐시가 옛 파일을 계속 들고 있고, 쓰기가 중간에 실패하면 원본이
+// 이미 날아간 뒤다.
+
+/**
+ * 레시피 사진 상한 — 식사 사진(`PHOTO_MAX_BYTES`)과 **같은 12MB** 다.
+ * 요즘 폰 기본 화질이 4~8MB 라 그보다 좁으면 원본을 그대로 못 올린다.
+ */
+export const RECIPE_PHOTO_MAX_BYTES = 12 * 1024 * 1024
+
+/**
+ * 영상 상한은 **서버의 `MAX_VIDEO_MB`** 가 정한다(URL 인제스트와 같은 값 — 같은 자리에
+ * 같은 규약으로 쌓이는 파일이라 상한이 둘이면 어느 쪽이 맞는지 알 수 없다).
+ * 화면은 이 숫자를 스스로 정하지 말고 **413 응답 문구를 그대로 보여 준다.**
+ */
+export const RECIPE_MEDIA_FIELD = 'file'
 
 // ── 냉장고 재고 (Phase 4) ──────────────────────────────────────────────
 //

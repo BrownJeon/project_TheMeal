@@ -18,7 +18,7 @@
  */
 import { useEffect, useState } from 'react'
 import { Card } from '@/components/common/ui'
-import { fillProgressLabel } from './orderItems'
+import { fillProgressLabel } from './nutritionActions'
 import type { FillRunState } from './useNutritionFill'
 
 export default function OrderFillBar({

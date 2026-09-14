@@ -12,7 +12,7 @@
  * N+1 회피: 레시피 N건을 그릴 때 재고를 건건이 조회하지 않는다. `loadInventoryIndex()`
  * 로 사용자의 재고를 **한 번** 읽어 인덱스를 만들고, 그 인덱스를 N건에 돌려 쓴다.
  */
-import type { RecipeIngredientDto } from '@/types/api'
+import type { Macros, RecipeIngredientDto } from '@/types/api'
 import { prisma } from '@/lib/db'
 import { normalizeIngredientName } from '@/lib/recipes/normalize'
 
@@ -154,6 +154,34 @@ export interface IngredientRow {
   unit: string | null
   note: string | null
   optional: boolean
+
+  /**
+   * **1단위당** 영양(task-014). Prisma 행이 네 칸을 따로 들고 있으므로 여기서도 따로 받아
+   * `annotateIngredient` 가 `Macros` 로 접는다.
+   *
+   * **선택 필드로 둔 이유**는 `InventoryRow.unit`·`unitPrice` 와 같다 — 기존 호출부(테스트
+   * 포함)가 영양 칸을 읽지 않고도 이 타입을 만들 수 있어야 한다.
+   */
+  perUnitCalories?: number | null
+  perUnitCarbG?: number | null
+  perUnitProteinG?: number | null
+  perUnitFatG?: number | null
+  nutritionSource?: string | null
+}
+
+/**
+ * 네 칸 → `Macros | null`.
+ *
+ * **하나라도 비면 통째로 `null`** 이다. 빈 칸을 0 으로 채우면 그 재료가 합계에서 "찾음"으로
+ * 세어지면서 탄단지에 조용히 0 을 보탠다 — 저장 경로가 네 칸을 함께 쓰도록 강제하지만
+ * (`dto.parsePerUnit`), 읽는 쪽도 **저장된 모양을 믿지 않는다**(`readTags`·`readAiFilled` 와
+ * 같은 규약).
+ */
+function readPerUnit(row: IngredientRow): Macros | null {
+  const v = [row.perUnitCalories, row.perUnitCarbG, row.perUnitProteinG, row.perUnitFatG]
+  if (v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null
+  const [calories, carbG, proteinG, fatG] = v as number[]
+  return { calories, carbG, proteinG, fatG }
 }
 
 /** 재료 한 줄 → DTO. `owned`·`matchedName` 은 **저장된 값이 아니라 지금 센 값**이다. */
@@ -162,6 +190,7 @@ export function annotateIngredient(
   row: IngredientRow,
 ): RecipeIngredientDto {
   const matchedName = matchNormalized(index, normalizeIngredientName(row.normalizedName || row.name))
+  const perUnit = readPerUnit(row)
   return {
     id: row.id,
     order: row.order,
@@ -172,6 +201,8 @@ export function annotateIngredient(
     optional: row.optional,
     owned: matchedName !== null,
     matchedName,
+    perUnit,
+    nutritionSource: perUnit === null ? null : (row.nutritionSource ?? null),
   }
 }
 

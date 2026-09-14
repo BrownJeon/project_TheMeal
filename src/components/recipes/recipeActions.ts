@@ -5,7 +5,15 @@
  * 조용히 갈라지고, 그러면 홈 레일과 목록이 다른 레시피를 보여준다(설계안 §7-1(2) 가
  * 데모 v13 에서 실제로 겪은 실패).
  */
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/components/common/api'
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+  apiPut,
+  apiUpload,
+  type ApiOptions,
+} from '@/components/common/api'
 import type { RecipeSort } from '@/lib/recipes/taxonomy'
 import type {
   BarcodeRegisterInput,
@@ -101,3 +109,42 @@ export const setRecipeFavorite = async (id: string, favorite: boolean): Promise<
 /** 응답(`{ id }`)은 쓰지 않는다 — 지운 뒤에는 목록으로 돌아가 다시 받는 쪽이 항상 맞다. */
 export const deleteRecipe = (id: string) =>
   apiDelete<{ id: string }>(`/api/recipes/${encodeURIComponent(id)}`)
+
+// ── 사진·영상 (task-014) ───────────────────────────────────────────────────
+//
+// **`POST /api/recipes` 는 JSON 전용이다.** 한 라우트에서 JSON 과 multipart 를 갈라 받으면
+// 오류 처리·검증이 두 갈래로 나뉘므로, 계약은 **레시피를 먼저 만들고 그 id 에 붙이는** 쪽을
+// 택했다. 그래서 등록 흐름은 `createRecipe` → `uploadRecipePhoto` → `uploadRecipeVideo` 다.
+//
+// 넷 다 응답이 `{ recipe }`(`RecipeMutationDto`) 라 **상세를 다시 조회하지 않는다** —
+// 함께 오는 `updatedAt` 으로 곧바로 `recipeThumbUrl(id, updatedAt)` 을 만들 수 있다.
+
+const mediaPath = (id: string, kind: 'photo' | 'video'): string =>
+  `/api/recipes/${encodeURIComponent(id)}/${kind}`
+
+function fileForm(file: File): FormData {
+  const form = new FormData()
+  // 필드 이름은 계약(`RECIPE_MEDIA_FIELD`)이 정한 `file` 이다.
+  form.append('file', file)
+  return form
+}
+
+export const uploadRecipePhoto = async (
+  id: string,
+  file: File,
+  opts?: ApiOptions,
+): Promise<RecipeDetailDto> =>
+  unwrapRecipe(await apiUpload<RecipeEnvelope>(mediaPath(id, 'photo'), fileForm(file), 'POST', opts))
+
+export const uploadRecipeVideo = async (
+  id: string,
+  file: File,
+  opts?: ApiOptions,
+): Promise<RecipeDetailDto> =>
+  unwrapRecipe(await apiUpload<RecipeEnvelope>(mediaPath(id, 'video'), fileForm(file), 'POST', opts))
+
+export const deleteRecipePhoto = async (id: string): Promise<RecipeDetailDto> =>
+  unwrapRecipe(await apiDelete<RecipeEnvelope>(mediaPath(id, 'photo')))
+
+export const deleteRecipeVideo = async (id: string): Promise<RecipeDetailDto> =>
+  unwrapRecipe(await apiDelete<RecipeEnvelope>(mediaPath(id, 'video')))

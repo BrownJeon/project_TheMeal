@@ -19,43 +19,25 @@ export const PHOTO_MAX_BYTES = 12 * 1024 * 1024
 
 /** 서버 상한 120초 + 재시도 1회(최악 240초) + 여유 15초. */
 export const PHOTO_TIMEOUT_MS = 255_000
-/** 서버 상한 90초 + 재시도 1회(최악 180초) + 여유 15초. */
-export const LOOKUP_TIMEOUT_MS = 195_000
+
+/**
+ * ── 영양 검색 기본요소는 **공용으로 옮겼다** (task-014, 2026-09-14) ──────────
+ * 레시피 재료도 같은 검색을 쓰게 되면서 `components/common/nutritionActions.ts` 가 진실의
+ * 자리가 됐다. 여기서는 **기존 소비자를 위해 그대로 내보낸다** — 이 파일을 이미 import 하는
+ * 곳(`PhotoPane` 등)을 건드리지 않으려는 다리이지 두 번째 정의가 아니다.
+ */
+export {
+  LOOKUP_TIMEOUT_MS,
+  startDeadline,
+  lookupNutrition,
+  isNotFound,
+  isToolUnavailable,
+} from '@/components/common/nutritionActions'
+export type { Deadline as PhotoDeadline } from '@/components/common/nutritionActions'
 
 export const PHOTO_TIMEOUT_MESSAGE =
   '시간이 너무 걸려 멈췄어요. 사진을 다시 찍거나 직접 입력으로 기록해 주세요.'
 
-/**
- * 취소와 시간 초과를 **구분할 수 있게** 묶은 `AbortController`.
- *
- * 둘 다 `AbortError` 로 도착하므로 플래그 없이는 나눌 수 없다 — 앞은 조용히 돌아가야 하고
- * 뒤는 이유를 말해야 한다. Phase 5 추천이 같은 장치를 쓴다(`recommend/recommendActions.ts`의
- * `startDeadline`). **그 파일을 import 하지 않는 이유**: 추천 모듈은 레시피 목록까지 끌고 와
- * 달력 시트가 쓸 이유가 없는 의존을 만든다. 장치가 12줄이라 여기 둔다.
- */
-export interface PhotoDeadline {
-  signal: AbortSignal
-  /** 사용자가 누른 취소. `timedOut()` 은 계속 false 라 오류 문구를 띄우지 않는다. */
-  cancel: () => void
-  timedOut: () => boolean
-  /** 성공·실패와 무관하게 반드시 부른다 — 타이머가 남으면 다음 호출을 끊는다. */
-  dispose: () => void
-}
-
-export function startDeadline(ms: number): PhotoDeadline {
-  const controller = new AbortController()
-  let expired = false
-  const timer = setTimeout(() => {
-    expired = true
-    controller.abort()
-  }, ms)
-  return {
-    signal: controller.signal,
-    cancel: () => controller.abort(),
-    timedOut: () => expired,
-    dispose: () => clearTimeout(timer),
-  }
-}
 
 /** 사진 저장 + 비전 추정. **아직 `MealLog` 가 아니다** — 저장을 눌러야 기록이 된다(판단 ④). */
 export const estimatePhoto = (file: File, signal?: AbortSignal): Promise<PhotoEstimateDto> => {
@@ -88,15 +70,3 @@ export const readOrderScreenshot = (
   return apiUpload<OrderScreenshotReadDto>('/api/meals/photo', form, 'POST', { signal })
 }
 
-/** 이름으로 영양정보 찾기. **못 찾으면 404** 이고 그건 오류가 아니다(§8-1). */
-export const lookupNutrition = (name: string, opts?: ApiOptions): Promise<NutritionLookupDto> =>
-  apiPost<NutritionLookupDto>('/api/nutrition/lookup', { name }, opts)
-
-/** 404 = **찾지 못함**. 오류로 처리하지 말고 입력값을 그대로 둔다. */
-export const isNotFound = (e: unknown): boolean => e instanceof ApiError && e.status === 404
-
-/**
- * 503 = **AI 도구 로그인 만료**. 서버 문구를 그대로 띄우고 **재시도 버튼을 걸지 않는다** —
- * 다시 눌러도 안 되는 일이고, 재시도를 권하면 사용자는 몇 번이고 누른다.
- */
-export const isToolUnavailable = (e: unknown): boolean => e instanceof ApiError && e.status === 503

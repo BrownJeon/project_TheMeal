@@ -53,6 +53,7 @@ export default function RecentRecipesRail() {
                 id={r.id}
                 label={r.title}
                 hasThumb={r.hasThumb}
+                version={r.thumbVersion}
                 radius="rounded-xl"
                 labelClass="text-[13px]"
               >

@@ -9,6 +9,7 @@
  */
 import type {
   Difficulty,
+  Macros,
   RecipeDetailDto,
   RecipeSource,
   RecipeStepDto,
@@ -16,6 +17,7 @@ import type {
 } from '@/types/api'
 import { InvalidInputError } from '@/lib/dates'
 import { MAX_CALORIES, MAX_MACRO_GRAM } from '@/lib/nutrition/macros'
+import { summarizeIngredientNutrition } from '@/lib/recipes/nutrition'
 import {
   DEFAULT_DIFFICULTY,
   difficultyFrom,
@@ -52,6 +54,18 @@ export const COOK_TIME_MAX = 1440
 export const AMOUNT_MAX = 100_000
 export const STEP_DURATION_MAX = 1440
 export const STEP_AT_SEC_MAX = 86_400
+/**
+ * 재료 영양 출처(§8-1). `NutritionCache.source` 를 자르는 길이와 **같은 80자**다 —
+ * 검색 결과를 그대로 재료에 옮겨 담는 경로라 두 숫자가 갈라지면 옮기다 400 이 난다.
+ * DB 컬럼은 `VarChar(120)` 으로 더 넓다(좁으면 검증 통과분이 500 이 된다).
+ */
+export const NUTRITION_SOURCE_MAX = 80
+/**
+ * **1단위당** 영양의 소수 자릿수. 4자리인 이유는 값이 아주 작을 수 있기 때문이다
+ * (밥 1g당 탄수화물 0.3524g). 1자리로 접으면 210g 을 곱하는 순간 10% 넘게 틀어진다
+ * (`lib/analysis/photo.ts` 의 `round4` 와 같은 근거).
+ */
+export const PER_UNIT_DIGITS = 4
 
 // ── 행 → DTO ────────────────────────────────────────────────────────────
 
@@ -78,6 +92,10 @@ export const RECIPE_SUMMARY_SELECT = {
   favorite: true,
   rating: true,
   createdAt: true,
+  // 사진·영상을 갈아 끼워도 `recipeThumbUrl` 의 주소는 그대로다. 목록도 캐시(`max-age=3600`)를
+  // 깨야 하므로 `?v=` 에 실을 값이 필요하다 — **상세만 갖고 있어서 목록이 옛 그림을 계속
+  // 보여 주던 자리다**(화면 담당 보고, 2026-09-14).
+  updatedAt: true,
   ingredients: { select: { normalizedName: true } },
 } as const
 
@@ -93,6 +111,9 @@ export const RECIPE_DETAIL_SELECT = {
   summary: true,
   steps: true,
   ratedAt: true,
+  // 사진·영상을 갈아 끼워도 `recipeThumbUrl` 의 주소는 그대로다. 캐시(`max-age=3600`)를
+  // 깨려면 화면이 `?v=` 에 실을 값이 필요하다(계약의 `RecipeDetailDto.updatedAt`).
+  updatedAt: true,
   ingredients: {
     select: {
       id: true,
@@ -103,6 +124,13 @@ export const RECIPE_DETAIL_SELECT = {
       unit: true,
       note: true,
       optional: true,
+      // **1단위당** 영양(task-014). 목록(`RECIPE_SUMMARY_SELECT`)에는 넣지 않는다 —
+      // 목록은 `재료 3/7` 배지만 그리므로 레시피 수만큼 영양 칸을 실어 나를 이유가 없다.
+      perUnitCalories: true,
+      perUnitCarbG: true,
+      perUnitProteinG: true,
+      perUnitFatG: true,
+      nutritionSource: true,
     },
   },
 } as const
@@ -132,6 +160,8 @@ interface SummaryRow {
   favorite: boolean
   rating: number | null
   createdAt: Date
+  /** 목록 썸네일의 `?v=` 용 — 없으면 사진을 바꿔도 캐시된 옛 그림이 남는다. */
+  updatedAt: Date
   ingredients: { normalizedName: string }[]
 }
 
@@ -156,6 +186,9 @@ export function toRecipeSummary(row: SummaryRow, index: InventoryIndex): RecipeS
     sourceType: row.sourceType,
     platform: row.platform,
     hasThumb: row.thumbPath !== null,
+    // 목록 썸네일의 캐시를 깬다 — 없으면 사진을 바꿔도 목록이 옛 그림을 계속 보여 준다
+    // (상세는 이미 `updatedAt` 으로 깨고 있었고 목록만 빠져 있었다).
+    thumbVersion: row.updatedAt.toISOString(),
     servings: row.servings,
     cookTimeMin: row.cookTimeMin,
     difficulty: row.difficulty,
@@ -202,6 +235,12 @@ export function toRecipeDetail(row: DetailRow, index: InventoryIndex): RecipeDet
     ingredients,
     ratedAt: row.ratedAt === null ? null : row.ratedAt.toISOString(),
     aiFilled: readAiFilled(row.aiFilled),
+    // **저장된 1인분 값(위 `calories` 등)과 다를 수 있고 그게 정상이다.** 저장값은 사용자가
+    // 넣었거나 AI 가 찍은 값이고, 이쪽은 지금 재료에서 파생한 값이다. 서버가 계산해 내려
+    // 보내는 이유는 화면이 따로 더하면 두 합계가 갈라지기 때문이다(계약 주석 참고).
+    nutritionSummary: summarizeIngredientNutrition(ingredients, row.servings),
+    thumbVersion: row.updatedAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   }
 }
 
@@ -393,6 +432,52 @@ export interface ParsedIngredient {
   unit: string | null
   note: string | null
   optional: boolean
+  /**
+   * **1단위당** 값(총량 아님). 안 찾았으면 null — 네 칸은 함께 차거나 함께 빈다.
+   *
+   * **선택 필드다.** `parseIngredients` 는 항상 채우지만, URL 인제스트(`lib/ingest/runner.ts`)
+   * 처럼 AI 초안에서 직접 이 모양을 만드는 호출부는 영양을 모른다 — 그쪽이 없는 칸을
+   * 억지로 적게 만들면 "모른다"를 `null` 로 적는 줄만 늘어난다.
+   */
+  perUnit?: Macros | null
+  /** `perUnit` 의 출처(§8-1). `perUnit` 이 없으면 항상 null. */
+  nutritionSource?: string | null
+}
+
+/**
+ * 재료 한 줄의 **1단위당 영양**.
+ *
+ * **네 칸이 다 있어야 한다.** 하나라도 빠뜨리고 0 으로 채우면 그 재료가 합계에서 "찾음"으로
+ * 세어지면서 탄단지에 조용히 0 을 보탠다 — 합계는 낮아지는데 화면의 `6/10개 기준` 은
+ * 그대로라 어디서 틀어졌는지 알 수 없다. 그래서 부분 입력은 400 이다.
+ *
+ * 상한은 레시피 영양칸과 같은 값을 쓰지만 **여기는 1단위당**이다. `1통` 처럼 단위가 클 때
+ * 한 줄이 상한 가까이 갈 수 있으므로 상한 자체를 좁히지 않는다 — 합계가 넘치는지는
+ * 저장 직전에 따로 본다(`service.ts`).
+ */
+function parsePerUnit(value: unknown): Macros | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new InvalidInputError('perUnit 은 객체여야 합니다')
+  }
+  const raw = value as Record<string, unknown>
+  const read = (key: keyof Macros, max: number): number => {
+    const n = raw[key]
+    if (n === undefined || n === null) {
+      throw new InvalidInputError(
+        `perUnit 은 calories·carbG·proteinG·fatG 를 모두 담아야 합니다(빠진 값: ${key})`,
+      )
+    }
+    const parsed = parseNullableFloat(n, `perUnit.${key}`, max, PER_UNIT_DIGITS)
+    // `parseNullableFloat` 는 `null` 입력만 null 을 돌려주는데 위에서 이미 걸렀다.
+    return parsed as number
+  }
+  return {
+    calories: read('calories', MAX_CALORIES),
+    carbG: read('carbG', MAX_MACRO_GRAM),
+    proteinG: read('proteinG', MAX_MACRO_GRAM),
+    fatG: read('fatG', MAX_MACRO_GRAM),
+  }
 }
 
 /**
@@ -423,6 +508,7 @@ export function parseIngredients(value: unknown): ParsedIngredient[] {
     if (name.length > INGREDIENT_NAME_MAX) {
       throw new InvalidInputError(`재료 이름은 ${INGREDIENT_NAME_MAX}자 이하여야 합니다`)
     }
+    const perUnit = parsePerUnit(item.perUnit)
     out.push({
       order: out.length,
       name,
@@ -431,6 +517,14 @@ export function parseIngredients(value: unknown): ParsedIngredient[] {
       unit: item.unit === undefined ? null : parseNullableText(item.unit, 'unit', UNIT_MAX),
       note: item.note === undefined ? null : parseNullableText(item.note, 'note', INGREDIENT_NOTE_MAX),
       optional: item.optional === true,
+      perUnit,
+      // 영양 없는 재료에 출처만 남으면 화면이 "출처는 있는데 값이 없는 줄"을 그리게 된다.
+      nutritionSource:
+        perUnit === null
+          ? null
+          : item.nutritionSource === undefined
+            ? null
+            : parseNullableText(item.nutritionSource, 'nutritionSource', NUTRITION_SOURCE_MAX),
     })
   }
   return out

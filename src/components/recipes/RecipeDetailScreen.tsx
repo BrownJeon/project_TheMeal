@@ -232,8 +232,10 @@ export default function RecipeDetailScreen({ id }: { id: string }) {
               // eslint-disable-next-line jsx-a11y/media-has-caption -- 사용자가 올린 SNS 영상이라 자막 트랙이 없다
               <video
                 ref={videoRef}
-                src={recipeVideoUrl(recipe.id)}
-                poster={recipe.hasThumb ? recipeThumbUrl(recipe.id) : undefined}
+                // `?v=updatedAt` 를 빼면 영상·사진을 갈아 끼운 뒤 **한 시간 동안 옛 파일**이
+                // 보인다(`serveStoredFile` 의 `max-age=3600`, 계약 735-742행).
+                src={recipeVideoUrl(recipe.id, recipe.updatedAt)}
+                poster={recipe.hasThumb ? recipeThumbUrl(recipe.id, recipe.updatedAt) : undefined}
                 controls
                 playsInline
                 preload="metadata"
@@ -254,6 +256,9 @@ export default function RecipeDetailScreen({ id }: { id: string }) {
                 id={recipe.id}
                 label={recipe.title}
                 hasThumb={recipe.hasThumb}
+                // 수정 시트에서 사진을 갈아 끼운 직후 이 화면으로 돌아온다 — `v` 가 없으면
+                // 한 시간 동안 옛 사진이 보인다(task-014).
+                version={recipe.updatedAt}
                 showLabel={false}
                 radius="rounded-[14px]"
               />
@@ -580,6 +585,11 @@ export default function RecipeDetailScreen({ id }: { id: string }) {
           setRecipe(next)
           show(msg)
         }}
+        // 시트 안의 영양 검색·미디어 업로드가 말할 자리(task-014).
+        onToast={show}
+        // **수정 모드의 사진·영상은 저장을 기다리지 않고 이미 서버에 반영됐다.** 시트를
+        // 그냥 닫아도 상세가 옛 사진을 보여주지 않도록 응답 레시피로 바로 갈아끼운다.
+        onMediaChanged={setRecipe}
       />
       {calendarOpen && recipe ? (
         <AddToCalendarSheet

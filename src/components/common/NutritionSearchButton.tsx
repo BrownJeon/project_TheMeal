@@ -23,7 +23,7 @@ import {
   isNotFound,
   lookupNutrition,
   startDeadline,
-} from './photoActions'
+} from './nutritionActions'
 import type { NutritionLookupDto } from '@/types/api'
 
 export default function NutritionSearchButton({

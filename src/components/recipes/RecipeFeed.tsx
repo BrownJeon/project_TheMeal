@@ -39,7 +39,7 @@ export default function RecipeFeed({ items }: { items: RecipeSummaryDto[] }) {
             {/* 카드형은 사진 **아래에 제목 줄(`<h4>`)이 따로** 있다 — 오버레이까지 켜면
                 같은 제목이 두 번 보인다. 타일·홈 레일은 제목 줄이 없어 오버레이가 유일한
                 단서이므로 거기서는 켜 둔다. */}
-            <MediaSurface id={r.id} label={r.title} hasThumb={r.hasThumb} showLabel={false}>
+            <MediaSurface id={r.id} label={r.title} hasThumb={r.hasThumb} version={r.thumbVersion} showLabel={false}>
               <span className="absolute left-3 top-3">
                 <Badge tone={r.sourceType === 'MANUAL' ? 'neutral' : 'accent'}>
                   {sourceLabel(r.sourceType, r.platform)}
@@ -93,6 +93,7 @@ export function RecipeTiles({ items }: { items: RecipeSummaryDto[] }) {
               id={r.id}
               label={r.title}
               hasThumb={r.hasThumb}
+              version={r.thumbVersion}
               ratio={!big}
               radius="rounded"
               labelClass={big ? 'text-[20px]' : 'text-[13px]'}
