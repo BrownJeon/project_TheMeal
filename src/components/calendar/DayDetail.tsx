@@ -97,9 +97,19 @@ export default function DayDetail({
                       </span>
                     </div>
                   ) : null}
-                  {/* `✕` 를 클릭 영역 **밖**에 두려고 한 겹 감싼다 — 안에 두면 지우려다
-                      수정 시트가 열린다(이 파일 머리말의 그 실패를 `✕` 로 되풀이하는 셈). */}
-                  <div className="flex min-h-[30px] min-w-0 items-center gap-1">
+                  {/* 삭제 버튼을 클릭 영역 **밖**에 두려고 한 겹 감싼다 — 안에 두면 지우려다
+                      수정 시트가 열린다(이 파일 머리말의 그 실패를 되풀이하는 셈).
+
+                      ── 🔴 줄 높이가 44px 여야 하는 이유 (2026-09-14 실측) ──────────────
+                      전에는 30px 이었다. 그런데 `삭제` 의 히트영역은 44px 라, 한 끼니에 기록이
+                      둘 이상이면 **위아래 줄의 히트영역이 14px 겹쳤다.** 겹친 자리는 DOM 에서
+                      뒤에 오는 줄이 가져간다 — 즉 **위 줄의 삭제를 노려도 아래 줄이 지워진다**
+                      (헤드리스에서 좌표로 눌러 확인: 줄1 히트 하단 -2px → 줄2 삭제가 잡혔다).
+                      되돌릴 수 없는 동작에서 이건 그냥 둘 수 없는 종류다.
+
+                      줄 높이를 히트영역과 같은 44px 로 맞추면 겹침이 0 이 되고, 사용자가 말한
+                      "값 간격이 좁다"도 함께 풀린다. 설계안의 리스트 행 권장(56px)보다는 작다. */}
+                  <div className="flex min-h-11 min-w-0 items-center gap-1">
                   <div
                     role="button"
                     tabIndex={0}
@@ -111,7 +121,7 @@ export default function DayDetail({
                       }
                     }}
                     aria-label={`${row.name} ${row.eaten ? '기록' : '계획'} 수정`}
-                    className="flex min-h-[30px] min-w-0 flex-1 cursor-pointer items-center gap-2"
+                    className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2"
                   >
                     {/* 계획이 있을 때만 토글이다. 없으면 켜고 끌 것이 없다(머리말 표). */}
                     {row.plan ? (
