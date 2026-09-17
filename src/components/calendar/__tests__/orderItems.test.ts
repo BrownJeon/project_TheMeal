@@ -185,12 +185,13 @@ test('진행 문구는 몇 개 중 몇 번째인지 말한다', () => {
 })
 
 test('요약은 한 줄이고 실패 종류를 구분한다', () => {
-  assert.equal(fillSummaryMessage({ found: 3, notfound: 0, failed: 0, skipped: 0 }), '3개 중 3개를 채웠어요')
+  // 사진 항목에는 `mismatch` 가 나올 일이 없다(단위를 그대로 받아 쓴다) — 0 으로 고정한다.
+  assert.equal(fillSummaryMessage({ found: 3, notfound: 0, failed: 0, skipped: 0, mismatch: 0 }), '3개 중 3개를 채웠어요')
   assert.equal(
-    fillSummaryMessage({ found: 1, notfound: 1, failed: 1, skipped: 2 }),
+    fillSummaryMessage({ found: 1, notfound: 1, failed: 1, skipped: 2, mismatch: 0 }),
     '5개 중 1개를 채웠어요 · 못 찾음 1개 · 실패 1개 · 건너뜀 2개',
   )
-  assert.equal(fillSummaryMessage({ found: 0, notfound: 0, failed: 0, skipped: 0 }), '영양을 찾을 항목이 없어요')
+  assert.equal(fillSummaryMessage({ found: 0, notfound: 0, failed: 0, skipped: 0, mismatch: 0 }), '영양을 찾을 항목이 없어요')
 })
 
 test('값 없는 항목이 없으면 경고하지 않는다', () => {

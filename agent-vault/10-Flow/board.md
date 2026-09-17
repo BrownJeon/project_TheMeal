@@ -7,6 +7,7 @@ tags:
 > 현재 상태·인수인계는 [[ACTIVE]] 참조. 설계 과정 전체 기록은 [[task-001-design-and-demo]].
 
 ## Done
+- [[task-016-ingredient-lookup-not-filling]] — **재료 웹검색이 영양을 안 채우던 결함 수정**(2026-09-15). 서버는 멀쩡했고 화면이 버리고 있었다 — 새 재료 줄 기본 단위 `개` ↔ 검색 결과 `100g` 기준. **요약 토스트가 `2개를 채웠어요` 라고 거짓말하던 것**까지 함께 고침(`FillCounts.mismatch`). 실제 컴포넌트를 띄워 재현·검증 · 764/764 · 배포·health 200. ⚠️ 데모(`u:'개'`)와 어긋나 **설계 세션 판단 대기**
 - [[task-012-phase7-share-app]] — **Phase 7 완료**(2026-09-13). 공유 카드 + Capacitor APK + 자동배포·자동기동. reviewer High 1 은 **Leader 실측으로 오탐 확정**(Next 16.3.2 가 GET 만으로 HEAD 자동 처리) · QA 가 "못 쟀음"으로 넘긴 HTTP 검증 9건을 Leader 가 직접 실행 · `bridge.ts` 에 `getNativeShare()` 통합 · 618/618
 - [[task-013-delivery-order]] — **배달 주문내역 기록 완료**(2026-09-13). URL 방식이 세 군데서 막혀(배민 robots·쿠팡이츠 구조·영양정보 부재) **주문 스크린샷 읽기**로 전환. **실제 배민 스크린샷이 합성본이 못 잡은 결함을 드러냈다** — 옵션 줄의 사이드·증정 음식이 통째로 빠져 기준을 "옵션이냐"→**"먹는 것이냐"** 로 교체 · `NutritionLookupMiss`(TTL 7일) 신설 · 순차 검색(서버 동시성 1 실측)
 - [[task-013-app-icon]] — **앱 아이콘 교체**(2026-09-13). 시안 4종 중 A "밥 한 공기" 확정 → 적응형 아이콘(+테마 아이콘 단색 레이어)·구형 PNG·스플래시 단색·웹/PWA/favicon. **설치된 APK 는 Capacitor 기본 로고였다.** 생성기 `scripts/gen-app-icons.mjs` 단일 출처 · APK 재빌드 전달 · 웹은 `public/` 만 동기화(공유 카드 작업 중이라 `next build` 안 함)

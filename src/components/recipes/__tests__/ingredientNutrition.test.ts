@@ -438,3 +438,36 @@ test('영양이 없는 옛 레시피(URL 인제스트)는 비어 있는 것이 �
 function round4(v: number): number {
   return Math.round(v * 10_000) / 10_000
 }
+
+// ── 새 재료 줄의 기본 단위 (2026-09-15 사용자 보고) ──────────────────────────
+//
+// 🔴 **기본 단위가 검색 결과를 못 받으면 이 기능은 기본 상태에서 절대 성공하지 않는다.**
+// 영양 웹검색은 거의 전부 `100g`·`100ml` 기준으로 돌아온다(실측: 양배추 100g·믹스너트
+// 100g·신라면 120g·떡볶이 270g — 캐시 10건 전부 g). 새 줄이 계수 단위(`개`)로 시작하면
+// `convertPerUnit` 이 계열을 못 넘어 **값을 버리고**, 사용자는 30~90초를 기다린 뒤
+// 아무것도 안 채워진 화면을 본다. 실제로 2026-09-15 에 그렇게 보고됐다.
+//
+// 단위를 억지로 환산해서 메우면 안 된다(`계란 2개 = 2kcal`) — 그래서 **받을 수 있는
+// 단위로 시작**하는 것이 유일하게 옳은 해법이다. 계수로 세는 재료는 사용자가 바꾼다.
+test('새 재료 줄은 웹검색 결과(100g 기준)를 그대로 받을 수 있는 단위로 시작한다', () => {
+  const dto = {
+    name: '양배추',
+    amount: 100,
+    unit: 'g',
+    calories: 24,
+    carbG: 5.8,
+    proteinG: 1.3,
+    fatG: 0.1,
+    source: '지니어트(geniet.co.kr)',
+    cached: false,
+  }
+  const res = applyLookup(emptyIngredient(), dto)
+  assert.ok(
+    !('mismatch' in res),
+    `새 줄의 기본 단위가 100g 기준 검색 결과를 못 받는다 — ${'mismatch' in res ? res.mismatch : ''}`,
+  )
+  if ('mismatch' in res) return
+  // 1g 당 0.24kcal. 총량은 `summarizeIngredientNutrition` 이 수량을 곱해 낸다.
+  assert.equal(res.row.perUnit?.calories, 0.24)
+  assert.equal(res.row.nutritionSource, '지니어트(geniet.co.kr)')
+})

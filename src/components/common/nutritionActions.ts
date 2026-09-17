@@ -88,10 +88,20 @@ export type FillStatus =
 export type FillStatusMap = Readonly<Record<string, FillStatus>>
 
 export interface FillCounts {
+  /** **값이 실제로 들어간** 줄. 응답을 받은 줄이 아니다 — 아래 `mismatch` 를 보라. */
   found: number
   notfound: number
   failed: number
   skipped: number
+  /**
+   * 응답은 받았지만 **값을 넣지 못한** 줄 — 검색 결과의 기준 단위를 그 줄의 단위로
+   * 바꿀 수 없었다(`100g` 기준 값 ↔ `개` 수량).
+   *
+   * 🔴 이것을 `found` 로 세면 **요약이 거짓말을 한다.** 2026-09-15 에 아무것도 안 채워진
+   * 화면 위로 `3개 중 2개를 채웠어요` 가 떴다 — 줄마다 붙은 `단위를 바꾼 뒤 다시 찾으세요`
+   * 와 정면으로 어긋나서, 사용자는 어느 쪽이 사실인지 알 수 없었다.
+   */
+  mismatch: number
 }
 
 /** `3개 중 2번째 찾는 중…` — 몇 개가 남았는지 모르면 취소할지 기다릴지 정할 수 없다. */
@@ -106,10 +116,13 @@ export const fillProgressLabel = (index: number, total: number, name: string): s
  * 여기서는 **한 줄 요약**만 말한다.
  */
 export function fillSummaryMessage(counts: FillCounts): string {
-  const total = counts.found + counts.notfound + counts.failed + counts.skipped
+  const total = counts.found + counts.notfound + counts.failed + counts.skipped + counts.mismatch
   if (total === 0) return '영양을 찾을 항목이 없어요'
   const rest: string[] = []
   if (counts.notfound > 0) rest.push(`못 찾음 ${counts.notfound}개`)
+  // 못 찾은 것과 **다른 사건**이라 따로 적는다 — 이쪽은 값이 있는데 못 쓴 것이고,
+  // 사용자가 할 일도 다르다(이름 고치기가 아니라 단위 고치기).
+  if (counts.mismatch > 0) rest.push(`단위 안 맞음 ${counts.mismatch}개`)
   if (counts.failed > 0) rest.push(`실패 ${counts.failed}개`)
   if (counts.skipped > 0) rest.push(`건너뜀 ${counts.skipped}개`)
   const head = `${total}개 중 ${counts.found}개를 채웠어요`

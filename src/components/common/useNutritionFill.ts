@@ -63,7 +63,12 @@ export interface NutritionFillHandlers {
    */
   nameOf: (id: string) => string | null
   onStatus: (id: string, status: OrderFillStatus) => void
-  onFound: (id: string, dto: NutritionLookupDto) => void
+  /**
+   * 값을 줄에 적용한다. **`'mismatch'` 를 돌려주면 "받았지만 못 넣었다"** 는 뜻이고,
+   * 요약은 그 줄을 `채웠어요` 에서 뺀다(`FillCounts.mismatch`). 아무것도 안 돌려주면
+   * 넣은 것으로 본다 — 달력 사진 항목처럼 못 넣을 일이 없는 화면을 위한 기본값이다.
+   */
+  onFound: (id: string, dto: NutritionLookupDto) => void | 'found' | 'mismatch'
   /** 전부 끝났을 때 **한 번** 호출된다. */
   onDone: (message: string, counts: FillCounts) => void
 }
@@ -119,7 +124,7 @@ export function useNutritionFill(handlers: NutritionFillHandlers): {
     sessionRef.current = session
 
     void (async () => {
-      const counts: FillCounts = { found: 0, notfound: 0, failed: 0, skipped: 0 }
+      const counts: FillCounts = { found: 0, notfound: 0, failed: 0, skipped: 0, mismatch: 0 }
       /** 503(도구 로그인 만료)처럼 **나머지도 전부 실패할 것이 확실한** 이유. */
       let stopped: string | null = null
 
@@ -147,9 +152,12 @@ export function useNutritionFill(handlers: NutritionFillHandlers): {
         session.deadline = deadline
         try {
           const dto = await lookupNutrition(name, { signal: deadline.signal })
-          ref.current.onFound(id, dto)
+          // **적용이 성공했는지는 화면만 안다** — 단위를 못 바꾸면 값이 버려진다.
+          // 그 줄까지 `found` 로 세면 요약이 "채웠어요" 라고 거짓말한다(2026-09-15 실측).
+          const applied = ref.current.onFound(id, dto)
           ref.current.onStatus(id, 'found')
-          counts.found += 1
+          if (applied === 'mismatch') counts.mismatch += 1
+          else counts.found += 1
         } catch (e) {
           if (isNotFound(e)) {
             // 404 는 오류가 아니라 **못 찾음**이다 — 값을 덮어쓰지 않고 그대로 둔다(§8-1).

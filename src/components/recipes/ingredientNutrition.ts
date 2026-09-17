@@ -24,7 +24,7 @@
  *
  * 이 파일은 브라우저에서 돈다 — `@/lib/recipes/taxonomy` 와 타입만 import 한다.
  */
-import { DEFAULT_UNIT } from '@/lib/recipes/taxonomy'
+import { DEFAULT_INGREDIENT_UNIT, DEFAULT_UNIT } from '@/lib/recipes/taxonomy'
 // 서버가 물려받은 값에 붙이는 앞머리. **여기서 문자열을 다시 적지 않는다** — 서버가
 // 바꾸면 화면이 조용히 못 알아보고 `저장된 값 · 냉장고 · …` 처럼 겹쳐 그린다.
 import { INHERITED_SOURCE_PREFIX } from '@/lib/recipes/inherit'
@@ -137,11 +137,16 @@ const nextId = (): string => {
   return `ing-${seq}`
 }
 
+/**
+ * 빈 줄 하나. 단위가 **`g`(`DEFAULT_INGREDIENT_UNIT`)로 시작하는 것은 의도다** — 검색 결과가
+ * 질량·부피 기준으로만 오기 때문이고, 계수 단위로 시작하면 돋보기가 찾아온 값을 통째로
+ * 버린다(그 상수의 머리말에 실측과 경위가 있다).
+ */
 export const emptyIngredient = (): IngredientRow => ({
   id: nextId(),
   name: '',
   amount: '',
-  unit: DEFAULT_UNIT,
+  unit: DEFAULT_INGREDIENT_UNIT,
   perUnit: null,
   nutritionSource: null,
   nutritionName: null,
@@ -206,7 +211,10 @@ export function applyLookup(
   const converted = convertPerUnit(base, dto.unit, row.unit)
   if (converted === null) {
     return {
-      mismatch: `'${dto.amount}${dto.unit}' 기준 값이라 '${row.unit}' 수량에 곱할 수 없어요 — 단위를 '${dto.unit}' 기준으로 바꾼 뒤 다시 찾으세요`,
+      // **수량까지 함께 말한다.** 단위만 바꾸라고 하면 `계란 3개` 가 `3g` 이 된 채로 남는다 —
+      // 수량 환산은 우리가 대신 해 줄 수 없고(1개가 몇 g 인지 모른다) 사용자 몫이라고
+      // 정했으므로(2026-09-15 사용자 확정), **고칠 곳을 빠짐없이 알려 주는 것**이 규약이다.
+      mismatch: `'${dto.amount}${dto.unit}' 기준 값이라 '${row.unit}' 수량에 못 곱해요 — 단위와 수량을 '${dto.unit}' 기준으로 고친 뒤 다시 찾으세요`,
     }
   }
   return {
@@ -262,6 +270,13 @@ export function applyBarcode(
  * |---|---|
  * | `g`→`kg`, `ml`→`L` | `perUnit` 을 환산한다(×1000). **수량은 사용자 것이라 안 건드린다** |
  * | 계열을 넘음(`g`→`개`, `g`→`ml`) | **영양을 비운다** — 곱할 근거가 사라졌다 |
+ *
+ * ── 🔴 수량은 **어느 경우에도** 자동으로 안 고친다 (2026-09-15 사용자 확정) ──
+ * `g`↔`kg` 처럼 배수가 분명한 쌍만 맞춰 주고 나머지를 두면 **어떤 단위 변경은 수량이
+ * 따라오고 어떤 것은 안 따라오는** 화면이 된다 — 사용자는 매번 어느 쪽인지 확인해야 한다.
+ * 그리고 `개`·`큰술`·`줌` 같은 계수 단위는 애초에 우리가 맞출 수 없다(`양배추 1개` 가 몇 g
+ * 인지 모른다). 그래서 **전부 사용자가 맞추는 것**으로 정하고, 화면은 대신 **말해 준다**
+ * (`cleared` 토스트 · `unitMismatch` 안내 문구 둘 다 수량을 함께 언급한다).
  *
  * `cleared` 가 `true` 면 호출부가 토스트로 알린다. 조용히 지우면 합계가 줄어든 이유를
  * 알 수 없다.
@@ -367,7 +382,7 @@ export function noteOf(
       return { warn: '영양정보 찾는 중…', source: null }
     case 'unitMismatch':
       return {
-        warn: mismatch ?? '검색 결과 단위를 이 재료 단위로 바꿀 수 없어요 — 단위를 바꾼 뒤 다시 찾으세요',
+        warn: mismatch ?? '검색 결과 단위를 이 재료 단위로 바꿀 수 없어요 — 단위와 수량을 함께 고친 뒤 다시 찾으세요',
         source,
       }
     case 'notfound':

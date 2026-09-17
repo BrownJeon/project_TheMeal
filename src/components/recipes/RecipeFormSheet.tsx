@@ -196,9 +196,9 @@ export default function RecipeFormSheet({
         return prev[id] === next ? prev : { ...prev, [id]: next }
       })
     },
-    onFound: (id, dto) => {
-      applyFound(id, dto)
-    },
+    // **돌려주는 값이 요약의 근거다** — 단위가 안 맞아 아무것도 안 넣은 줄을 `채웠어요` 에
+    // 세면, 줄마다 붙은 `단위를 바꾼 뒤 다시 찾으세요` 와 정면으로 어긋난다.
+    onFound: (id, dto) => applyFound(id, dto),
     onDone: (message) => onToast(message),
   })
 
@@ -388,7 +388,8 @@ export default function RecipeFormSheet({
     setIngredients((prev) => prev.map((r) => (r.id === id ? withUnit(r, unit).row : r)))
     if (cleared) {
       dropStatus(id)
-      onToast('단위가 바뀌어 영양을 지웠어요 — 돋보기로 다시 찾으세요')
+      // 수량은 일부러 안 건드린다(사용자 몫 — `withUnit` 머리말). 그러니 **말은 해야 한다.**
+      onToast('단위가 바뀌어 영양을 지웠어요 — 수량도 새 단위에 맞게 고치고 돋보기로 다시 찾으세요')
     }
   }
 
