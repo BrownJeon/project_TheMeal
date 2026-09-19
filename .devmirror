@@ -1,0 +1,6 @@
+# 로컬 실행 미러 대상 (scripts/sync-local.sh 공용본이 읽는다)
+# 기존 TheMeal/scripts/sync-local.sh 의 대상과 동일하게 맞췄다.
+NAME=themeal
+DIRS="src public prisma android"
+FILES="tsconfig.json next.config.ts postcss.config.mjs eslint.config.mjs next-env.d.ts package.json .npmrc capacitor.config.ts .env"
+EXCLUDES="build/ .gradle/ local.properties"
