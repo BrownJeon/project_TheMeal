@@ -82,7 +82,9 @@ Leader → Designer: 화면 요구·데모(docs/demo) 기준 → 구현 가이�
 Leader → Developer: 사양(설계안 절 인용)·담당 파일·완료 기준 + Designer 가이드 경로
 Developer → Reviewer: 구현 완료 + 변경 파일 + self_check
 Reviewer → QA: high_risk_areas
-QA → Leader: Pass/Fail
+QA → Deployer: Pass 시 배포 인계 / QA → Developer: Fail 반송
+Deployer → Leader: 배포 결과(deploy_status·production_state)
+Deployer → Developer: 배포 실패 (recycle_from=reviewer)
 Leader → 사용자: 최종 요약
 ```
 직렬 전달 원칙: 이전 단계 결과 + 본인 작업만 전달한다.
@@ -90,7 +92,12 @@ Leader → 사용자: 최종 요약
 
 <validation_loop>
 ## 검증 순환
-정상 순환(Designer → Developer → Reviewer → QA)은 Leader 경유 없이 직접 소통한다. QA 결함 → Developer 수정 → **Reviewer부터 재순환**. Leader 개입: 동일 결함 3회, Reviewer/QA 판정 충돌, 파일 경계 충돌.
+정상 순환(Designer → Developer → Reviewer → QA → Deployer)은 Leader 경유 없이 직접 소통한다. QA 결함 → Developer 수정 → **Reviewer부터 재순환**. 배포 실패도 마찬가지로 **Reviewer부터 재순환**한다. Leader 개입: 동일 결함 3회, Reviewer/QA 판정 충돌, 파일 경계 충돌.
+
+최종 보고는 Deployer 의 배포 결과를 받은 뒤에 한다. `deploy_status != ok` 면 배포 실패 사실과
+운영 상태(`production_state`)를 사용자에게 먼저 알린다. `production_state=DEGRADED` 는
+🔴 즉시 에스컬레이션 대상이며 재시도하지 않는다. `migration_required=true` 는 사용자 승인 사항이다
+(TheMeal 은 현재 마이그레이션 경로가 막혀 있다 — `deploy.yml` 주석 참고).
 </validation_loop>
 
 <output_format>

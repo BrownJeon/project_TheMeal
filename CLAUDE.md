@@ -31,7 +31,9 @@
 
 ```
 TheMeal/
-├── .claude/{settings.json, agents/{leader,designer,developer,reviewer,qa}.md}
+├── .claude/{settings.json, agents/{leader,designer,developer,reviewer,qa,deployer}.md}
+├── deploy.yml               # 배포 매니페스트 (docs/dev-deploy-workflow.md §3)
+├── .devmirror               # 로컬 실행 미러 대상 (scripts/sync-local.sh 공용본)
 ├── agent-vault/{00-Context,10-Flow,20-Log,30-Knowledge}
 ├── docs/{design-spec.md, demo/}
 ├── prisma/{schema.prisma, seed.ts}
@@ -104,6 +106,7 @@ cd ~/.node-local/themeal && ./node_modules/.bin/prisma db push --skip-generate &
 | developer | **Opus** | Next.js·Prisma·AI 파이프라인·Capacitor 구현, 프롬프트 모듈 |
 | reviewer | **Sonnet** | 아키텍처·보안·LLM JSON 계약 독립 감사 |
 | qa | **Haiku** | 412px 뷰포트·인증 분기·잡 상태·매칭·폴백 실행 검증 |
+| deployer | **Haiku** | `scripts/deploy.sh TheMeal` 운영 배포 실행·RELEASE_RESULT 판정·롤백 |
 
 ## Phase 로드맵
 
@@ -129,6 +132,23 @@ cd ~/.node-local/themeal && ./node_modules/.bin/prisma db push --skip-generate &
 
 **현재 상태·다음 작업은 `agent-vault/00-Context/ACTIVE.md` 참조**
 
+## 배포
+
+배포 절차의 **정본은 [`docs/deploy-order.md`](docs/deploy-order.md)** 다. 배포 전에 그 문서를 먼저 읽는다.
+
+| 항목 | 값 |
+|---|---|
+| 배포 명령 | `scripts/deploy.sh TheMeal` |
+| 실행 주체 | `.claude/agents/deployer.md` (QA PASS 이후에만 기동) |
+| 대상 프로세스 | themeal |
+| 현재 상태 | ⚠️ 산출물은 다 갖춰졌고 **원격 저장소만 없다**. 그것만 만들면 가장 짧은 컷오버 경로다 |
+
+- 배포는 **`origin` 의 ref 기준**이다 — push 되지 않은 커밋은 나가지 않는다.
+- `--with-migrate`(DB 마이그레이션)는 **사용자 승인 사항**이다. 개발과 운영이 같은 NAS MariaDB 를 보고, 롤백은 코드만 되돌린다.
+- 배포 실패로 수정했다면 곧바로 재배포하지 않고 **Reviewer 부터 전체 재순환**한다.
+
+워크스페이스 공통: [배포 메커니즘](../docs/dev-deploy-workflow.md) · [연계 정책](../docs/deployer-integration-procedure.md) · [롤아웃 순서](../docs/deploy-rollout-order.md)
+
 ## 에이전트 팀 세션 프로토콜
 
 이 CLAUDE.md 로드 및 현재 상태 요약 완료 후, 아래 팀 소집 문구를 자동 출력한다.
@@ -143,8 +163,9 @@ cd ~/.node-local/themeal && ./node_modules/.bin/prisma db push --skip-generate &
   - developer (Opus)   — Next.js·Prisma·AI 파이프라인(yt-dlp/Claude/home-m4-api)·Capacitor 구현
   - reviewer  (Sonnet) — 아키텍처·보안(OAuth 딥링크·spawn 인자·경로)·LLM JSON 계약 독립 감사
   - qa        (Haiku)  — 412px 뷰포트·인증 분기·잡 상태·보유/부족 매칭·폴백 실행 검증
+  - deployer  (Haiku)  — 운영 배포 실행·결과 판정·롤백 (QA PASS 이후에만 기동)
 
-워크플로우: Leader → Designer → Developer → Reviewer → QA → Leader
+워크플로우: Leader → Designer → Developer → Reviewer → QA → Deployer → Leader
 작업 지시 방법:
   → leader에게 직접 요청하면 팀이 역할별로 분담해서 처리합니다.
   → 팀 정리 시: "팀 정리해줘" 또는 "Clean up the team"

@@ -72,8 +72,15 @@ model: haiku
 Reviewer → QA: high_risk_areas + 환경
 QA → Developer: Fail 버그 리포트(재현·기대·실제)
 QA → Reviewer: Developer 수정 후 사이클 재시작 알림
-QA → Leader: Pass 최종 보고 (+ 사용자 육안 확인 필요 목록)
+QA → Deployer: Pass 시 배포 인계 (verdict=PASS 일 때만)
+QA → Leader: 사용자 육안 확인 필요 목록 (배포 결과 보고는 Deployer 가 한다)
 ```
+
+**Pass 시 인계처는 Leader 가 아니라 deployer 다.** `verdict=PASS` 이고 결함 0건일 때만
+`deployer` 에게 인계하며, 스키마는 `docs/agent-communication-protocol.md` §2 의
+"QA/Tester → Deployer" 를 따른다 — `deploy_ref`·`migration_required`·`post_deploy_checks` 를
+반드시 채운다. `post_deploy_checks` 에는 **360/390/412 세 폭 확인**을 포함시킨다.
+`FAIL` 이면 종전대로 Developer 로 반송하고 **deployer 는 기동시키지 않는다.**
 </communication>
 
 <validation_loop>
