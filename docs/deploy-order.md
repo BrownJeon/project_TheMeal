@@ -42,7 +42,14 @@
 | 2 | ⚠️ 운영이 `~/.node-local/themeal` 미러에서 구동 중 (릴리스·롤백 없음) | 미해소 | 사용자 (컷오버, §9) |
 | 3 | 🔴 `ecosystem.config.js` 의 `cwd`·`LOG_DIR` 이 미러로 하드코딩됨 | 미해소 | developer |
 | 4 | 🔴 `package.json` 의 `build` 가 미러로 빌드 → blue/green 무력화 | `deploy.yml` 에서 우회 완료 | — |
-| 5 | `shared/.env` 서버 배치 · `/home/brownjeon/apps/` 존재 | 미해소 | 사용자 (§9) |
+| 5 | `shared/.env` 서버 배치 | 미해소 | 사용자 (§9) |
+
+> **2026-09-19 실측 — 운영 루트는 이미 준비돼 있다.**
+> `/home/brownjeon/apps/` 는 존재하고 현재 `voicevault/` 하나가 들어 있다.
+> **프로젝트별 base 디렉토리는 사람이 만들 필요가 없다** — `release.sh` 가 첫 배포에서
+> `git clone --mirror` 와 `mkdir -p "$BASE/shared"` 로 만든다.
+> 사람이 미리 해야 하는 것은 **`shared/.env` 배치 하나뿐**이다(없으면 첫 배포가 의도적으로 실패한다).
+
 
 ### 1번 — 저장소만 만들면 된다
 
