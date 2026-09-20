@@ -153,6 +153,13 @@ export function KcalTag({ calories }: { calories: number | null }) {
   return (
     <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/45 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
       {fmtNum(calories)}
+      {/* 단위를 붙인다(사용자 요청 2026-09-21). `CalorieText` 머리말이 이미
+          *"수치 옆에는 항상 단위(kcal)"* 라고 못 박아 둔 규칙인데 **이 배지만 빠져 있었다** —
+          숫자만 있으면 `357` 이 칼로리인지 다른 무엇인지 알 수 없다.
+          단위는 **한 단계 흐리게** 둔다: 카드에서 눈이 먼저 가야 하는 것은 숫자다
+          (`DaySummaryCard`·`TargetCard` 도 같은 방식이다 — 다만 저쪽은 밝은 바탕이라
+          `text-ink3` 를 쓰고, 여기는 검은 반투명 위라 흰색 계열이어야 읽힌다). */}
+      <span className="font-normal text-white/75"> kcal</span>
     </span>
   )
 }
