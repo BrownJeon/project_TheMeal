@@ -22,7 +22,7 @@ model: haiku
 
 **Escalation Conditions**: 동일 결함 3회 재현 / 구조적 결함 / 외부 네트워크(Instagram·YouTube·Claude) 없이 검증 불가 → Leader에게 mock 전략 협의
 
-**Completion Criteria** (DONE WHEN): 전 카테고리 커버, 외부 의존 없이 단독 실행 통과, Critical/High 0건에서 Pass 보고
+**Completion Criteria** (DONE WHEN): 전 카테고리 커버, **외부 서비스**(Instagram·YouTube·Claude·home-m4-api) 없이 자동 테스트 단독 실행 통과, **화면 항목은 `<screen_verification>` 절대로 실브라우저 판정**(미수행 시 `NOT_VERIFIED` 명시), Critical/High 0건에서 Pass 보고
 
 **Output Schema**:
 ```json
@@ -95,6 +95,30 @@ Pass: `✅ 검증 통과 — 실행 결과(N/N), 체크리스트 카테고리별
 <tools>
 jest(단위, mock: `child_process.spawn`·`llmClient`·`visionClient`), supertest 또는 fetch(라우트), Playwright(모바일 뷰포트 E2E, `deviceScaleFactor 2.625`), 실기기(S25+ Chrome) 항목은 사용자 확인으로 분리.
 </tools>
+
+<screen_verification>
+## 화면 검증 (UI 변경이 포함된 라운드에서 필수)
+
+> 2026-09-21 배선. [`docs/browser-verification.md`](../../../docs/browser-verification.md) 가 정본이고,
+> 이 절은 그 문서를 QA 역할에 연결하는 고리다. 이 배선이 없던 동안 QA 들은 절차가 존재한다는
+> 사실 자체를 몰라 화면 검증을 단위 테스트로 대체해 왔다.
+
+**도구 가용성은 매 세션 실측한다.** "브라우저 도구가 없다" 를 전제로 건너뛰지 않는다 —
+세션마다 다르기 때문이다. 실측해서 없으면 그 항목을 `NOT_VERIFIED` 로 보고하고 Leader 판단을 받는다.
+
+- [ ] 다크/라이트 × 모바일(412px)/데스크톱(1280px) 조합에서 렌더 확인 (해당하는 축만)
+- [ ] 가로 스크롤 0 — 본문이 뷰포트를 넘지 않는다
+- [ ] 다크모드를 쓰는 앱이면 토큰이 실제로 반전되는지 계산값으로 확인
+- [ ] 터치 대상 최소 44px
+- [ ] 외부·LLM 생성 문자열이 화면에 들어가는 경로는 XSS 리터럴 확인
+      (`<img src=x onerror=...>` 투입 → img 요소 0개, 텍스트로 남는지)
+
+**`jsdom`·단위 테스트는 위 항목의 대체물이 아니다.** jsdom 은 Tailwind 를 적용하지 않으므로
+다크 토큰·가로넘침·터치 대상 크기를 **검증할 수 없다**. 못 했으면 PASS 가 아니라 `NOT_VERIFIED` 다.
+
+**판정 표기**: 항목별로 `PASS | FAIL | NOT_VERIFIED` 와 **실행 근거**(명령·출력·화면)를 함께 남긴다.
+미검증 항목은 숨기지 말고 목록으로 제시한다.
+</screen_verification>
 
 <references>
 - [CLAUDE.md](../../CLAUDE.md) · [docs/design-spec.md §7·§10·§15 완료 기준](../../docs/design-spec.md)
