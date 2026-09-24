@@ -12,10 +12,17 @@ import type { DayDotDto } from '@/types/api'
 import { prisma } from '@/lib/db'
 import { assertRange, compareDateStrings, dbDateRange, eachDateInRange, fromDbDate } from '@/lib/dates'
 import { PROFILE_SELECT, buildTarget } from '@/lib/meals/day'
+import { LOW_RATIO, OVER_RATIO } from '@/lib/analysis/kdri'
 
-/** 데모 `dotClass()` 와 같은 경계 — 화면 합의 기준이 데모다. */
-export const OVER_RATIO = 1.1
-export const LOW_RATIO = 0.8
+/**
+ * 데모 `dotClass()` 와 같은 경계 — 화면 합의 기준이 데모다.
+ *
+ * **정의는 `lib/analysis/kdri.ts` 에 있다**(task-017). 탄단지 그램 판정도 같은 경계를
+ * 쓰는데 그쪽은 클라이언트 컴포넌트가 부르므로, 이 파일(Prisma 를 import 한다)에 상수가
+ * 있으면 브라우저 번들에 Prisma 가 끌려 들어온다. 여기서는 기존 호출부가 깨지지 않게
+ * 그대로 다시 내보내기만 한다.
+ */
+export { LOW_RATIO, OVER_RATIO }
 
 export function classifyDot(input: {
   calories: number

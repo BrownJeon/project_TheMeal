@@ -34,6 +34,14 @@
   --carb: #c97b1e;
   --protein: #2f6fab;
   --fat: #c2405a;
+  /**
+   * 탄단지 진행률 막대의 **트랙**(권장만큼 흐리게 깔고 실제만큼 진하게 채운다, task-017).
+   * `accent-soft`·`warn-soft` 와 같은 패턴 — 같은 색상의 밝기만 낮춘 값이다.
+   * 트랙은 배경이므로 그 위에 글자를 얹지 않는다(대비 요건은 막대 채움 쪽이 진다).
+   */
+  --carb-soft: #f3e4cc;
+  --protein-soft: #e2ecf5;
+  --fat-soft: #f5e1e6;
 
   --radius: 14px;
 
@@ -70,6 +78,9 @@
     --carb: #c98426;
     --protein: #4a86c6;
     --fat: #d2536e;
+    --carb-soft: #3a2e1c;
+    --protein-soft: #1f2c39;
+    --fat-soft: #3a1f26;
   }
 }
 
@@ -93,6 +104,9 @@
   --color-carb: var(--carb);
   --color-protein: var(--protein);
   --color-fat: var(--fat);
+  --color-carb-soft: var(--carb-soft);
+  --color-protein-soft: var(--protein-soft);
+  --color-fat-soft: var(--fat-soft);
 }
 
 html,

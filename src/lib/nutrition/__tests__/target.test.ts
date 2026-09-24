@@ -12,11 +12,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { InvalidInputError } from '@/lib/dates'
+import { KDRI_MACRO_RANGE } from '@/types/api'
 import {
   ACTIVITY_FACTORS,
   GOAL_ADJUST,
   MIN_TARGET_CALORIES,
   computeTarget,
+  macroGramTargets,
   mifflinStJeor,
   parseActivityLevel,
   parseBirthDate,
@@ -133,6 +135,69 @@ test('날짜가 바뀌면 나이가 바뀌어 권장 칼로리도 바뀐다', ()
   const after = computeTarget({ ...BASE, sex: 'MALE', date: '2026-09-11' }) // 만 36세
   assert.ok(before.bmr > after.bmr, '나이가 늘면 BMR 은 줄어야 한다')
   assert.equal(before.bmr - after.bmr, 5)
+})
+
+// ── 탄단지 목표 그램 (task-017) ────────────────────────────────────────
+
+test('목표 그램 — 승인된 목업의 기준선(1,630kcal → 탄 245 · 단 55 · 지 48)과 같다', () => {
+  // 목업(https://claude.ai/artifact/97GPB4gwTk8ZM3rS6t1RxK)의 예시 데이터와 **자릿수까지**
+  // 같아야 한다. 목업이 화면 합의 기준이므로 여기서 갈리면 같은 권장값에 두 목표가 나온다.
+  assert.deepEqual(macroGramTargets(1630), {
+    carbTargetG: 245, // 1630 × 60% / 4 = 244.5 → 245
+    proteinTargetG: 55, // 1630 × 13.5% / 4 = 55.0125 → 55
+    fatTargetG: 48, // 1630 × 26.5% / 9 = 47.99… → 48
+  })
+})
+
+test('목표 그램의 비율은 KDRI 범위에서 나온다 — 지방이 나머지를 받는다', () => {
+  // 중앙값을 하드코딩하지 않았는지 확인한다: 탄 60% · 단 13.5% · 지 100−60−13.5 = 26.5%.
+  const carbPct = (KDRI_MACRO_RANGE.carb[0] + KDRI_MACRO_RANGE.carb[1]) / 2
+  const proteinPct = (KDRI_MACRO_RANGE.protein[0] + KDRI_MACRO_RANGE.protein[1]) / 2
+  const fatPct = 100 - carbPct - proteinPct
+  const kcal = 2000
+  assert.deepEqual(macroGramTargets(kcal), {
+    carbTargetG: Math.round((kcal * carbPct) / 100 / 4),
+    proteinTargetG: Math.round((kcal * proteinPct) / 100 / 4),
+    fatTargetG: Math.round((kcal * fatPct) / 100 / 9),
+  })
+  // 지방에 나머지를 몰아 주므로 세 목표의 열량 합이 권장 칼로리에 (반올림 오차 내로) 닿는다.
+  const g = macroGramTargets(kcal)
+  const kcalFromGrams = g.carbTargetG * 4 + g.proteinTargetG * 4 + g.fatTargetG * 9
+  assert.ok(Math.abs(kcalFromGrams - kcal) <= 10, `${kcalFromGrams} 는 ${kcal} 에 닿아야 한다`)
+})
+
+test('권장 칼로리를 모르면 목표 그램도 지어내지 않는다', () => {
+  const zero = { carbTargetG: 0, proteinTargetG: 0, fatTargetG: 0 }
+  assert.deepEqual(macroGramTargets(0), zero)
+  assert.deepEqual(macroGramTargets(-100), zero)
+  assert.deepEqual(macroGramTargets(Number.NaN), zero)
+})
+
+test('computeTarget 은 세 경로(계산·고정값·incomplete) 모두에서 목표 그램을 함께 준다', () => {
+  const normal = computeTarget({ ...BASE, sex: 'MALE' }) // 2,230kcal
+  assert.deepEqual(
+    {
+      carbTargetG: normal.carbTargetG,
+      proteinTargetG: normal.proteinTargetG,
+      fatTargetG: normal.fatTargetG,
+    },
+    macroGramTargets(normal.target),
+  )
+  assert.equal(normal.carbTargetG, 335) // 2230 × 60% / 4 = 334.5 → 335
+
+  // 수동 고정값도 **그 값 기준**으로 환산한다 — 계산값 기준으로 내면 화면의 kcal 과 g 이 어긋난다
+  const fixed = computeTarget({ ...BASE, sex: 'MALE', calorieOverride: 1630 })
+  assert.equal(fixed.target, 1630)
+  assert.equal(fixed.carbTargetG, 245)
+  assert.equal(fixed.proteinTargetG, 55)
+  assert.equal(fixed.fatTargetG, 48)
+
+  // incomplete 면 셋 다 0 — 화면은 `목표 —` 로 그린다
+  const incomplete = computeTarget({ ...BASE, sex: null, weightKg: null })
+  assert.equal(incomplete.incomplete, true)
+  assert.equal(incomplete.carbTargetG, 0)
+  assert.equal(incomplete.proteinTargetG, 0)
+  assert.equal(incomplete.fatTargetG, 0)
 })
 
 test('프로필 입력 검증 — 범위 밖·형식 위반은 InvalidInputError', () => {

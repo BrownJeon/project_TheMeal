@@ -10,6 +10,8 @@
  * 데모가 화면 합의 기준이므로 여기서 임의로 바꾸면 같은 입력에 두 값이 나온다.
  */
 import type { Goal, Sex, TargetDto } from '@/types/api'
+import { KDRI_MACRO_RANGE } from '@/types/api'
+import { KCAL_PER_GRAM } from '@/lib/nutrition/macros'
 import { InvalidInputError, ageOn, assertDateString } from '@/lib/dates'
 
 /**
@@ -82,6 +84,44 @@ export function mifflinStJeor(input: {
   )
 }
 
+// ── 탄단지 목표 그램 ────────────────────────────────────────────────────
+
+export interface MacroGramTargets {
+  carbTargetG: number
+  proteinTargetG: number
+  fatTargetG: number
+}
+
+const ZERO_GRAM_TARGETS: MacroGramTargets = { carbTargetG: 0, proteinTargetG: 0, fatTargetG: 0 }
+
+/** 범위 중앙값. **하드코딩하지 않는다** — `KDRI_MACRO_RANGE` 가 바뀌면 목표도 따라 움직여야 한다. */
+const midpoint = (range: readonly [number, number]): number => (range[0] + range[1]) / 2
+
+/**
+ * 권장 칼로리 → 탄단지 목표 그램(task-017).
+ *
+ * 비율은 KDRI 에너지적정비율(`KDRI_MACRO_RANGE`)의 **중앙값**이다 — 탄 (55+65)/2 = 60%,
+ * 단 (7+20)/2 = 13.5%, 지방은 **나머지**(26.5%). 지방을 제 중앙값(22.5%)으로 두면 셋의
+ * 합이 96% 가 되어 목표 그램만으로는 권장 칼로리에 닿지 못한다 — `macroPercents()` 가
+ * 지방에 나머지를 몰아 주는 것과 같은 규칙이다.
+ *
+ * 화면과 서버가 **같은 함수**를 본다: 서버는 `computeTarget()` 안에서, 프로필 화면은
+ * 저장 전 미리보기(`TargetPreview`)에서 이 함수를 그대로 부른다.
+ */
+export function macroGramTargets(targetCalories: number): MacroGramTargets {
+  if (!Number.isFinite(targetCalories) || targetCalories <= 0) return { ...ZERO_GRAM_TARGETS }
+
+  const carbPct = midpoint(KDRI_MACRO_RANGE.carb)
+  const proteinPct = midpoint(KDRI_MACRO_RANGE.protein)
+  const fatPct = 100 - carbPct - proteinPct
+
+  return {
+    carbTargetG: Math.round((targetCalories * carbPct) / 100 / KCAL_PER_GRAM.carb),
+    proteinTargetG: Math.round((targetCalories * proteinPct) / 100 / KCAL_PER_GRAM.protein),
+    fatTargetG: Math.round((targetCalories * fatPct) / 100 / KCAL_PER_GRAM.fat),
+  }
+}
+
 export function computeTarget(input: TargetInput): TargetDto {
   const date = assertDateString(input.date)
   const factor = activityFactor(input.activityLevel)
@@ -114,6 +154,7 @@ export function computeTarget(input: TargetInput): TargetDto {
       goalAdjust: adjust,
       incomplete: false,
       overridden: true,
+      ...macroGramTargets(input.calorieOverride),
     }
   }
 
@@ -127,6 +168,7 @@ export function computeTarget(input: TargetInput): TargetDto {
       goalAdjust: adjust,
       incomplete: true,
       overridden: false,
+      ...ZERO_GRAM_TARGETS,
     }
   }
 
@@ -139,6 +181,7 @@ export function computeTarget(input: TargetInput): TargetDto {
     goalAdjust: adjust,
     incomplete: false,
     overridden: false,
+    ...macroGramTargets(target),
   }
 }
 

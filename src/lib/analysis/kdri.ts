@@ -64,3 +64,35 @@ export function macroPercents(macros: Pick<Macros, 'carbG' | 'proteinG' | 'fatG'
   const proteinPct = Math.round((protein / total) * 100)
   return { carbPct, proteinPct, fatPct: 100 - carbPct - proteinPct }
 }
+
+// ── 목표 대비 달성 밴드 (칼로리 점 · 탄단지 그램 판정 공용) ─────────────
+
+/**
+ * 권장 대비 **달성 밴드**. 데모 `dotClass()` 와 같은 경계이고, 달력 점(`classifyDot`)·
+ * 홈/프로필/달력의 탄단지 그램 판정(`gramVerdict`)이 **같은 두 숫자**를 본다 — 기준이
+ * 갈라지면 같은 날이 달력에선 '적정', 탄단지 막대에선 '초과'로 보인다.
+ *
+ * ⚠️ 이 상수의 원래 집은 `lib/meals/month.ts` 였고 거기서 이리로 옮겼다(task-017).
+ * `month.ts` 는 Prisma 를 import 하므로 **클라이언트 컴포넌트가 그 파일에서 상수를
+ * 가져오면 브라우저 번들에 Prisma 가 끌려 들어온다.** 판정 규칙의 집은 순수 모듈인
+ * 이쪽이어야 한다. `month.ts` 는 여기서 가져다 그대로 다시 내보내므로 정의는 하나다.
+ */
+export const OVER_RATIO = 1.1
+export const LOW_RATIO = 0.8
+
+/**
+ * 목표 그램 대비 판정(task-017).
+ *
+ * `targetG <= 0` 이면 **판정을 보류한다**(`OK`) — 프로필이 덜 채워져 목표를 모르는 것이지
+ * 적게 먹은 것이 아니다. `classifyDot` 의 `target <= 0 → 'ok'` 와 같은 관례다.
+ *
+ * 경계는 **양 끝 포함**이다: 정확히 80% 는 `LOW` 가 아니고 정확히 110% 도 `HIGH` 가
+ * 아니다(`macroVerdict` 의 범위 규약과 같다).
+ */
+export function gramVerdict(actualG: number, targetG: number): MacroVerdict {
+  if (targetG <= 0) return 'OK'
+  const ratio = actualG / targetG
+  if (ratio > OVER_RATIO) return 'HIGH'
+  if (ratio < LOW_RATIO) return 'LOW'
+  return 'OK'
+}

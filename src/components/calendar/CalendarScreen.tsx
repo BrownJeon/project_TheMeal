@@ -28,7 +28,8 @@ import {
   parseIso,
   todayIso,
 } from '@/components/common/format'
-import { Badge, ErrorBlock, LoadingBlock, Section, SectionHeader } from '@/components/common/ui'
+import MacroTargetBars from '@/components/nutrition/MacroTargetBars'
+import { Badge, Card, ErrorBlock, LoadingBlock, Section, SectionHeader } from '@/components/common/ui'
 import type { DayDotDto, DaySummaryDto } from '@/types/api'
 
 const STATUS_BADGE: Record<DayDotDto['status'], { tone: 'good' | 'warn' | 'neutral'; text: string }> = {
@@ -240,6 +241,15 @@ export default function CalendarScreen() {
             <ErrorBlock message={error} onRetry={() => selected && void loadDay(selected)} />
           ) : day ? (
             <>
+              {/**
+               * 탄단지 목표 대비 (task-017, 시안 A). **식단을 등록·수정하면 `refresh()` 가
+               * 하루치를 다시 받아 이 카드도 바로 다시 계산된다** — 저장된 집계가 없으므로
+               * 되돌리는 경로를 빠뜨릴 곳이 없다([[derived-state-not-incremental]]).
+               */}
+              <Card className="mb-2">
+                <div className="mb-2.5 text-[11px] text-ink3">탄단지</div>
+                <MacroTargetBars target={day.target} actual={day.eaten} />
+              </Card>
               <DayDetail
                 groups={buildSlotGroups(day)}
                 pendingKey={pendingKey ?? deletingKey}

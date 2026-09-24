@@ -29,3 +29,6 @@
 *.pem
 npm-debug.log*
 /.claude/settings.local.json
+
+# playwright MCP 시각 검증 산출물(스크린샷·콘솔 로그·스냅샷) — 커밋 대상 아님
+/.playwright-mcp/

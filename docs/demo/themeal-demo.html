@@ -6,6 +6,8 @@
   --accent:#C8471F; --accent-soft:#FBE9E3; --on-accent:#FFFFFF;
   --good:#3E6B3A; --good-soft:#E4EFE2; --warn:#C98A12; --warn-soft:#FBF0D6; --bad:#B3261E; --bad-soft:#F9E3E1;
   --carb:#C97B1E; --protein:#2F6FAB; --fat:#C2405A;
+  /* 탄단지 진행률 막대의 트랙 — 권장만큼 흐리게 깔고 실제만큼 진하게 채운다(task-017) */
+  --carb-soft:#F3E4CC; --protein-soft:#E2ECF5; --fat-soft:#F5E1E6;
   --shadow:0 10px 30px rgba(30,36,32,.12); --radius:14px;
   /* 레시피 영상·썸네일이 놓이는 자리는 **어디서나 이 비율 하나**를 쓴다(인스타 세로 4:5).
      목록·상세·홈·추천 카드가 제각기 다른 비율이면 같은 요리가 화면마다 다르게 잘려 보인다.
@@ -18,13 +20,17 @@
   --ground:#141816; --surface:#1D2320; --surface2:#262D29; --ink:#ECEFE9; --ink2:#AEB6AC; --ink3:#7E877D; --line:#333B36;
   --accent:#F06A45; --accent-soft:#3A241E; --on-accent:#1A0E0A;
   --good:#7FB27A; --good-soft:#223121; --warn:#E0A93A; --warn-soft:#3A2F14; --bad:#F28B82; --bad-soft:#3D1F1D;
-  --carb:#C98426; --protein:#4A86C6; --fat:#D2536E; --shadow:0 10px 30px rgba(0,0,0,.45);
+  --carb:#C98426; --protein:#4A86C6; --fat:#D2536E;
+  --carb-soft:#3A2E1C; --protein-soft:#1F2C39; --fat-soft:#3A1F26;
+  --shadow:0 10px 30px rgba(0,0,0,.45);
 }}
 :root[data-theme="dark"]{
   --ground:#141816; --surface:#1D2320; --surface2:#262D29; --ink:#ECEFE9; --ink2:#AEB6AC; --ink3:#7E877D; --line:#333B36;
   --accent:#F06A45; --accent-soft:#3A241E; --on-accent:#1A0E0A;
   --good:#7FB27A; --good-soft:#223121; --warn:#E0A93A; --warn-soft:#3A2F14; --bad:#F28B82; --bad-soft:#3D1F1D;
-  --carb:#C98426; --protein:#4A86C6; --fat:#D2536E; --shadow:0 10px 30px rgba(0,0,0,.45);
+  --carb:#C98426; --protein:#4A86C6; --fat:#D2536E;
+  --carb-soft:#3A2E1C; --protein-soft:#1F2C39; --fat-soft:#3A1F26;
+  --shadow:0 10px 30px rgba(0,0,0,.45);
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
@@ -182,12 +188,40 @@ input[type=date]{min-width:0}
 .macro-legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .c-carb{background:var(--carb)} .c-protein{background:var(--protein)} .c-fat{background:var(--fat)}
 
-/* ring */
-.ring{position:relative;width:132px;height:132px;flex:none}
+/* 탄단지 목표 대비 진행률 막대 (task-017 · 시안 A) ─────────────────────────
+   권장만큼 흐린 트랙을 깔고 실제만큼 진한 색으로 채운다 — 칼로리 링과 같은 규칙이다.
+   색만으로 말하지 않는다: 색 점 · 기호(▼●▲) · 글자(부족/적정/초과) 세 겹. */
+.mt-row{margin-bottom:12px} .mt-row:last-child{margin-bottom:0}
+.mt-head{display:flex;align-items:center;gap:6px;min-width:0}
+.mt-head .dot{width:9px;height:9px;border-radius:3px;flex:none}
+.mt-head .lb{font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-head .nm{margin-left:auto;flex:none;font-size:12px;color:var(--ink2);white-space:nowrap}
+.mt-head .nm b{color:var(--ink);font-weight:600}
+.mt-track{height:9px;border-radius:5px;overflow:hidden;margin-top:6px}
+.mt-track i{display:block;height:100%;border-radius:5px}
+.mt-delta{font-size:10.5px;margin-top:3px;font-weight:600}
+.mt-delta.low{color:var(--protein)} .mt-delta.ok{color:var(--ink3);font-weight:400} .mt-delta.high{color:var(--warn)}
+.t-carb{background:var(--carb-soft)} .t-protein{background:var(--protein-soft)} .t-fat{background:var(--fat-soft)}
+/* 압축형 — 홈, 링 옆 한 줄씩 */
+.mc-col{display:flex;flex-direction:column;gap:9px;flex:1;min-width:0}
+.mc-row{display:flex;align-items:center;gap:6px;min-width:0}
+.mc-row .dot{width:8px;height:8px;border-radius:2px;flex:none}
+.mc-row .lb{font-size:12px;color:var(--ink2);flex:none}
+.mc-row .bar{flex:1;min-width:20px;height:8px;border-radius:5px;overflow:hidden}
+.mc-row .bar i{display:block;height:100%;border-radius:5px}
+.mc-row .nm{flex:none;font-size:11.5px;color:var(--ink2);white-space:nowrap}
+/* 초과색(--warn)과 탄수화물색(--carb)이 눈으로 같은 호박색이라 막대 색만으로는
+   어느 줄이 초과인지 알 수 없다 — 압축형은 기호 한 글자가 유일한 시각 신호다. */
+.mc-row .vsym{margin-right:3px;font-weight:700}
+.mc-row .vsym.low{color:var(--protein)} .mc-row .vsym.high{color:var(--warn)}
+.mc-row .nm b{color:var(--ink);font-weight:600}
+
+/* ring — 옆의 "남은 칼로리" 큰 숫자를 탄단지 막대로 바꾸면서 링을 키웠다(r 56→64) */
+.ring{position:relative;width:150px;height:150px;flex:none}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.ring .center .num{font-size:32px;font-weight:500;line-height:1}
-.ring .center .lab{font-size:11px;color:var(--ink3);margin-top:3px}
+.ring .center .num{font-size:36px;font-weight:500;line-height:1}
+.ring .center .lab{font-size:12px;color:var(--ink3);margin-top:4px}
 
 /* recipes grid / feed */
 [hidden]{display:none!important}   /* UA 규칙은 .feed{display:flex} 에 밀린다 */
@@ -454,15 +488,13 @@ table.est tr.total td{font-weight:600;border-bottom:0}
             <div class="card">
               <div class="row" style="gap:16px">
                 <div class="ring" id="home-ring" role="img" aria-label="오늘 섭취 칼로리">
-                  <svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="var(--surface2)" stroke-width="12"/><circle id="ring-arc" cx="66" cy="66" r="56" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 351.9"/></svg>
+                  <svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="64" fill="none" stroke="var(--surface2)" stroke-width="14"/><circle id="ring-arc" cx="75" cy="75" r="64" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="0 402.1"/></svg>
                   <div class="center"><div class="num" id="ring-kcal">0</div><div class="lab">/ <span id="ring-target">1,900</span> kcal</div></div>
                 </div>
-                <div style="flex:1">
-                  <div class="small muted" id="home-left-label">남은 칼로리</div>
-                  <div class="num" id="home-left" style="font-size:28px;font-weight:500;line-height:1.1">0<span class="small faint" style="font-family:var(--sans)"> kcal</span></div>
-                  <div class="macro-bar" style="margin-top:12px"><i class="c-carb" id="mb-c"></i><i class="c-protein" id="mb-p"></i><i class="c-fat" id="mb-f"></i></div>
-                  <div class="macro-legend"><span><b class="c-carb"></b>탄 <span id="mg-c">0</span>g</span><span><b class="c-protein"></b>단 <span id="mg-p">0</span>g</span><span><b class="c-fat"></b>지 <span id="mg-f">0</span>g</span></div>
-                </div>
+                <!-- 탄단지 **목표 대비** 압축 막대(task-017 시안 A). 예전에 있던 "남은 칼로리"
+                     큰 숫자와 구성비 막대는 뺐다 — 남은 칼로리는 링이 이미 말하고 있고,
+                     구성비(탄 45%)는 "뭘 더 먹어야 하나"에 답하지 못한다. -->
+                <ul class="mc-col" id="home-macros" style="margin:0;padding:0;list-style:none"></ul>
               </div>
             </div>
 
@@ -851,6 +883,12 @@ table.est tr.total td{font-weight:600;border-bottom:0}
             <div class="row" style="gap:12px;margin:8px 2px 0" aria-hidden="true"><span class="xs faint"><i style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--good);margin-right:4px"></i>적정</span><span class="xs faint"><i style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--warn);margin-right:4px"></i>초과</span><span class="xs faint"><i style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--protein);margin-right:4px"></i>부족</span><span class="xs faint"><i style="display:inline-block;width:5px;height:5px;border-radius:50%;border:1.5px solid var(--ink3);margin-right:4px"></i>계획만</span></div>
             <div class="section">
               <div class="section-h"><h3 id="cal-day-h">—</h3><span class="badge good" id="cal-day-b">—</span></div>
+              <!-- 탄단지 목표 대비(task-017 시안 A). 식단을 등록·수정하면 이 카드가 바로 다시
+                   계산된다 — 저장된 집계가 없으므로 되돌리는 경로를 빠뜨릴 곳이 없다. -->
+              <div class="card" style="margin-bottom:8px">
+                <div class="xs faint" style="margin-bottom:10px">탄단지</div>
+                <ul id="cal-macros" style="margin:0;padding:0;list-style:none"></ul>
+              </div>
               <div class="card" style="padding:2px 14px" id="cal-day"></div>
               <div class="xs faint" style="margin-top:8px">기록 줄을 누르면 <b>수정·삭제</b>할 수 있습니다.</div>
             </div>
@@ -998,7 +1036,14 @@ table.est tr.total td{font-weight:600;border-bottom:0}
           <div class="appbar"><button class="back" data-back aria-label="뒤로">←</button><h2>프로필</h2></div>
           <div class="content">
             <div class="row" style="margin-top:6px"><span class="avatar" style="width:48px;height:48px;font-size:18px">준</span><div><div style="font-weight:600;font-size:16px">브라운 준</div><div class="small faint">ifries8611@gmail.com · Google</div></div></div>
-            <div class="card" style="margin-top:14px"><div class="row between"><div><div class="small muted">오늘 권장 칼로리</div><div class="num" id="pf-target" style="font-size:34px;font-weight:500;line-height:1.1">1,900<span class="small faint" style="font-family:var(--sans)"> kcal</span></div></div><div class="small muted" style="text-align:right;line-height:1.6">기초대사 <span id="pf-bmr">1,600</span><br>× 활동 <span id="pf-af">1.375</span><br><span id="pf-goal">− 감량 300</span></div></div><div class="xs faint" style="margin-top:8px">Mifflin-St Jeor 공식 · 아래 값을 바꾸면 즉시 다시 계산됩니다(저장해야 반영)</div></div>
+            <div class="card" style="margin-top:14px"><div class="row between"><div><div class="small muted">오늘 권장 칼로리</div><div class="num" id="pf-target" style="font-size:34px;font-weight:500;line-height:1.1">1,900<span class="small faint" style="font-family:var(--sans)"> kcal</span></div></div><div class="small muted" style="text-align:right;line-height:1.6">기초대사 <span id="pf-bmr">1,600</span><br>× 활동 <span id="pf-af">1.375</span><br><span id="pf-goal">− 감량 300</span></div></div><!-- 권장 탄단지 — **목표만**(task-017). 프로필에는 비교할 "그날 실제"가 없다.
+     부족·초과 비교는 날짜가 있는 홈·달력이 맡는다. -->
+<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+  <div class="xs faint" style="margin-bottom:10px">권장 탄단지</div>
+  <ul id="pf-macros" style="margin:0;padding:0;list-style:none"></ul>
+  <div class="xs faint" style="margin-top:10px">KDRI 에너지적정비율 중앙값(탄 60% · 단 13.5% · 지 나머지) 기준입니다. 오늘 먹은 양과의 비교는 홈·달력에서 볼 수 있어요.</div>
+</div>
+<div class="xs faint" style="margin-top:12px">Mifflin-St Jeor 공식 · 아래 값을 바꾸면 즉시 다시 계산됩니다(저장해야 반영)</div></div>
             <div class="row" style="gap:8px;margin-top:12px"><div class="field" style="flex:1;margin:0"><label>키</label><div class="input-unit"><input class="input tnum" id="pf-h" type="number" inputmode="decimal" value="176" aria-label="키"><span class="unit">cm</span></div></div><div class="field" style="flex:1;margin:0"><label>체중 (오늘)</label><div class="input-unit"><input class="input tnum" id="pf-w" type="number" inputmode="decimal" step="0.1" value="74.2" aria-label="체중"><span class="unit">kg</span></div></div></div>
             <div class="row" style="gap:8px;margin-top:12px"><div class="field" style="flex:1;margin:0"><label>성별</label><select class="input" id="pf-sex"><option value="M">남</option><option value="F">여</option></select></div><div class="field" style="flex:1;margin:0"><label>나이</label><div class="input-unit"><input class="input tnum" id="pf-age" type="number" inputmode="numeric" value="49" aria-label="나이"><span class="unit">세</span></div></div></div>
             <div class="field"><label>활동량</label><div class="seg" id="pf-act"><button data-af="1.2">거의 없음</button><button class="on" data-af="1.375">가벼움</button><button data-af="1.55">보통</button><button data-af="1.725">많음</button></div></div>
@@ -1163,6 +1208,8 @@ table.est tr.total td{font-weight:600;border-bottom:0}
     if(hd) hd.innerHTML=`${dt.getMonth()+1}월 ${dt.getDate()}일 ${DOW[dt.getDay()]} <span class="faint" style="font-weight:400;font-size:13px">${fmt(t.k)} / ${fmt(targetKcal)} kcal</span>`;
     if(bd){ const m={ok:['good','적정'],over:['warn','초과'],low:['protein','부족'],plan:['neutral','기록 없음']}[st];
             bd.className='badge '+(m[0]==='protein'?'neutral':m[0]); bd.textContent=m[1]; }
+    const cm=$('#cal-macros');
+    if(cm) cm.innerHTML=macroBarsHtml(macroTargets(targetKcal), {carb:t.c, protein:t.p, fat:t.f});
     if(box) box.innerHTML = SLOTS.map(slot=>{
       const e=logOn(calSel).find(x=>x.slot===slot);
       if(!e) return `<div class="slot"><div class="k">${slot}</div><div><div class="log"><span class="lab">기록</span><span class="faint">없음</span><button class="link small" style="margin-left:auto" data-add-log="${slot}">추가</button></div></div></div>`;
@@ -1476,8 +1523,65 @@ table.est tr.total td{font-weight:600;border-bottom:0}
   const logOn=d=>LOG.filter(x=>x.date===d);
   const daySum=d=>logOn(d).filter(x=>x.eaten).reduce((a,x)=>({k:a.k+x.kcal,c:a.c+x.c,p:a.p+x.p,f:a.f+x.f}),{k:0,c:0,p:0,f:0});
   let targetKcal=1900;   // 프로필에서 계산되어 들어온다
+  // 달력 점 · 탄단지 판정이 **같은 두 숫자**를 본다 — 기준이 갈라지면 같은 날이
+  // 달력에선 '적정', 탄단지 막대에선 '초과'로 보인다(task-017).
+  const LOW_RATIO=0.8, OVER_RATIO=1.1;
   const dayState=d=>{ const k=daySum(d).k; if(!logOn(d).length) return 'plan';
-    return k>targetKcal*1.1?'over':(k<targetKcal*0.8?'low':'ok'); };
+    return k>targetKcal*OVER_RATIO?'over':(k<targetKcal*LOW_RATIO?'low':'ok'); };
+
+  // ══ 탄단지 목표 대비 (task-017 · 시안 A) ═══════════════════════════════
+  //
+  // 목표 그램은 **저장된 값이 아니라 권장 칼로리에서 파생**된다 — 권장이 바뀌면 목표도
+  // 그 자리에서 따라온다(derived-state-not-incremental). 비율은 KDRI 에너지적정비율
+  // (탄 55~65 · 단 7~20)의 **중앙값**이고 지방이 **나머지**를 받는다: 탄 60% · 단 13.5% ·
+  // 지 26.5%. 지방을 제 중앙값(22.5%)으로 두면 셋의 합이 96% 라 목표 그램만 다 먹어도
+  // 권장 칼로리에 닿지 못한다(분석 도넛이 지방에 나머지를 몰아 주는 것과 같은 규칙).
+  const MACRO_MID={carb:(55+65)/2, protein:(7+20)/2};
+  const MACRO_KCAL={carb:4, protein:4, fat:9};
+  const MACRO_META=[{k:'carb',lb:'탄수화물',sh:'탄'},{k:'protein',lb:'단백질',sh:'단'},{k:'fat',lb:'지방',sh:'지'}];
+  const VSYM={low:'▼',ok:'●',high:'▲'};
+  function macroTargets(kcal){
+    if(!(kcal>0)) return {carb:0,protein:0,fat:0};
+    const pf=100-MACRO_MID.carb-MACRO_MID.protein;
+    return {carb:Math.round(kcal*MACRO_MID.carb/100/MACRO_KCAL.carb),
+            protein:Math.round(kcal*MACRO_MID.protein/100/MACRO_KCAL.protein),
+            fat:Math.round(kcal*pf/100/MACRO_KCAL.fat)};
+  }
+  // 목표를 모르면(`t<=0`) **판정을 지어내지 않는다** — 못 먹은 것이 아니라 못 센 것이다.
+  function gramVerdict(a,t){ if(t<=0) return 'ok'; const r=a/t; return r>OVER_RATIO?'high':(r<LOW_RATIO?'low':'ok'); }
+  /** `ac` 가 없으면 **목표만** 모드(프로필 — 비교할 그날 실제가 없다). */
+  function macroRows(tg, ac){
+    return MACRO_META.map(m=>{
+      const t=tg[m.k], has=t>0;
+      const a= ac? Math.round(ac[m.k]) : null;
+      const v= ac? gramVerdict(ac[m.k], t) : 'ok';
+      // 델타 숫자는 **화면에 찍히는 반올림 값**으로 낸다 — `236 / 245g` 옆에 `▼ 9.4g` 금지.
+      const delta = (!has||!ac) ? '' : v==='low'?`${VSYM.low} ${t-a}g 부족` : v==='high'?`${VSYM.high} ${a-t}g 초과` : `${VSYM.ok} 적정`;
+      const tgTxt = has? `${t}그램` : '아직 알 수 없음';
+      const tail = !has?'' : v==='low'?`, ${t-a}그램 부족` : v==='high'?`, ${a-t}그램 초과` : ', 적정';
+      const aria = a===null ? `${m.lb} 목표 ${tgTxt}` : `${m.lb} ${a}그램, 목표 ${tgTxt}${tail}`;
+      // 초과분이 막대 밖으로 새지 않게 **1 로 캡**한다(칼로리 링과 같은 관례).
+      // 적정에는 기호를 안 붙인다 — 세 줄 다 달리면 눈에 띄어야 할 한 줄이 묻힌다.
+      const sym = (has&&ac&&v!=='ok') ? VSYM[v] : '';
+      return {...m, t, has, a, v, sym, delta, aria, fill: (has&&ac)? Math.min(ac[m.k]/t,1) : 0};
+    });
+  }
+  /** 전체형 — 프로필(목표만)·달력(실제 대비). 항목당 3줄: 라벨+숫자 → 막대 → 델타. */
+  function macroBarsHtml(tg, ac){
+    return macroRows(tg,ac).map(r=>`<li class="mt-row" aria-label="${r.aria}">
+      <div class="mt-head"><b class="dot c-${r.k}"></b><span class="lb">${r.lb}</span>
+        <span class="nm tnum">${r.a===null?`목표 <b>${r.has?r.t:'—'}</b>g`:`<b>${r.a}</b> / ${r.has?r.t:'—'}g`}</span></div>
+      <div class="mt-track t-${r.k}" aria-hidden="true">${(r.a===null||!r.has)?'':
+        `<i style="width:${r.fill*100}%;background:var(--${r.v==='high'?'warn':r.k})"></i>`}</div>
+      ${r.delta?`<div class="mt-delta ${r.v}" aria-hidden="true">${r.delta}</div>`:''}</li>`).join('');
+  }
+  /** 압축형 — 홈, 링 옆 한 줄씩. 델타 **문구**는 폭이 없어 빼고 **기호 한 글자**만 올린다. */
+  function macroCompactHtml(tg, ac){
+    return macroRows(tg,ac).map(r=>`<li class="mc-row" aria-label="${r.aria}">
+      <b class="dot c-${r.k}"></b><span class="lb">${r.sh}</span>
+      <span class="bar t-${r.k}" aria-hidden="true">${r.has?`<i style="width:${r.fill*100}%;background:var(--${r.v==='high'?'warn':r.k})"></i>`:''}</span>
+      <span class="nm tnum">${r.sym?`<b class="vsym ${r.v}" aria-hidden="true">${r.sym}</b>`:''}<b>${r.a}</b>/${r.has?r.t:'—'}g</span></li>`).join('');
+  }
 
   function renderHome(){
     const box=$('#home-slots');
@@ -1493,16 +1597,11 @@ table.est tr.total td{font-weight:600;border-bottom:0}
     let k=t.k, c=t.c, pr=t.p, f=t.f;
     $('#ring-kcal').textContent=fmt(k);
     $('#ring-target').textContent=fmt(targetKcal);
-    const C=2*Math.PI*56;
+    const C=2*Math.PI*64;
     $('#ring-arc').setAttribute('stroke-dasharray', `${Math.min(k/targetKcal,1)*C} ${C}`);
     $('#ring-arc').setAttribute('stroke', k>targetKcal?'var(--warn)':'var(--accent)');
-    const left=targetKcal-k;
-    $('#home-left-label').textContent = left>=0?'남은 칼로리':'초과';
-    $('#home-left').innerHTML = fmt(Math.abs(left))+'<span class="small faint" style="font-family:var(--sans)"> kcal</span>';
-    // 매크로 막대는 각 영양소의 **열량 기여**로 나눈다(4/4/9 kcal per g)
-    const kc=c*4, kp=pr*4, kf=f*9, tot=kc+kp+kf||1;
-    $('#mb-c').style.width=(kc/tot*100)+'%'; $('#mb-p').style.width=(kp/tot*100)+'%'; $('#mb-f').style.width=(kf/tot*100)+'%';
-    $('#mg-c').textContent=Math.round(c); $('#mg-p').textContent=Math.round(pr); $('#mg-f').textContent=Math.round(f);
+    // 탄단지 **목표 대비** 압축 막대(task-017). 남은 칼로리 큰 숫자와 구성비 막대를 대신한다.
+    $('#home-macros').innerHTML = macroCompactHtml(macroTargets(targetKcal), {carb:c, protein:pr, fat:f});
     $('#home-ring').setAttribute('aria-label', `오늘 섭취 ${fmt(k)} / 권장 ${fmt(targetKcal)} kcal`);
 
     const pt=$('#plan-target'); if(pt) pt.textContent=fmt(targetKcal);
@@ -1525,6 +1624,9 @@ table.est tr.total td{font-weight:600;border-bottom:0}
     $('#pf-goal').textContent= adj===0?'목표 유지':(adj<0?`− 감량 ${-adj}`:`+ 증량 ${adj}`);
     $('#pf-target').innerHTML=fmt(val)+'<span class="small faint" style="font-family:var(--sans)"> kcal</span>';
     $('#pf-target').style.color = (val===1200 && bmr*af+adj<1200) ? 'var(--warn)' : '';
+    // 목표만 모드 — `ac` 를 넘기지 않는다. 저장 전 미리보기 값(`val`)을 그대로 환산하므로
+    // 체중·활동량을 바꾸면 탄단지 목표도 같은 자리에서 따라 움직인다.
+    $('#pf-macros').innerHTML=macroBarsHtml(macroTargets(val));
   }
   function markDirty(){ $('#pf-save').disabled=false; renderProfile(); }
   ['#pf-w','#pf-h','#pf-age'].forEach(id=>$(id).addEventListener('input',markDirty));

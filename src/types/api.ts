@@ -84,6 +84,17 @@ export interface TargetDto {
   incomplete: boolean
   /** calorieOverride 로 고정된 값인지 */
   overridden: boolean
+  /**
+   * 권장 칼로리에서 유도한 **탄단지 목표 그램**(§7-7, task-017).
+   *
+   * 화면이 직접 환산하지 않게 서버가 함께 준다 — `target` 만 주면 홈·프로필·달력 세 곳이
+   * 각자 `kcal → g` 를 구현하게 되고, 그 순간 같은 날 목표가 화면마다 달라진다.
+   * 비율은 `KDRI_MACRO_RANGE` 의 중앙값(탄 60% · 단 13.5%)이고 지방이 나머지를 받는다
+   * (`macroPercents()` 와 같은 규칙). `incomplete` 면 셋 다 0 이다.
+   */
+  carbTargetG: number
+  proteinTargetG: number
+  fatTargetG: number
 }
 
 export interface BodyLogDto {

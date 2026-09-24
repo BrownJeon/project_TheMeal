@@ -7,8 +7,10 @@
  * `dirty` 일 때는 입력한 값으로 **즉시 다시 계산한 미리보기**를 보여주되, 저장 전에는
  * 그날 목표가 바뀌지 않는다는 사실을 함께 적는다(§7-7 — 저장은 명시적이다).
  */
+import MacroTargetBars from '@/components/nutrition/MacroTargetBars'
 import { fmtNum } from '@/components/common/format'
 import { Card } from '@/components/common/ui'
+import { macroGramTargets } from '@/lib/nutrition/target'
 import type { TargetPreview } from './targetFormula'
 
 export default function TargetCard({
@@ -54,7 +56,26 @@ export default function TargetCard({
           )}
         </div>
       </div>
-      <div className="mt-2 text-[11px] leading-relaxed text-ink3">
+      {/**
+       * 권장 탄단지 — **목표만** 보여준다(task-017).
+       *
+       * 프로필에는 비교할 "그날 실제"가 없다. 여기서 오늘 섭취를 끌어와 채우면 날짜가
+       * 없는 화면이 갑자기 오늘에 매이고, 저장 전 미리보기(`dirty`)와 오늘 기록이 한
+       * 막대에서 섞인다. 부족·초과 비교는 날짜가 있는 홈·달력이 맡는다.
+       *
+       * 그램은 **서버와 같은 함수**(`macroGramTargets`)로 낸다 — 미리보기라 `TargetDto`
+       * 가 아직 없을 뿐, 산식이 갈라지면 저장 직후 숫자가 튄다.
+       */}
+      <div className="mt-3.5 border-t border-line pt-3">
+        <div className="mb-2.5 text-[11px] text-ink3">권장 탄단지</div>
+        <MacroTargetBars target={macroGramTargets(value.incomplete ? 0 : value.target)} />
+        <div className="mt-2.5 text-[10.5px] leading-relaxed text-ink3">
+          KDRI 에너지적정비율 중앙값(탄 60% · 단 13.5% · 지 나머지) 기준입니다. 오늘 먹은 양과의
+          비교는 홈·달력에서 볼 수 있어요.
+        </div>
+      </div>
+
+      <div className="mt-3 text-[11px] leading-relaxed text-ink3">
         {value.incomplete
           ? '키·체중·나이·성별을 채우면 Mifflin-St Jeor 공식으로 계산됩니다.'
           : value.clampedToMinimum

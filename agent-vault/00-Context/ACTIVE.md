@@ -28,7 +28,9 @@ tags:
 - **자동기동**: 등록부 등재 + 순찰 실측(`식단관리 (TheMeal) (themeal): 정상`) + `pm2 save`.
   3중이다 — pm2 systemd resurrect · `@reboot` 순찰 · 5분 주기 순찰.
 - **자동배포**: git 저장소·`deploy-themeal.sh`·receiver 매핑·서명 체인 실호출 검증까지 완료.
-  **Gitea 저장소 생성과 webhook 등록만 사용자 대기**(토큰 필요) → [[OPS-QUEUE]]
+  **Gitea 저장소 생성 + webhook 등록도 완료**(2026-09-21) — blue/green 릴리스 체계로 전환,
+  `git push origin main` → webhook → 빌드 → 헬스체크 → `current` 전환까지 실동작 확인됨
+  (task-017 착수 직전에도 push→자동배포 성공 재확인).
 - **터치 타겟**: `Segmented` 36px → 히트영역 **44px**(보이는 크기는 유지).
 
 ### 최근에 잡은 것 — 전부 "재 보니 달랐다" 류
@@ -53,10 +55,9 @@ tags:
 - **설계안 §12 의 "JDK 17+" 가 틀렸다** → 실제 **21** (`@capacitor/android` 가 선언)
 
 ### 사용자만 할 수 있는 것
-**Gitea 저장소 `project_TheMeal` 생성 + webhook 등록**(write:repository PAT 필요) —
-명령 4개가 [[OPS-QUEUE]] 맨 아래에 그대로 붙여 쓸 수 있게 적혀 있다. **이것만 하면 자동배포가
-살아난다.** 그 외(nginx vhost · Gmail 앱 비밀번호 · Ollama `keep_alive` · Claude 재로그인 ·
-JDK 21)는 **전부 처리됐다.**
+(현재 없음) — **Gitea 저장소 생성 + webhook 등록도 2026-09-21에 완료**되어 자동배포가 살아
+있다. nginx vhost · Gmail 앱 비밀번호 · Ollama `keep_alive` · Claude 재로그인 · JDK 21도
+**전부 처리됐다.**
 
 ### 데이터 현황 (2026-09-13 정리 후)
 실사용자 **1명**(레시피 1건). 검증용 계정 2개(`row2`·`p6-verify`, MealLog 99건 포함)와
@@ -68,8 +69,9 @@ JDK 21)는 **전부 처리됐다.**
 
 ### 운영 메모
 - **디버그 키스토어**(`~/.android/debug.keystore`)가 사라지면 APK 덮어쓰기 설치가 막힌다 — 백업 대상
-- **자동배포 미설정**: `webhook-deploy` 에 themeal 이 없고 **git 저장소도 아니다**(Gitea 미결).
-  지금은 Leader 가 `npm run build && pm2 restart themeal` 로 수동 배포한다
+- **자동배포 라이브**(2026-09-21~): Gitea 저장소·webhook 등록 완료, blue/green 릴리스
+  체계(`/home/brownjeon/apps/themeal/releases/`)로 전환됨 — `git push origin main` 하면
+  webhook-deploy 가 빌드·헬스체크·`current` 전환까지 자동으로 한다. 실패해도 운영 무영향
 - Android SDK: `~/.node-local/android-sdk`(458MB) · APK 빌드는 `JAVA_HOME=…java-21…` 필요
 
 **인프라: 라이브.** `https://meal.미라클펭귄.com` 이 TheMeal 로 뜬다(2026-09-12 사용자 sudo 적용). `OAUTH_CALLBACK_BASE` 도 https 로 교체.

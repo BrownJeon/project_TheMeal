@@ -260,8 +260,8 @@ export default function RecipePickPane({
             <span className="text-xs text-ink3">kcal</span>
           </span>
         </div>
-        {/* 범례 색·모양은 홈의 `MacroBar` 와 같은 토큰을 쓴다 — 같은 탄·단·지가 화면마다
-            다른 색이면 무엇이 무엇인지 매번 다시 읽어야 한다. */}
+        {/* 범례 색·모양은 `MacroTargetBars` 와 같은 토큰(`--carb`/`--protein`/`--fat`)을 쓴다 —
+            같은 탄·단·지가 화면마다 다른 색이면 무엇이 무엇인지 매번 다시 읽어야 한다. */}
         <div className="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-ink2">
           {MACRO_LEGEND.map((m) => (
             <span key={m.key} className="whitespace-nowrap">
