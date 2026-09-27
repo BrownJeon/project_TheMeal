@@ -32,3 +32,10 @@ npm-debug.log*
 
 # playwright MCP 시각 검증 산출물(스크린샷·콘솔 로그·스냅샷) — 커밋 대상 아님
 /.playwright-mcp/
+
+# 검증 산출물(스크린샷·스냅샷·로그)은 /tmp/qa-artifacts 에 둔다 — 워크스페이스 docs/browser-verification.md §5
+# 루트에 새어 나와도 커밋되지 않게 막는다(2026-09-27 TheMeal 루트 QA 스크린샷 48장 커밋 사고)
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
