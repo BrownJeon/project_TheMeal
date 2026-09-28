@@ -84,7 +84,7 @@
 
 ```
 TheMeal/
-├── CLAUDE.md · README.md · docs/{design-spec.md, demo/themeal-demo.html, screens.md(Phase 0에서 생성)}
+├── CLAUDE.md · README.md · docs/{design-spec.md, demo/themeal-demo.html, screens.md(2026-09-28 생성 — 화면↔라우트·작업별 구현 가이드)}
 ├── .claude/{settings.json, agents/{leader,designer,developer,reviewer,qa}.md}
 ├── agent-vault/{00-Context,10-Flow,20-Log,30-Knowledge}
 ├── prisma/{schema.prisma, seed.ts}
@@ -510,7 +510,7 @@ Google은 WebView 내 OAuth를 거부하므로 로그인만 Custom Tabs에서 �
 | S6c | 사용/폐기 이력 | 기간·유형 필터, 날짜 그룹 목록, 사유 배지, 요약(사용·폐기·폐기율) | ✓ |
 | S6d | 사용 / 폐기 / 되돌리기 시트 | 수량 입력 · **폐기 사유 6종 + 메모** · 되돌리기 시 **새 기한 재입력** | ✓ |
 | S7 | 장보기 | 구매 체크, 대체 재료, 금액, 총액, **완료 시 기존 재고와 가중평균 단가로 합치기(되돌리기 가능)** | ✓ |
-| S8 | 추천 허브 | 오늘뭐먹지 / 식단계획표 / **즐겨찾기(개수 배지)** (3항목) | ✓ |
+| S8 | 추천 허브 | 오늘뭐먹지 / **즐겨찾기(개수 배지)** / 식단계획표 (3항목, 코드 `RecommendHubScreen` 순서) | ✓ |
 | S8c | 즐겨찾기 | 별점순·최근 등록순·조리시간순 정렬, 행 ★로 해제 | ✓ |
 | S8b | 냉장고 털기 | 재료 고르기(임박 강조) → AI 탐색 → **재고만으로 가능한 요리**(부족 0) 카드 | ✓ |
 | S9 | 오늘뭐먹지 | 조건 입력(나라·조리시간·난이도·칼로리·기타·카드 장수) → **카드 생성** → 스와이프 덱(탭 상세 / 좌우 이동 / 위 선택) | ✓ |
