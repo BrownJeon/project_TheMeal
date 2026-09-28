@@ -107,6 +107,8 @@ cd ~/.node-local/themeal && ./node_modules/.bin/prisma db push --skip-generate &
 | reviewer | **Sonnet** | 아키텍처·보안·LLM JSON 계약 독립 감사 |
 | qa | **Haiku** | 412px 뷰포트·인증 분기·잡 상태·매칭·폴백 실행 검증 |
 | deployer | **Haiku** | `scripts/deploy.sh TheMeal` 운영 배포 실행·RELEASE_RESULT 판정·롤백 |
+| judge | **Haiku** | Jev 판정 도구 실행 — 작업 접수 분류(유형·복잡도·developer 모델)·Codex 개입 판정(C1·C2·C3). 직접 추론·코드 수정 금지 (2026-09-28 팀 프로젝트 확산, ADP-001 D-08) |
+| codex | **Haiku** | judge 개입 판정 시에만 Codex CLI 읽기 전용 검토 실행·기록. 실패해도 작업 진행 후 실패 내역 보고 |
 
 ## Phase 로드맵
 
@@ -164,8 +166,10 @@ cd ~/.node-local/themeal && ./node_modules/.bin/prisma db push --skip-generate &
   - reviewer  (Sonnet) — 아키텍처·보안(OAuth 딥링크·spawn 인자·경로)·LLM JSON 계약 독립 감사
   - qa        (Haiku)  — 412px 뷰포트·인증 분기·잡 상태·보유/부족 매칭·폴백 실행 검증
   - deployer  (Haiku)  — 운영 배포 실행·결과 판정·롤백 (QA PASS 이후에만 기동)
+  - judge     (Haiku)  — Jev 판정: 작업 접수 분류·developer 모델·Codex 개입(C1 설계·C2 리뷰 후·C3 재발)
+  - codex     (Haiku)  — judge 판정 시에만 Codex 읽기 전용 외부 검토, 실패는 보고 후 진행
 
-워크플로우: Leader → Designer → Developer → Reviewer → QA → Deployer → Leader
+워크플로우: Leader(→Judge 접수) → Designer → [Judge C1 → Codex?] → Developer → Reviewer → [Judge C2 → Codex? → Reviewer 판정] → QA → Deployer → Leader
 작업 지시 방법:
   → leader에게 직접 요청하면 팀이 역할별로 분담해서 처리합니다.
   → 팀 정리 시: "팀 정리해줘" 또는 "Clean up the team"
