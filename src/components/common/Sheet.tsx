@@ -25,7 +25,16 @@ export default function Sheet({
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
   const titleId = useId()
+
+  // `onClose` 는 부모가 렌더마다 새 함수로 넘기기 쉽다(입력 state 를 가진 폼 시트의 `guardedClose` 등).
+  // 효과 의존성에 넣으면 **글자 하나 칠 때마다** 아래 효과가 정리·재실행되어 `panel.focus()` 가
+  // 입력창의 포커스를 빼앗고 터치 키보드가 내려간다(2026-10-07 레시피 등록 직접 입력 사용자 보고).
+  // 그래서 최신 값만 ref 로 읽고, 열림·닫힘 효과는 `open` 에만 의존시킨다.
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return
@@ -36,7 +45,7 @@ export default function Sheet({
     document.body.style.overflow = 'hidden'
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', onKey)
 
@@ -45,7 +54,7 @@ export default function Sheet({
       document.body.style.overflow = prevOverflow
       restoreRef.current?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
