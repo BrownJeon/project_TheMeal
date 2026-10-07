@@ -25,7 +25,6 @@ import { useEffect, useState } from 'react'
 import Sheet from '@/components/common/Sheet'
 import Check from '@/components/common/Check'
 import Segmented from '@/components/common/Segmented'
-import UnitInput from '@/components/common/UnitInput'
 import ConfirmButton from '@/components/common/ConfirmButton'
 import Toast, { useToast } from '@/components/common/Toast'
 import { Btn, BtnRow, ErrorBlock, Field } from '@/components/common/ui'
@@ -51,6 +50,20 @@ import { SOURCE_LABEL } from '@/components/common/dayRows'
 import RecipePickPane from './RecipePickPane'
 import PhotoPane from './PhotoPane'
 import NutritionSearchButton from '@/components/common/NutritionSearchButton'
+import { UNITS } from '@/lib/recipes/taxonomy'
+import { NumberField, SELECT_CLASS } from './PhotoItemCard'
+import {
+  changeUnit,
+  crossUnitMessage,
+  itemFromMacros,
+  itemMacros,
+  itemValue,
+  sourceLabelOf,
+  withAmount,
+  withLookup,
+  withMacro,
+  type PhotoEditItem,
+} from './photoItems'
 import type { RecipeMealTarget } from './mealFlow'
 
 export type SheetTarget =
@@ -68,18 +81,22 @@ const TAB_OPTIONS: { value: Tab; label: string }[] = [
 ]
 
 /**
+ * 영양 칸은 **`양 × 1단위당 값`** 에서 파생되는 값이다(`photoItems.ts` — 사진 탭과 같은 모델).
+ * 그래서 이 폼은 칸마다 문자열 state 를 두지 않고 **항목 하나(`item`)** 만 들고, 양·단위를 바꾸면
+ * 네 칸이 함께 다시 계산된다. 칸을 손으로 고치면 그 값이 새 기준이 된다.
+ *
  * 빈 칸은 **서버에서 0 으로 저장된다**(`parseMacrosInput` 이 `EMPTY_MACROS` 로 채움).
  * 화면이 "모름으로 남는다"고 안내하면 사실과 다르다(REV-002 Medium) — 스키마의 영양소가
- * non-null 이라 "모름"을 표현할 자리가 없다. 안내 문구를 실제 동작에 맞춘다.
+ * non-null 이라 "모름"을 표현할 자리가 없다. 그래서 항목의 0 은 그대로 0 으로 보내고,
+ * 입력 칸에서는 빈 칸으로 보여 준다(`NumberField` 의 `blankZero`).
+ *
+ * ⚠️ 양·단위는 **계산용**이다. 저장은 합계 네 칸뿐이고(서버가 합계를 고치면 항목 내역을
+ * 비운다 — `PATCH /api/meals/:id`), 수정 시트는 저장된 내역을 다시 보여 주지 않으므로
+ * 다시 열면 `1 인분` 기준으로 돌아온다.
  */
-const toNum = (v: string): number | undefined => {
-  const t = v.trim()
-  if (!t) return undefined
-  const n = Number(t)
-  return Number.isFinite(n) && n >= 0 ? n : undefined
-}
-const fromNum = (n: number | null | undefined): string =>
-  n === null || n === undefined ? '' : String(Math.round(n))
+/** 검색 결과의 단위가 목록에 없어도(`컵` 등 서버가 돌려준 값) 선택값이 사라지지 않게 한다. */
+const unitOptions = (current: string): readonly string[] =>
+  (UNITS as readonly string[]).includes(current) ? UNITS : [current, ...UNITS]
 
 export default function MealLogSheet({
   target,
@@ -100,15 +117,10 @@ export default function MealLogSheet({
   const [tab, setTab] = useState<Tab>('photo')
   const [name, setName] = useState('')
   const [slot, setSlot] = useState<MealSlot>('BREAKFAST')
-  const [calories, setCalories] = useState('')
-  const [carb, setCarb] = useState('')
-  const [protein, setProtein] = useState('')
-  const [fat, setFat] = useState('')
+  const [item, setItem] = useState<PhotoEditItem>(() => itemFromMacros({}))
   const [eaten, setEaten] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** 영양 검색으로 채웠을 때의 출처 줄 — **`source` 는 반드시 보여 준다**(계약이 못 박았다). */
-  const [lookupNote, setLookupNote] = useState<string | null>(null)
   /** 사진 파일이 사라진 기록 — 빈 칸을 남기지 않고 접는다. */
   const [photoBroken, setPhotoBroken] = useState(false)
   /** 시트 안에서 뜨는 알림(출처·못 찾음·단위 교차). 시트가 z-40, 토스트가 z-50 이라 위에 뜬다. */
@@ -119,7 +131,6 @@ export default function MealLogSheet({
     if (!target) return
     setError(null)
     setBusy(false)
-    setLookupNote(null)
     setPhotoBroken(false)
     // `create` 의 기본 탭은 **사진 촬영**(데모 864행). `edit`·`fromPlan` 은 탭이 없으므로
     // 이 값이 화면에 쓰이지 않는다 — 다음에 `create` 로 열릴 때를 위해 되돌려 둔다.
@@ -128,29 +139,20 @@ export default function MealLogSheet({
       const l = target.log
       setName(l.name)
       setSlot(l.slot)
-      setCalories(fromNum(l.calories))
-      setCarb(fromNum(l.carbG))
-      setProtein(fromNum(l.proteinG))
-      setFat(fromNum(l.fatG))
+      setItem(itemFromMacros(l))
       setEaten(true)
       return
     }
     if (target.kind === 'fromPlan') {
       setName(target.plan.customName?.trim() || '')
       setSlot(target.slot)
-      setCalories(fromNum(target.plan.calories))
-      setCarb('')
-      setProtein('')
-      setFat('')
+      setItem(itemFromMacros({ calories: target.plan.calories }))
       setEaten(true)
       return
     }
     setName('')
     setSlot(target.slot)
-    setCalories('')
-    setCarb('')
-    setProtein('')
-    setFat('')
+    setItem(itemFromMacros({}))
     setEaten(true)
   }, [target])
 
@@ -172,12 +174,8 @@ export default function MealLogSheet({
         ? (SOURCE_LABEL[t.log.source] ?? '직접 입력')
         : '직접 입력'
   const title = isEdit ? '기록 수정' : t.kind === 'fromPlan' ? '기록 남기기' : '기록 추가'
-  const macros = {
-    calories: toNum(calories),
-    carbG: toNum(carb),
-    proteinG: toNum(protein),
-    fatG: toNum(fat),
-  }
+  /** 저장하는 네 수치 = 화면에 보이는 네 칸(`양 × 1단위당 값`을 반올림한 것). */
+  const macros = itemMacros(item)
 
   async function run(fn: () => Promise<unknown>, message: string) {
     setBusy(true)
@@ -202,7 +200,13 @@ export default function MealLogSheet({
     if (t.kind === 'create') {
       if (!eaten) {
         void run(
-          () => createPlan({ date, slot, customName: trimmed, calories: macros.calories ?? null }),
+          () => createPlan({
+              date,
+              slot,
+              customName: trimmed,
+              // 칼로리를 안 넣은 계획은 '모름'(null)이다 — 0kcal 계획과 구분한다.
+              calories: macros.calories > 0 ? macros.calories : null,
+            }),
           `'${trimmed}' 계획을 추가했습니다`,
         )
         return
@@ -259,19 +263,22 @@ export default function MealLogSheet({
   /**
    * 영양 검색 결과를 직접 입력·기록 수정 폼에 채운다.
    *
-   * 응답의 네 수치는 **`amount` `unit` 기준값**이다(계약 `NutritionLookupDto`). 이 두 폼에는
-   * 양 칸이 없으므로 **기준량을 출처 줄에 그대로 적어** 사용자가 자기 양에 맞게 고칠 수 있게
-   * 한다 — 기준을 숨기고 숫자만 채우면 "한 그릇"인지 "100g"인지 알 길이 없다.
-   * (항목별 양 연동이 필요한 자리는 사진 탭이고, 거기서는 `perUnit` 으로 다시 곱한다.)
+   * 응답의 네 수치는 **`amount` `unit` 기준값**이다(계약 `NutritionLookupDto`). `withLookup` 이
+   * 그 기준을 양·단위 칸에 그대로 올리고 1단위당 값으로 환산해 두므로, 사용자는 양을 자기 양에
+   * 맞게 고치기만 하면 네 칸이 따라온다(사진 탭 항목 카드와 같은 규칙).
+   *
+   * **함수형 갱신**이다 — 검색은 수십 초 걸리고 그동안 사용자가 이름·양을 고칠 수 있다.
+   * 호출 시점의 `item` 을 붙들고 있으면 그 사이의 수정이 결과로 덮어써진다.
    */
   function fillFromLookup(dto: NutritionLookupDto) {
-    setCalories(fromNum(dto.calories))
-    setCarb(fromNum(dto.carbG))
-    setProtein(fromNum(dto.proteinG))
-    setFat(fromNum(dto.fatG))
-    setLookupNote(
-      `${dto.cached ? '저장된 값' : '웹검색'} · ${dto.source} · ${dto.amount}${dto.unit} 기준`,
-    )
+    setItem((cur) => withLookup(cur, dto))
+  }
+
+  function onUnitChange(next: string) {
+    const changed = changeUnit(item, next)
+    setItem(changed.item)
+    // 질량·부피 ↔ 개수 계열을 넘으면 기준을 다시 잡았다는 사실을 반드시 말한다.
+    if (changed.crossed) show(crossUnitMessage(changed.item))
   }
 
   return (
@@ -352,70 +359,95 @@ export default function MealLogSheet({
             <NutritionSearchButton name={name} onFound={fillFromLookup} onToast={show} />
           </div>
           <div className="text-[11px] leading-relaxed text-ink3 [overflow-wrap:anywhere]">
-            {lookupNote ??
-              '이름을 넣고 돋보기를 누르면 웹에서 일반적인 영양정보를 찾아 아래를 채웁니다.'}
+            {/* `source` 는 반드시 보여 준다(계약이 못 박았다). 기준량은 아래 양·단위 칸이 말한다. */}
+            {sourceLabelOf(item) ??
+              '이름을 넣고 돋보기를 누르면 웹에서 영양정보를 찾아 양·단위 기준으로 아래를 채웁니다. 양을 바꾸면 영양이 다시 계산돼요.'}
           </div>
         </Field>
+
+        {/* 양·단위 — 사진 탭 항목 카드와 같은 부품이다. 질량·부피(g·kg·ml·L) 안에서는 환산하고,
+            개수 계열을 넘나들면 총량을 유지한 채 기준을 다시 잡는다(토스트로 알린다). */}
+        <div className="flex min-w-0 gap-2">
+          <NumberField
+            key={`${item.id}-amt-${item.rev}`}
+            id="ml-amount"
+            label="양"
+            unit={null}
+            decimal
+            initial={item.amount}
+            className="flex-[1.1]"
+            onCommit={(v) => setItem((cur) => withAmount(cur, v))}
+          />
+          <Field label="단위" htmlFor="ml-unit" className="flex-1">
+            <select
+              id="ml-unit"
+              value={item.unit}
+              onChange={(e) => onUnitChange(e.target.value)}
+              className={SELECT_CLASS}
+            >
+              {unitOptions(item.unit).map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
 
         <Field label="끼니">
           <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} ariaLabel="끼니" />
         </Field>
 
+        {/* 네 칸은 `양 × 1단위당 값` 에서 파생된다. 칸을 손으로 고치면 그 값이 새 기준이 된다.
+            양·단위·검색으로 값이 통째로 바뀔 때만 칸을 다시 만든다(타이핑 중 되감기 방지) — key 규칙은
+            `PhotoItemCard` 머리말과 같다. */}
         <div className="flex min-w-0 gap-2">
-          <Field label="칼로리" htmlFor="ml-kcal" className="flex-[1.2]">
-            <UnitInput
-              id="ml-kcal"
-              unit="kcal"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              placeholder="0"
-              value={calories}
-              onChange={(e) => setCalories(e.target.value)}
-            />
-          </Field>
-          <Field label="탄수화물" htmlFor="ml-carb" className="flex-1">
-            <UnitInput
-              id="ml-carb"
-              unit="g"
-              tight
-              type="number"
-              inputMode="numeric"
-              min={0}
-              placeholder="0"
-              value={carb}
-              onChange={(e) => setCarb(e.target.value)}
-            />
-          </Field>
+          <NumberField
+            key={`${item.id}-kcal-${item.rev}-${item.amount}`}
+            id="ml-kcal"
+            label="칼로리"
+            unit="kcal"
+            blankZero
+            initial={itemValue(item, 'calories')}
+            className="flex-[1.2]"
+            onCommit={(v) => setItem((cur) => withMacro(cur, 'calories', v))}
+          />
+          <NumberField
+            key={`${item.id}-carbG-${item.rev}-${item.amount}`}
+            id="ml-carb"
+            label="탄수화물"
+            unit="g"
+            tight
+            blankZero
+            initial={itemValue(item, 'carbG')}
+            className="flex-1"
+            onCommit={(v) => setItem((cur) => withMacro(cur, 'carbG', v))}
+          />
         </div>
 
         <div className="flex min-w-0 gap-2">
-          <Field label="단백질" htmlFor="ml-protein" className="flex-1">
-            <UnitInput
-              id="ml-protein"
-              unit="g"
-              tight
-              type="number"
-              inputMode="numeric"
-              min={0}
-              placeholder="0"
-              value={protein}
-              onChange={(e) => setProtein(e.target.value)}
-            />
-          </Field>
-          <Field label="지방" htmlFor="ml-fat" className="flex-1">
-            <UnitInput
-              id="ml-fat"
-              unit="g"
-              tight
-              type="number"
-              inputMode="numeric"
-              min={0}
-              placeholder="0"
-              value={fat}
-              onChange={(e) => setFat(e.target.value)}
-            />
-          </Field>
+          <NumberField
+            key={`${item.id}-proteinG-${item.rev}-${item.amount}`}
+            id="ml-protein"
+            label="단백질"
+            unit="g"
+            tight
+            blankZero
+            initial={itemValue(item, 'proteinG')}
+            className="flex-1"
+            onCommit={(v) => setItem((cur) => withMacro(cur, 'proteinG', v))}
+          />
+          <NumberField
+            key={`${item.id}-fatG-${item.rev}-${item.amount}`}
+            id="ml-fat"
+            label="지방"
+            unit="g"
+            tight
+            blankZero
+            initial={itemValue(item, 'fatG')}
+            className="flex-1"
+            onCommit={(v) => setItem((cur) => withMacro(cur, 'fatG', v))}
+          />
         </div>
 
         {/* 글자를 눌러도 토글되게 줄 전체가 클릭을 받는다 — Check 가 자기 클릭을 멈추므로
@@ -472,8 +504,8 @@ export default function MealLogSheet({
 
       <div className="mt-2.5 text-[11px] leading-relaxed text-ink3">
         {isEdit
-          ? '삭제는 한 번 더 눌러야 실행됩니다. 고치면 홈 요약·달력 점이 함께 바뀝니다 — 저장된 숫자가 아니라 이 기록에서 파생되기 때문입니다.'
-          : '비워 두면 0 으로 기록됩니다 — 아는 값만 채워도 됩니다.'}
+          ? '삭제는 한 번 더 눌러야 실행됩니다. 고치면 홈 요약·달력 점이 함께 바뀝니다 — 저장된 숫자가 아니라 이 기록에서 파생되기 때문입니다. 양·단위는 계산에만 쓰이고 저장되는 것은 합계입니다.'
+          : '비워 두면 0 으로 기록됩니다 — 아는 값만 채워도 됩니다. 양·단위는 계산에만 쓰이고 저장되는 것은 합계입니다.'}
       </div>
         </>
       ) : null}

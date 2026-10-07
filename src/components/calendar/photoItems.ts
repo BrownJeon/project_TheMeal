@@ -242,6 +242,32 @@ export const emptyItem = (): PhotoEditItem => ({
   cached: false,
 })
 
+/**
+ * 직접 입력·기록 수정 폼의 **시작 항목** — 지금 칸에 있는 네 값을 `1 인분` 기준으로 둔다.
+ *
+ * 총량이 그대로라 폼을 열기만 하고 저장해도 값이 바뀌지 않는다. 그 뒤 영양 검색은
+ * `withLookup` 이 기준을 통째로 갈아끼우고, 양·단위를 고치면 파생값이 다시 계산된다.
+ * 빈 값·음수·NaN 은 0 이다(`withMacro` 와 같은 규칙).
+ */
+export function itemFromMacros(m: {
+  calories?: number | null
+  carbG?: number | null
+  proteinG?: number | null
+  fatG?: number | null
+}): PhotoEditItem {
+  const per = (v: number | null | undefined): number =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? round4(v) : 0
+  return {
+    ...emptyItem(),
+    perUnit: {
+      calories: per(m.calories),
+      carbG: per(m.carbG),
+      proteinG: per(m.proteinG),
+      fatG: per(m.fatG),
+    },
+  }
+}
+
 export const itemsFromEstimate = (items: readonly PhotoItemDto[]): PhotoEditItem[] =>
   items.map((it) => ({
     id: nextId(),

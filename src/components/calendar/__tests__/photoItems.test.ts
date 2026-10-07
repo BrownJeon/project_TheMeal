@@ -18,6 +18,7 @@ import {
   baseAmountFor,
   changeUnit,
   emptyItem,
+  itemFromMacros,
   itemMacros,
   itemValue,
   itemsFromEstimate,
@@ -279,4 +280,63 @@ test('기록 이름은 서버 상한(100자)을 넘지 않는다 — 꼬리말 �
   const many = mealNameOf([item({ name: long }), item({ name: '밥' }), item({ name: '국' })])
   assert.ok(many.length <= MEAL_NAME_MAX, `${many.length}`)
   assert.ok(many.endsWith(' 외 2'))
+})
+
+// ── ⑦ 직접 입력·기록 수정 폼 — 현재 값을 `1 인분` 기준 항목으로 ─────────────────────────
+
+test('itemFromMacros — 현재 네 값을 그대로 보존한다(열기만 하고 저장해도 값이 안 바뀐다)', () => {
+  const m = { calories: 520, carbG: 60, proteinG: 20, fatG: 18 }
+  const it = itemFromMacros(m)
+  assert.deepEqual(itemMacros(it), m)
+  assert.equal(it.amount, 1)
+  assert.equal(it.unit, '인분')
+  assert.equal(it.source, null)
+})
+
+test('itemFromMacros — 빈 값(null·undefined)·음수·NaN 은 0 으로 둔다', () => {
+  const it = itemFromMacros({ calories: null, carbG: undefined, proteinG: -5, fatG: Number.NaN })
+  assert.deepEqual(itemMacros(it), { calories: 0, carbG: 0, proteinG: 0, fatG: 0 })
+})
+
+test('itemFromMacros — 양을 바꾸면 네 값이 함께 곱해진다(수정 시트에서 2인분으로 고치기)', () => {
+  const it = withAmount(itemFromMacros({ calories: 300, carbG: 40, proteinG: 10, fatG: 8 }), 2)
+  assert.deepEqual(itemMacros(it), { calories: 600, carbG: 80, proteinG: 20, fatG: 16 })
+})
+
+test('직접 입력 흐름 — 검색(100g 기준) 뒤 양을 250g 으로 바꾸면 2.5배가 된다', () => {
+  const blank = itemFromMacros({})
+  const dto: NutritionLookupDto = {
+    name: '현미밥',
+    amount: 100,
+    unit: 'g',
+    calories: 130,
+    carbG: 28,
+    proteinG: 2.7,
+    fatG: 1,
+    source: '식품안전나라',
+    cached: false,
+  }
+  const found = withLookup(blank, dto)
+  assert.equal(found.unit, 'g')
+  assert.equal(found.amount, 100)
+  assert.equal(itemMacros(found).calories, 130)
+  assert.equal(itemMacros(withAmount(found, 250)).calories, 325)
+})
+
+test('직접 입력 흐름 — 검색 뒤 g→kg 는 실제 환산이라 총량이 그대로다', () => {
+  const dto: NutritionLookupDto = {
+    name: '현미밥',
+    amount: 200,
+    unit: 'g',
+    calories: 260,
+    carbG: 56,
+    proteinG: 5,
+    fatG: 2,
+    source: 'x',
+    cached: true,
+  }
+  const { item: kg, crossed } = changeUnit(withLookup(itemFromMacros({}), dto), 'kg')
+  assert.equal(crossed, false)
+  assert.equal(kg.amount, 0.2)
+  assert.equal(itemMacros(kg).calories, 260)
 })

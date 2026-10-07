@@ -38,7 +38,7 @@ const MACRO_FIELDS: { key: MacroKey; label: string; unit: string; tight: boolean
   { key: 'fatG', label: '지방', unit: 'g', tight: true },
 ]
 
-const SELECT_CLASS =
+export const SELECT_CLASS =
   'h-[46px] w-full min-w-0 rounded-xl border border-line bg-surface px-2 text-[13.5px] outline-none focus:border-accent'
 
 /**
@@ -47,13 +47,14 @@ const SELECT_CLASS =
  * `unit === null` 은 **양 칸**이다. 단위가 옆 `<select>` 로 따로 있어 칸 안에 또 붙이면
  * 같은 정보가 두 번 나온다(데모도 양 칸만 맨 입력이다).
  */
-function NumberField({
+export function NumberField({
   id,
   label,
   unit,
   tight = false,
   initial,
   decimal = false,
+  blankZero = false,
   className,
   onCommit,
 }: {
@@ -63,10 +64,15 @@ function NumberField({
   tight?: boolean
   initial: number
   decimal?: boolean
+  /**
+   * 0 을 빈 칸(placeholder `0`)으로 시작한다. 기록 추가·수정 폼처럼 **비워 두면 0** 인 자리용 —
+   * `0` 이 미리 박혀 있으면 모바일에서 `5` 를 쳐도 `05` 가 된다. 사진 탭은 기본값(false) 그대로다.
+   */
+  blankZero?: boolean
   className: string
   onCommit: (value: number) => void
 }) {
-  const [draft, setDraft] = useState(() => String(initial))
+  const [draft, setDraft] = useState(() => (blankZero && initial === 0 ? '' : String(initial)))
   const common = {
     id,
     type: 'number' as const,
