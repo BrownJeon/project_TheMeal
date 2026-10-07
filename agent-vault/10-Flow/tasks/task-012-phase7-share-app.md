@@ -1,7 +1,7 @@
 ---
 task_id: task-012
 title: "Phase 7 — SNS 공유 카드·영상 공유 + Capacitor 앱·APK + 자동배포"
-status: todo
+status: done
 roles_involved: [leader, designer, developer, reviewer, qa]
 related_tasks:
   - task-005-phase2-recipes
