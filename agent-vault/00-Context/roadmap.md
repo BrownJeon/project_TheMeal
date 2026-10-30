@@ -1,7 +1,7 @@
 ---
 type: roadmap
 project: TheMeal
-updated: 2026-10-06
+updated: 2026-10-30
 phases:
   - { id: 0, name: "스캐폴딩·로그인·인프라", status: done }
   - { id: 1, name: "프로필·달력·홈", status: done }
@@ -91,6 +91,7 @@ tags: [type/roadmap]
 - [x] (6) 사진으로 칼로리 추정 [[task-011-dev-photo]]
 - [x] (8) 배달 주문 스크린샷으로 끼니 기록 [[task-013-delivery-order]]
 - [x] (8) 탄단지 목표 대비 부족·초과 표시 [[task-017-macro-target-bars]]
+- [x] (8) 기록 직접 입력에 양·단위 칸(단위 기준 영양 재계산) — 커밋 `864d4fa` (task 이력서 없음)
 
 ### /analysis | 분석
 - [x] (6) 기간을 골라 통계 타일·일별 칼로리 막대 [[task-011-dev-analysis]]
@@ -194,6 +195,8 @@ tags: [type/roadmap]
 - [x] (0) Next.js·Prisma·MariaDB 기본 구조 [[task-002-phase0-scaffolding]]
 - [x] (7) 재부팅 시 자동 기동(3중 등록) [[task-012-phase7-share-app]]
 - [x] (8) 재료 검색 결과가 영양칸에 채워지지 않던 결함 수정 [[task-016-ingredient-lookup-not-filling]]
+- [x] (8) 입력 중 터치 키보드가 내려가던 시트 포커스 결함 수정 — 커밋 `8208917` (task 이력서 없음)
+- [x] (8) next 16.3.8 보안 패치 — 커밋 `51516d6` (task 이력서 없음)
 - [ ] (8) 사용자 삭제 때 파일 폴더(users/<id>) 함께 정리
 
 ### ingest-job | URL 인제스트 작업

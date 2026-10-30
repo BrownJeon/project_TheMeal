@@ -1,6 +1,6 @@
 ---
 project: TheMeal
-updated: 2026-09-13
+updated: 2026-10-30
 tags:
   - type/context
 ---
@@ -13,7 +13,12 @@ tags:
 
 ## 한 줄 요약
 
-**Phase 0~7 전부 완료**(2026-09-13). 설계안 §15 의 7단계가 끝났다.
+**Phase 0~7 전부 완료**(2026-09-13) → **지금은 Phase 8 「실사용 개선」 진행 중**이다.
+화면·API 항목별 상태의 **정본은 [`roadmap.md`](roadmap.md)**(2026-10-06 작성)이고, 이 문서는 그
+위의 맥락(왜 그렇게 됐는지·무엇을 조심할지)만 쓴다. 두 곳에 같은 목록을 두면 갈라진다.
+
+**기준 커밋 `51516d6`(2026-10-07).** 미push 커밋 0건이라 **커밋된 것은 전부 운영에 올라가 있다**
+(push → webhook → blue/green). 작업 트리의 미커밋 20건은 전부 에이전트 설정·문서이고 `src/` 는 0건.
 
 **폰에서 실제로 돈다.** 디버그 APK(`com.miraclepenguin.themeal`, 6MB)를 S25+ 에 설치해
 구글 로그인·화면 확인까지 끝냈다. 앱은 `server.url` 로 **운영 웹을 그대로 로드**하므로
@@ -32,6 +37,31 @@ tags:
   `git push origin main` → webhook → 빌드 → 헬스체크 → `current` 전환까지 실동작 확인됨
   (task-017 착수 직전에도 push→자동배포 성공 재확인).
 - **터치 타겟**: `Segmented` 36px → 히트영역 **44px**(보이는 크기는 유지).
+
+### Phase 8 현황 (2026-10-30 실측)
+
+**끝난 것** — 커밋·push 완료 = 운영 반영
+
+| task | 내용 | 시점 |
+|---|---|---|
+| [[task-009-feedback-round1]] | 실사용 피드백 1차 — 레시피 7건·장보기 5건·프로필 3건 | 09-12 |
+| [[task-013-delivery-order]] · [[task-013-app-icon]] | 배달 주문 스크린샷으로 끼니 기록 · 앱 아이콘 교체 | 09-13 |
+| [[task-016-ingredient-lookup-not-filling]] | 재료 웹검색 값이 영양칸에 안 채워지던 결함 | 09-15 |
+| [[task-017-macro-target-bars]] | 홈·프로필·달력 권장 탄단지 부족·초과 막대 | 커밋 `df33d92` 09-25 |
+
+**진행 중** — task frontmatter 가 `status: doing` 인 2건
+- [[task-014-recipe-media-and-ingredient-nutrition]] — 레시피 사진·영상 업로드 + 재료별 영양 검색·합산
+- [[task-015-ingredient-nutrition-sources]] — 제품 검색 · 영양성분표 사진으로 영양 입력
+
+> roadmap 에서 이 두 건의 하위 항목은 `[~]`(부분)다. **어디까지 됐는지는 각 task 이력서의
+> Developer·Reviewer·QA 기록을 직접 봐야 한다** — 요약본을 여기 또 두지 않는다.
+
+**task 이력서 없이 커밋만 있는 변경 3건** (2026-10-07) — 보드·로그·roadmap 어디에도 없었다
+- `8208917` 시트에 입력할 때마다 포커스가 패널로 넘어가 **터치 키보드가 내려가던 결함**(`Sheet.tsx` — `onClose` 를 효과 의존성에서 뺐다)
+- `864d4fa` 달력 기록 추가·수정의 직접 입력에 **양·단위 칸** — 단위 기준으로 영양 재계산(`MealLogSheet.tsx` 개편 + `photoItems.ts` 신설)
+- `51516d6` next 16.3.2 → **16.3.8** 보안 패치(`npm audit` next 권고 0건)
+
+> 이력서가 없으니 **무엇을 검증했는지 남아 있지 않다.** Leader 가 한 건으로 묶어 남길지 판단할 것.
 
 ### 최근에 잡은 것 — 전부 "재 보니 달랐다" 류
 
@@ -78,7 +108,7 @@ tags:
 
 > ⚠️ **`.env` 를 고치면 `sync-local.sh` + `pm2 restart` 가 필요하다.** 앱이 미러에서 돌아 NFS `.env` 를 안 본다 — `pm2 reload --update-env` 만으로는 안 바뀐다(실제로 당했다).
 
-**남은 사용자 작업**: 구글 콘솔 리디렉션 URI 등록 → `https://meal.xn--lh0b87pnudm10a4vd.com/api/auth/google/callback` (**퓨니코드**). 그 전에는 로그인이 `redirect_uri_mismatch` 로 떨어진다. 그 외 nginx 443 catch-all·Gitea·JDK17 → [[OPS-QUEUE]]
+**남은 사용자 작업: 없음**(2026-10-30 기준). 구글 콘솔 리디렉션 URI(`https://meal.xn--lh0b87pnudm10a4vd.com/api/auth/google/callback` — **퓨니코드**)는 등록돼 있다. 근거는 실기기 APK·웹에서 Google 로그인이 끝까지 성공한 기록이다(미등록이면 `redirect_uri_mismatch` 로 떨어진다). nginx 443 catch-all·Gitea·JDK 21 도 처리 완료 — 이력은 [[OPS-QUEUE]].
 
 **설계 세션 대기**: 데모 가중평균 결함 · 데모 `invMatch` 부분일치(쓰기에 쓰면 `대파`→`파` 합쳐짐) · 평가 `나중에` 가 차감으로 이어지도록 · 활동량 4 vs 5단계 · 가입 이전 날짜 권장칼로리 · 영양소 "모름" · `DELETE /api/meals/plans/:id` · §8 `dontAsk` · 문자열 상한=컬럼 폭 · 공용 ChipRow 터치 타겟 → [[OPS-QUEUE]]
 
@@ -87,10 +117,11 @@ tags:
 | 순서 | 문서 | 무엇이 있나 |
 |------|------|------------|
 | 1 | [`../../CLAUDE.md`](../../CLAUDE.md) | 프로젝트 정체성·스택·금기·빌드 규약·팀 구성 |
-| 2 | [`../../docs/design-spec.md`](../../docs/design-spec.md) | **설계 단일 출처** — 17개 절(데이터 모델·API·AI 파이프라인·앱 인증·화면·Phase) |
-| 3 | https://claude.ai/code/artifact/dd59200d-3c37-4b85-9210-94e1e75f1a3d | **데모 v11** — 눌러볼 수 있는 목업. 사용자가 승인한 화면 기준 (v11에서 냉장고 사용·폐기 이력 추가 → [[task-003-inventory-usage-discard-history]]) |
-| 4 | [[task-001-design-and-demo]] | 설계 과정 전체 기록 — 무엇을 왜 바꿨는지 시간순 |
-| 5 | [[mobile-viewport-checklist]] · [[derived-state-not-incremental]] | **같은 실수를 반복하지 않기 위한 규칙** (§5) |
+| 2 | [`roadmap.md`](roadmap.md) | **항목별 상태 정본** — 화면·API·서비스별 완료(`[x]`)·부분(`[~]`)·미착수(`[ ]`)와 담당 task |
+| 3 | [`../../docs/design-spec.md`](../../docs/design-spec.md) | **설계 단일 출처** — 17개 절(데이터 모델·API·AI 파이프라인·앱 인증·화면·Phase) |
+| 4 | https://claude.ai/code/artifact/dd59200d-3c37-4b85-9210-94e1e75f1a3d | **데모 v11** — 눌러볼 수 있는 목업. 사용자가 승인한 화면 기준 (v11에서 냉장고 사용·폐기 이력 추가 → [[task-003-inventory-usage-discard-history]]) |
+| 5 | [[task-001-design-and-demo]] | 설계 과정 전체 기록 — 무엇을 왜 바꿨는지 시간순 |
+| 6 | [[mobile-viewport-checklist]] · [[derived-state-not-incremental]] | **같은 실수를 반복하지 않기 위한 규칙** (§5) |
 
 데모 원본 파일은 `docs/demo/themeal-demo.html`(2,035줄, 바닐라 HTML/CSS/JS 단일 파일). 수정 후 재게시하려면 같은 파일 경로로 Artifact를 다시 publish하면 URL이 유지된다.
 
@@ -143,7 +174,10 @@ tags:
 - 추천 카드 생성 → 12종 로컬 풀 필터링. 실제는 home-m4-api LLM 호출(§7-4)
 - 사진 칼로리 추정 초기값 → 고정. 실제는 Claude CLI 비전(§7-5)
 
-## 4. 사용자 액션 대기 (Phase 0 착수 전 필요)
+## 4. 인프라 준비 — 전부 완료 (이력 보존용)
+
+> **2026-10-30 기준 대기 항목 없음.** 아래 1~5번은 Phase 0 착수 전 상태를 그대로 남겨 둔 것이고,
+> 5번(Android SDK)까지 처리됐다 — `~/.node-local/android-sdk`(458MB) + JDK 21.
 
 > **실행 절차·명령·상태표는 [[phase0-infra-prep]]에 정리돼 있다.**
 >
@@ -174,17 +208,26 @@ Gitea 저장소 `project_TheMeal` 생성 + webhook 등록은 Phase 0 막바지�
 - **LLM JSON 계약** — 모든 프롬프트에 "응답은 JSON 객체 하나뿐" 지시문, `extractJson`+ajv+1회 재시도. `/v1/chat`은 system 메시지 선행 필수(없으면 게이트웨이가 주식분석가 프롬프트 자동 주입)
 - **NFS noexec** — `node_modules`·빌드·pm2는 `~/.node-local/themeal/`, NFS `src/`가 유일한 편집 대상
 
-## 6. 다음 작업 — Phase 0
+## 6. 다음 작업 — Phase 8
 
-**[[task-002-phase0-scaffolding]] 이력서 작성 완료(2026-09-10, status: doing).** 범위 9항목·역할별 지시·환경 실측표가 그 파일에 있다.
-다음 세션은 그 파일을 열어 designer → developer → reviewer → qa 순으로 배정하면 된다.
+**정본은 [`roadmap.md`](roadmap.md)** 다. 거기서 아직 닫히지 않은 것만 옮기면 이렇다.
 
-**인프라는 DB·OAuth·AI 키까지 준비·검증이 끝났고 `.env`도 채워져 있으므로, 스캐폴딩 → `prisma db push` → 로컬 로그인 검증까지 바로 갈 수 있다.** 남은 nginx(sudo 1줄)는 마지막 배포 검증에서만 필요하다.
+**먼저 — 진행 중 task 2건 마무리**
+- [[task-014-recipe-media-and-ingredient-nutrition]] — 레시피 사진·영상 직접 올리기 / 재료별 영양 검색·합계
+- [[task-015-ingredient-nutrition-sources]] — 제품 검색 · 영양성분표 사진 읽기(냉장고 → 레시피 영양 상속 포함)
 
-**설계 변경 반영분**: [[task-003-inventory-usage-discard-history]]에서 냉장고 사용/폐기 이력·자동 폐기·폐기 사유·차감 제안이 설계안 §6·§7-3·§7-5·§7-6·§10·§11·§15와 데모 v12에 들어갔다. Phase 4 범위가 그만큼 늘었다.
+**열려 있는 항목**
 
-**범위**: Next.js 16 스캐폴딩 · Prisma 스키마 전체(§6) · Google OAuth+초대코드+앱 딥링크 교환(§5) · `llmClient`/`claudeCli`/`visionClient`/`extractJson`/`schemaValidate`(§8) · 하단 탭 5개 앱 셸 · PWA 매니페스트 · `scripts/sync-local.sh`+`ecosystem.config.js` · `/api/health` · **nginx+pm2 라이브까지**
+| 항목 | 위치 | 비고 |
+|---|---|---|
+| 90초를 넘기는 이름 검색 처리 재검토 | `/api/nutrition` | `모둠튀김` 류. **못 찾음이 아니라 검색이 상한을 넘는다** — 상한을 올릴지, 2회차부터 빨리 끊을지 |
+| 사용자 삭제 때 `files/themeal/users/<id>/` 정리 | themeal 서버 | 삭제 기능 자체가 아직 없다. 만들 때 **함께** 넣어야 한다 |
+| 추천 스와이프·영상 찾기·즐겨찾기 실기기 검증 | verification | [[task-010-qa]] |
+| 실제 제품 포장 사진으로 영양성분표 읽기 확인 | verification | 합성본과 실물이 다르다는 건 배민 스크린샷에서 이미 겪었다 |
+| 식약처 영양 DB 연동 | 미결정 | 1차는 LLM·웹검색 추정 유지 |
 
-**완료 기준**: 갤럭시 S25+ 브라우저에서 `https://meal.미라클펭귄.com` 접속 → Google 로그인 성공 → 5개 탭 이동. 360/390/412 세 폭에서 잘림 0건.
-
-이후 Phase 1~7은 설계안 §15 표 순서대로.
+**문서 쪽에 남은 빈칸**
+- `20-Log` 는 2026-09-22 이후가 없었다. 2026-10-07 분은 커밋에서 복원해 넣었다
+  (09-25·09-27·10-04·10-06 커밋은 에이전트 설정·roadmap 작업이라 앱 변경이 아니다).
+- 위 "커밋만 있는 변경 3건" 의 task 이력서가 없다.
+- 미커밋 20건(에이전트 설정·문서)은 커밋하면 자동배포가 돌지만 **앱 코드는 바뀌지 않는다**.
