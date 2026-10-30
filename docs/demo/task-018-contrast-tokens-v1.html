@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="ko" data-theme-root>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="demo-version" content="task-018-v1">
+<meta name="demo-token-source" content="src/app/globals.css@sha256:6a4827adeb19">
+<title>task-018 글자 명암비 — 디자인 토큰 결정 데모 v1</title>
+<style>
+/* ──────────────────────────────────────────────────────────────────────────
+   검토 페이지 자체의 색 — 이 데모는 "읽히는가"를 묻는 문서다. 그래서 페이지
+   본문에는 **제안값(수정 후)** 을 쓴다. 현재값은 아래 명세 패널 안에서만 쓴다.
+   원격 폰트는 데모 게이트가 금지하므로 시스템 한글 폰트를 쓴다 — 서체는 검토
+   대상이 아니고, 기준 데모의 IBM Plex Sans KR·Sunflower 는 그대로다.
+   ────────────────────────────────────────────────────────────────────────── */
+:root{
+  --pg:#f6f7f4; --pg-s:#ffffff; --pg-s2:#eef0ea;
+  --pg-ink:#1e2420; --pg-ink2:#5a6359; --pg-ink3:#656e65; --pg-line:#dde2d9;
+  --pg-accent:#c8471f; --pg-accent-soft:#fbe9e3;
+  --pg-ok:#3e6b3a; --pg-no:#b3261e; --pg-warn:#8f630d; --pg-warn-soft:#fbf0d6;
+  --sans:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Segoe UI",system-ui,-apple-system,sans-serif;
+
+  /* 선택된 안의 값 — 아래 라디오가 바꾼다 (기본 = 권고안) */
+  --p-ink3-l:#656e65; --p-ink2-l:#5a6359; --p-ink3-d:#8e968d;
+  --p-warn-l:#8f630d; --p-warnt-l:#8f630d;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}}
+:root[data-theme="dark"]{
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--pg); color:var(--pg-ink); font-family:var(--sans);
+  font-size:15px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  padding:0 0 64px;
+}
+.wrap{max-width:1180px; margin:0 auto; padding:24px 16px calc(24px + env(safe-area-inset-bottom)); min-width:0}
+h1,h2,h3,h4{margin:0; text-wrap:balance; line-height:1.3}
+h1{font-size:25px; font-weight:700; letter-spacing:-.01em}
+h2{font-size:19px; font-weight:700; margin:34px 0 4px}
+h3{font-size:16px; font-weight:700; margin:20px 0 4px}
+h4{font-size:14px; font-weight:700}
+p{margin:8px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.88em;
+  background:var(--pg-s2); padding:1px 5px; border-radius:5px}
+a{color:var(--pg-accent)}
+:focus-visible{outline:2px solid var(--pg-accent); outline-offset:2px; border-radius:4px}
+hr{border:0; border-top:1px solid var(--pg-line); margin:28px 0}
+.lead{color:var(--pg-ink2); font-size:14.5px}
+.kicker{font-size:11.5px; font-weight:700; letter-spacing:.09em; color:var(--pg-ink3);
+  text-transform:uppercase; margin:0 0 2px}
+
+/* ── 레이아웃 블록 ─────────────────────────────────────────────── */
+.card{background:var(--pg-s); border:1px solid var(--pg-line); border-radius:14px; padding:16px; min-width:0}
+.card.flat{background:var(--pg-s2); border-color:transparent}
+.grid{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); min-width:0}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
+.row{display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-width:0}
+.note{background:var(--pg-s2); border-radius:10px; padding:11px 13px; font-size:13.5px; color:var(--pg-ink2)}
+.note b{color:var(--pg-ink)}
+.warnbox{background:var(--pg-warn-soft); color:var(--pg-warn); border:1px solid var(--pg-warn);
+  border-radius:10px; padding:11px 13px; font-size:13.5px}
+.warnbox b{color:inherit}
+
+/* ── 통과·미달 칩 (색만으로 알리지 않는다 — 글자로도 쓴다) ────────── */
+.cr{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600;
+  font-variant-numeric:tabular-nums; padding:2px 7px; border-radius:999px;
+  border:1px solid currentColor; white-space:nowrap}
+.cr .v{font-size:12.5px}
+.cr.ok{color:var(--pg-ok)}
+.cr.no{color:var(--pg-no)}
+.cr .mk{font-size:11px; font-weight:700}
+
+/* ── 표 ────────────────────────────────────────────────────────── */
+.tw{overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--pg-line);
+  border-radius:12px; background:var(--pg-s); min-width:0}
+table{border-collapse:collapse; width:100%; font-size:13px; min-width:560px}
+caption{text-align:left; padding:11px 13px 0; font-size:13px; color:var(--pg-ink2)}
+th,td{padding:8px 11px; text-align:left; border-bottom:1px solid var(--pg-line); vertical-align:top}
+thead th{font-size:11.5px; letter-spacing:.03em; color:var(--pg-ink3); font-weight:700;
+  background:var(--pg-s2); white-space:nowrap; position:sticky; top:0}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums; white-space:nowrap}
+th[scope=row]{font-weight:600; white-space:nowrap}
+.sw{display:inline-block; width:13px; height:13px; border-radius:3px; vertical-align:-2px;
+  border:1px solid rgba(0,0,0,.18); margin-right:5px}
+
+/* ── 결정 패널 (라디오) ────────────────────────────────────────── */
+fieldset{border:1px solid var(--pg-line); border-radius:14px; padding:14px; margin:0 0 14px;
+  background:var(--pg-s); min-width:0}
+legend{font-size:13px; font-weight:700; padding:0 7px; color:var(--pg-ink2)}
+.opts{display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.opt{display:flex; gap:10px; align-items:flex-start; padding:11px 12px; border-radius:11px;
+  border:1px solid var(--pg-line); background:var(--pg-s); cursor:pointer; min-width:0; min-height:44px}
+.opt:hover{background:var(--pg-s2)}
+.opt input{margin:3px 0 0; width:18px; height:18px; flex:none; accent-color:var(--pg-accent)}
+.opt:has(input:checked){border-color:var(--pg-accent); background:var(--pg-accent-soft)}
+.opt:has(input:checked) .ot{color:var(--pg-accent)}
+.opt .ot{font-size:13.5px; font-weight:700}
+.opt .od{font-size:12.5px; color:var(--pg-ink2); margin-top:3px}
+.opt .ov{font-size:12px; font-variant-numeric:tabular-nums; color:var(--pg-ink3); margin-top:5px}
+.rec{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.04em;
+  background:var(--pg-accent); color:#fff; border-radius:999px; padding:1px 7px; margin-left:5px}
+.ctl{display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px; color:var(--pg-ink2)}
+.ctl label{display:inline-flex; gap:6px; align-items:center; min-height:44px; cursor:pointer}
+.sticky{position:sticky; top:0; z-index:5; background:var(--pg);
+  border-bottom:1px solid var(--pg-line); padding:10px 0; margin-bottom:6px}
+
+/* ══════════════════════════════════════════════════════════════════
+   앱 토큰 — 값은 src/app/globals.css 에서 그대로 복사했다(해시 위 meta).
+   `.th-l` = 라이트, `.th-d` = 다크. `.after` 가 붙으면 선택된 안의 값으로
+   --ink3·--ink2·--warn 만 덮어쓴다(그 외 토큰은 건드리지 않는다).
+   ══════════════════════════════════════════════════════════════════ */
+.th-l{
+  color-scheme:light;
+  --ground:#f6f7f4; --surface:#ffffff; --surface2:#eef0ea;
+  --ink:#1e2420; --ink2:#5a6359; --ink3:#8b948a; --line:#dde2d9;
+  --accent:#c8471f; --accent-soft:#fbe9e3; --on-accent:#ffffff;
+  --good:#3e6b3a; --good-soft:#e4efe2; --warn:#c98a12; --warn-soft:#fbf0d6;
+  --bad:#b3261e; --bad-soft:#f9e3e1;
+  --carb:#c97b1e; --protein:#2f6fab; --fat:#c2405a;
+  --carb-soft:#f3e4cc; --protein-soft:#e2ecf5; --fat-soft:#f5e1e6;
+  --warn-text:var(--warn);
+}
+.th-d{
+  color-scheme:dark;
+  --ground:#141816; --surface:#1d2320; --surface2:#262d29;
+  --ink:#ecefe9; --ink2:#aeb6ac; --ink3:#7e877d; --line:#333b36;
+  --accent:#f06a45; --accent-soft:#3a241e; --on-accent:#1a0e0a;
+  --good:#7fb27a; --good-soft:#223121; --warn:#e0a93a; --warn-soft:#3a2f14;
+  --bad:#f28b82; --bad-soft:#3d1f1d;
+  --carb:#c98426; --protein:#4a86c6; --fat:#d2536e;
+  --carb-soft:#3a2e1c; --protein-soft:#1f2c39; --fat-soft:#3a1f26;
+  --warn-text:var(--warn);
+}
+.th-l.after{ --ink3:var(--p-ink3-l); --ink2:var(--p-ink2-l);
+             --warn:var(--p-warn-l); --warn-text:var(--p-warnt-l); }
+.th-d.after{ --ink3:var(--p-ink3-d); }
+
+/* ── 폰 프레임 ─────────────────────────────────────────────────── */
+.spec{min-width:0}
+.spec > .hd{display:flex; flex-wrap:wrap; gap:8px; align-items:baseline;
+  font-size:12.5px; font-weight:700; margin-bottom:6px; color:var(--pg-ink2)}
+.spec > .hd .tag{font-size:10.5px; font-weight:700; letter-spacing:.05em; padding:1px 7px;
+  border-radius:999px; border:1px solid var(--pg-line); color:var(--pg-ink3)}
+.ph{
+  width:100%; max-width:var(--w,390px); margin:0; border:1px solid var(--pg-line);
+  border-radius:16px; overflow:hidden; background:var(--ground); color:var(--ink);
+  font-size:14px; line-height:1.5; min-width:0;
+}
+.ph .bar{display:flex; align-items:center; gap:8px; padding:9px 13px; background:var(--surface);
+  border-bottom:1px solid var(--line); font-weight:700; font-size:15px}
+.ph .body{padding:12px 13px; display:flex; flex-direction:column; gap:10px; min-width:0}
+.ph .c{background:var(--surface); border:1px solid var(--line); border-radius:13px; padding:12px; min-width:0}
+.ph .c.flat{background:var(--surface2); border-color:transparent}
+.ph .sh{display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  font-size:13.5px; font-weight:700; margin-bottom:7px; min-width:0}
+.ph .sh a, .ph .lnk{color:var(--accent); font-size:12px; font-weight:600; text-decoration:none; flex:none}
+.i3{color:var(--ink3)}
+.i2{color:var(--ink2)}
+.wt{color:var(--warn-text)}
+.tn{font-variant-numeric:tabular-nums}
+.ph .banner{display:flex; gap:8px; align-items:center; background:var(--warn-soft);
+  color:var(--warn-text); border-radius:12px; padding:8px 11px; font-size:12.5px;
+  line-height:1.45; word-break:keep-all; min-width:0}
+.ph .banner .g{flex:1; min-width:0}
+.ph .banner .pill{flex:none; background:var(--surface); color:var(--ink); border-radius:999px;
+  padding:5px 11px; font-size:12px; font-weight:600}
+.ph .badge{display:inline-flex; align-items:center; background:var(--warn-soft);
+  color:var(--warn-text); border-radius:6px; padding:0 8px; height:22px;
+  font-size:11.5px; font-weight:600; flex:none}
+.ph .aimk{display:inline-flex; align-items:center; background:var(--warn-soft);
+  color:var(--warn-text); border-radius:4px; padding:0 4px; height:15px;
+  font-size:10px; font-weight:700; margin-left:6px; vertical-align:1px}
+.ph .lab{font-size:11.5px; font-weight:600; letter-spacing:.02em; color:var(--ink3); margin-bottom:4px}
+.ph .chips{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px}
+.ph .chips::-webkit-scrollbar{display:none}
+.ph .chip{flex:none; border:1px solid var(--line); border-radius:999px; padding:0 11px; height:34px;
+  display:inline-flex; align-items:center; font-size:12.5px; color:var(--ink2); background:var(--surface)}
+.ph .chip.on{background:var(--accent-soft); color:var(--accent); border-color:var(--accent); font-weight:600}
+.ph .lrow{display:flex; align-items:center; gap:8px; min-height:44px; min-width:0}
+.ph .lrow .nm{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ph .meta{font-size:11.5px}
+.ph .star{color:var(--warn); font-size:15px}
+.ph .trk{height:9px; border-radius:5px; overflow:hidden; margin-top:6px}
+.ph .trk i{display:block; height:100%; border-radius:5px}
+.ph .fine{font-size:11px; line-height:1.55; overflow-wrap:anywhere}
+.ph .input{display:flex; align-items:center; gap:6px; border:1px solid var(--line);
+  border-radius:10px; background:var(--surface); padding:0 10px; height:44px; font-size:13.5px; min-width:0}
+.ph .input .u{color:var(--ink3); font-size:12px; flex:none}
+.ph .tabs{display:flex; border-top:1px solid var(--line); background:var(--surface)}
+.ph .tabs b{flex:1; text-align:center; font-size:10.5px; font-weight:600; color:var(--ink3);
+  padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.ph .tabs b.on{color:var(--accent)}
+.pill-l{display:inline-block; font-size:10.5px; font-weight:700; border-radius:999px;
+  padding:1px 8px; border:1px solid var(--pg-line); color:var(--pg-ink2); background:var(--pg-s2)}
+.before-l{border-color:var(--pg-no); color:var(--pg-no)}
+.after-l{border-color:var(--pg-ok); color:var(--pg-ok)}
+@media print{.sticky{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="kicker">TheMeal · 데모 검토 게이트 · delta</p>
+<h1>글자 명암비 WCAG AA 전역 반영 — 색 결정 데모 <span class="tn">v1</span></h1>
+<p class="lead">
+  task-018 · 결정 대상은 디자인 토큰 <b>두 개</b>(<code>--ink3</code>·<code>--warn</code>)의 값입니다.
+  문구·레이아웃·간격·터치 타겟은 이 작업에서 건드리지 않습니다.
+  승인 전이므로 <code>src/</code> 는 아직 아무것도 바뀌지 않았습니다.
+</p>
+
+<div class="warnbox" role="note">
+  <b>먼저 알려 드릴 불편한 사실 하나.</b> <code>--ink3</code> 를 AA 기준까지 올리면
+  <b>라이트 모드에서 <code>--ink2</code> 와 거의 구분되지 않습니다</b>(두 색 사이 대비가
+  <span class="tn">1.99 → 1.18</span>). 숫자만 맞추는 안(A)과, <code>--ink2</code> 까지
+  함께 재배치해 3단 위계를 지키는 안(B)이 갈립니다. B 는 Leader 가 정한
+  "<code>--ink2</code> 는 바꾸지 않는다" 범위를 <b>한 줄 넘습니다</b> — 그래서 고르실 일로 올립니다.
+</div>
+
+<div class="sticky">
+  <div class="ctl" role="group" aria-label="데모 표시 설정">
+    <span style="font-weight:700;color:var(--pg-ink)">화면 폭</span>
+    <label><input type="radio" name="w" value="360"> 360px</label>
+    <label><input type="radio" name="w" value="390" checked> 390px <span class="i3">(앱 WebView)</span></label>
+    <label><input type="radio" name="w" value="412"> 412px <span class="i3">(S25+)</span></label>
+    <span aria-hidden="true" style="color:var(--pg-line)">|</span>
+    <label><input type="checkbox" id="pgdark"> 이 검토 페이지를 다크로</label>
+  </div>
+</div>
+
+<!-- ══════════════ 1. 결정 필요 ══════════════ -->
+<h2 id="d1">1. 결정 필요 ① — <code>--ink3</code> (보조·3차 텍스트)</h2>
+<p class="lead">
+  <code>text-ink3</code> 는 <b>217회 / 84파일</b>로 앱에서 가장 많이 쓰는 색입니다. 지금은
+  라이트 3개 배경 전부 미달, 다크는 2개 미달입니다. 가장 어두운 배경인
+  <code>--surface2</code>(<code>Card flat</code>·입력칸·칩 배경)가 기준을 결정합니다 —
+  거기가 라이트 <span class="tn">2.73</span>, 다크 <span class="tn">3.79</span> 로 최악입니다.
+</p>
+
+<fieldset>
+  <legend>세 안 중 하나를 고르세요 — 고르면 아래 모든 미리보기가 그 값으로 바뀝니다</legend>
+  <div class="opts">
+    <label class="opt">
+      <input type="radio" name="ink3" value="A" checked>
+      <span>
+        <span class="ot">A — <code>--ink3</code> 만 올린다</span>
+        <span class="od">가장 작은 변경. <code>globals.css</code> 두 줄. 통과하는 토큰은 하나도 건드리지 않습니다.
+          대가: 라이트에서 <code>--ink2</code>↔<code>--ink3</code> 대비가 <b class="tn">1.18</b> 로 떨어져
+          3단 위계가 사실상 2단이 됩니다.</span>
+        <span class="ov">
+          라이트 <span class="sw" style="background:#656e65"></span><code>#656e65</code> ·
+          다크 <span class="sw" style="background:#8e968d"></span><code>#8e968d</code>
+        </span>
+      </span>
+    </label>
+    <label class="opt">
+      <input type="radio" name="ink3" value="B">
+      <span>
+        <span class="ot">B — <code>--ink2</code> 도 함께 어둡게 <span class="rec">designer 권고</span></span>
+        <span class="od">라이트 <code>--ink2</code> 를 <code>#5a6359</code>→<code>#434942</code> 로 내려
+          위계를 <b class="tn">1.75</b>(현재 1.99)로 되살립니다. 화면 파일은 여전히 <b>0개</b>,
+          <code>globals.css</code> 한 줄이 늘 뿐입니다. 본문 보조 텍스트 전체가 진해져
+          밝은 곳·저시력에서 가장 잘 읽힙니다.</span>
+        <span class="ov">
+          ink3 <span class="sw" style="background:#656e65"></span><code>#656e65</code> +
+          ink2 <span class="sw" style="background:#434942"></span><code>#434942</code> (라이트만)
+        </span>
+      </span>
+    </label>
+    <label class="opt">
+      <input type="radio" name="ink3" value="C">
+      <span>
+        <span class="ot">C — 중성 회색으로 바꿔 색조로 구분</span>
+        <span class="od">녹색 기운을 빼 <code>--ink2</code>(녹회색)와 <b>색조</b>로 구분합니다.
+          대비 차이는 A 와 같이 <b class="tn">1.17</b> 로 낮고, 구분 근거가 색 하나뿐이라
+          색각 이상·흑백 인쇄에서 사라집니다(WCAG 1.4.1). <b>권고하지 않습니다 — 비교용입니다.</b></span>
+        <span class="ov">
+          라이트 <span class="sw" style="background:#6b6b6b"></span><code>#6b6b6b</code> ·
+          다크 <span class="sw" style="background:#949494"></span><code>#949494</code>
+        </span>
+      </span>
+    </label>
+  </div>
+</fieldset>
+
+<h3>세 단계를 나란히 — 위계가 남아 있는지 보세요</h3>
+<p class="lead">같은 문장을 <code>--ink</code> → <code>--ink2</code> → <code>--ink3</code> 로 썼습니다.
+  세 줄이 <b>세 단계로 보이는지</b>가 판단 기준입니다. 숫자는 각 색과 바로 뒤 배경의 대비입니다.</p>
+<div class="grid two" id="hier"></div>
+
+<h2 id="d2">2. 결정 필요 ② — <code>--warn</code> (라이트만)</h2>
+<p class="lead">
+  다크 <code>--warn</code>(<code>#e0a93a</code>)은 네 배경 전부 <span class="tn">6.20~8.45</span> 로
+  통과합니다 → <b>다크는 손대지 않습니다.</b> 라이트만 <span class="tn">2.57~2.95</span> 로 전부 미달이고,
+  그 중 <code>text-warn</code> + <code>bg-warn-soft</code> = <b class="tn">2.60</b> 이
+  <b>앱 전체 최악값</b>입니다(호출처 8곳).
+</p>
+<fieldset>
+  <legend><code>--warn</code> 라이트 — 두 안</legend>
+  <div class="opts">
+    <label class="opt">
+      <input type="radio" name="warn" value="W1" checked>
+      <span>
+        <span class="ot">W1 — 토큰 하나를 어둡게 <span class="rec">designer 권고</span></span>
+        <span class="od"><code>#c98a12</code> → <code>#8f630d</code>. 네 배경 전부
+          <span class="tn">4.62~5.31</span> 통과. <code>globals.css</code> 한 줄, 화면 파일 0개.
+          <b>덤으로 task-017 의 결함이 고쳐집니다</b> — 지금 탄수화물 막대의 "초과"(<code>bg-warn</code>)는
+          정상 채움(<code>bg-carb</code>)과 대비 <b class="tn">1.13</b> 으로 구별이 안 됩니다. W1 은
+          <b class="tn">1.60</b> 이 되고, 트랙 위 대비가 <span class="tn">2.35 → 4.24</span> 로 올라갑니다.
+          대가: 즐겨찾기 별·AI 배지의 황금색이 짙은 황갈색이 됩니다.</span>
+        <span class="ov">라이트 <span class="sw" style="background:#8f630d"></span><code>#8f630d</code> ·
+          다크 <span class="sw" style="background:#e0a93a"></span><code>#e0a93a</code> 유지</span>
+      </span>
+    </label>
+    <label class="opt">
+      <input type="radio" name="warn" value="W2">
+      <span>
+        <span class="ot">W2 — 별 색을 지키고 글자용 토큰을 새로 만든다</span>
+        <span class="od"><code>--warn</code> 은 <code>#c98a12</code> 그대로 두고(별·막대·달력 점),
+          글자용 <code>--warn-ink</code>(<code>#8f630d</code>)를 신설해 <b>텍스트 자리 약 16곳만</b>
+          <code>text-warn</code> → <code>text-warn-ink</code> 로 바꿉니다.
+          대가: Leader 가 정한 "<code>globals.css</code> 두 블록만" 범위를 넘어 <b>화면 파일 16곳</b>을
+          고쳐야 하고, 앞으로 <code>text-warn</code> 을 쓸 때마다 어느 쪽인지 판단해야 합니다.
+          task-017 의 막대 구별 문제도 <b>그대로 남습니다</b>.</span>
+        <span class="ov">warn <span class="sw" style="background:#c98a12"></span><code>#c98a12</code> +
+          warn-ink <span class="sw" style="background:#8f630d"></span><code>#8f630d</code> 신설</span>
+      </span>
+    </label>
+  </div>
+</fieldset>
+
+<h3>별·막대는 그래픽, 문구는 글자 — W1 과 W2 가 갈리는 자리</h3>
+<div class="grid two" id="warncmp"></div>
+
+<hr>
+
+<!-- ══════════════ 3. 실제 사용 맥락 4종 ══════════════ -->
+<h2 id="ctx">3. 실제 사용 맥락 4종 — 실제 코드의 클래스 조합 그대로</h2>
+<p class="lead">
+  네 묶음 모두 <b>왼쪽이 현재(운영 중), 오른쪽이 제안</b>이고 라이트·다크를 나란히 둡니다.
+  문구는 <code>src/</code> 에서 그대로 가져왔습니다 — 지어낸 문장이 없습니다.
+</p>
+
+<h3>① 보조 텍스트 <code>text-ink3</code> — 목록 메타·단위·날짜</h3>
+<p class="lead">출처: <code>ExpiringSoon.tsx</code>(홈 유통기한 임박) · <code>RecipeDetailScreen.tsx</code>(레시피 메타).
+  <code>--ink3</code> 가 가장 많이 나타나는 모양입니다.</p>
+<div class="grid two" data-spec="ctx1"></div>
+
+<h3>② 경고 문구 <code>text-warn</code> on <code>bg-warn-soft</code> — 앱 전체 최악값 <span class="tn">2.60</span></h3>
+<p class="lead">
+  호출처 8곳: <code>ExpiringSoon.tsx:69</code> · <code>DaySummaryCard.tsx:32</code> ·
+  <code>FridgeScreen.tsx:205</code> · <code>PhotoPane.tsx:527</code> ·
+  <code>RecipeFormSheet.tsx:778</code> · <code>login/page.tsx:68</code> ·
+  <code>MailSettingsCard.tsx:196</code> · <code>ui.tsx:62</code>(<code>Badge tone="warn"</code>).
+</p>
+<div class="grid two" data-spec="ctx2"></div>
+
+<h3>③ <code>부분합</code>·<code>AI</code> 류 배지 — 10~11.5px</h3>
+<p class="lead">출처: <code>ClassifyBlock.tsx:43</code>(10px bold <code>AI</code> 마크) ·
+  <code>ClassifyBlock.tsx:99</code>(11.5px <code>AI가 채운 값</code>) ·
+  <code>ui.tsx:62</code> 를 쓰는 <code>IngredientSumCard.tsx:133</code>(<code>부분합</code>).
+  <b>작은 글자일수록 대비가 더 중요한데 여기가 가장 작습니다.</b></p>
+<div class="grid two" data-spec="ctx3"></div>
+
+<h3>④ task-014 가 추가한 "왜 합계에서 빠졌나" — 이 작업의 출발점</h3>
+<p class="lead">
+  세 자리에 흩어져 있습니다. ⓐ 재료 합계 카드(<code>IngredientSumCard.tsx</code> — <code>Card flat</code>
+  이라 배경이 <code>--surface2</code>, 즉 <b>최악 배경</b>입니다) · ⓑ 재료 행 노트
+  (<code>IngredientRows.tsx:184</code> + <code>ingredientNutrition.ts:402</code>) ·
+  ⓒ 사진 탭 경고(<code>PhotoPane.tsx:527</code> + <code>orderItems.ts:166</code>).
+  사용자가 "밝은 곳·저시력에서 안 읽힌다"고 한 자리가 여기입니다.
+</p>
+<div class="grid two" data-spec="ctx4"></div>
+
+<h3>영향을 받는 상태 — 로딩·빈·오류는 전부 <code>text-ink3</code> 입니다</h3>
+<p class="lead">세 상태 모두 <code>--ink3</code> 한 색으로만 그려집니다 →
+  이 토큰이 미달이면 <b>"지금 무슨 일이 일어나는지" 자체가 안 읽힙니다</b>.</p>
+<div class="grid two" data-spec="ctx5"></div>
+
+<hr>
+
+<!-- ══════════════ 4. 대표 화면 전/후 ══════════════ -->
+<h2 id="scr">4. 대표 화면 4개 전/후</h2>
+<p class="lead">
+  <code>text-ink3</code> 217회의 분포를 실측해서 골랐습니다(<code>grep -rno</code> 집계):
+  레시피 <b class="tn">58</b>회 · 추천 <b class="tn">35</b> · 달력 <b class="tn">28</b> ·
+  냉장고 <b class="tn">22</b> · 분석 <b class="tn">22</b> · 프로필 <b class="tn">16</b> · 홈 <b class="tn">10</b>.
+  단일 파일 1위는 <code>RecipeDetailScreen.tsx</code> <b class="tn">14</b>회입니다.
+  네 화면은 ① 최다 빈도 ② task-014 출발점 ③ 최악값 배너 ④ <code>bg-warn</code> 막대까지 모두 덮습니다.
+</p>
+
+<h3>화면 ① 레시피 상세 — <code>text-ink3</code> 최다(14회) + 같은 줄에 <code>text-warn</code></h3>
+<p class="lead"><code>RecipeDetailScreen.tsx:342</code> 은 <b>두 미달 토큰이 한 문장에 함께</b> 있습니다 —
+  <code>text-ink3</code> 11px 문단 안에 <code>&lt;b class="text-warn"&gt;</code> 가 들어갑니다.</p>
+<div class="grid two" data-spec="scr1"></div>
+
+<h3>화면 ② 레시피 등록 — 분류 배지 + 재료 행 + 재료 합계(<code>--surface2</code>)</h3>
+<div class="grid two" data-spec="scr2"></div>
+
+<h3>화면 ③ 냉장고 — 자동폐기 배너 + 재고 메타</h3>
+<div class="grid two" data-spec="scr3"></div>
+
+<h3>화면 ④ 홈 — 탄단지 막대의 "초과"(<code>bg-warn</code>) + 유통기한 임박</h3>
+<p class="lead">
+  <b>여기를 꼭 보세요.</b> 지금 탄수화물 줄의 초과 막대는 트랙 위 대비가
+  <span class="tn">2.35</span>, 정상 채움색과는 <span class="tn">1.13</span> 입니다 —
+  <b>초과인지 아닌지 막대만 봐서는 알 수 없습니다.</b> W1 을 고르면 <span class="tn">4.24</span> /
+  <span class="tn">1.60</span> 이 됩니다. (W2 를 고르면 이 자리는 현재와 같습니다.)
+</p>
+<div class="grid two" data-spec="scr4"></div>
+
+<hr>
+
+<!-- ══════════════ 5. 대비값 전수 표 ══════════════ -->
+<h2 id="tbl">5. 대비값 전수 표 — 계산값(눈대중 아님)</h2>
+<p class="lead">
+  WCAG 2.1 상대휘도 공식(<code>0.2126R + 0.7152G + 0.0722B</code>, sRGB 선형화)으로 이 페이지의
+  스크립트가 <b>지금 계산해 채운 값</b>입니다. 선택한 안이 바뀌면 "제안" 열도 함께 바뀝니다.
+  본문 글자 기준은 <b>4.5:1</b>, 그래픽·UI 경계 기준은 3:1 입니다(WCAG 1.4.3 / 1.4.11).
+</p>
+<div class="tw">
+  <table>
+    <caption>범위 안 2종 — 전/후</caption>
+    <thead><tr>
+      <th scope="col">토큰</th><th scope="col">배경</th>
+      <th scope="col">라이트 현재</th><th scope="col">라이트 제안</th>
+      <th scope="col">다크 현재</th><th scope="col">다크 제안</th>
+      <th scope="col">쓰이는 곳</th>
+    </tr></thead>
+    <tbody id="tbody-main"></tbody>
+  </table>
+</div>
+
+<div class="tw" style="margin-top:14px">
+  <table>
+    <caption>3단 위계 — 인접 단계 사이의 대비(클수록 눈에 구분된다). 4.5 기준이 아니라 <b>구분 가능성</b> 지표다.</caption>
+    <thead><tr>
+      <th scope="col">단계 쌍</th><th scope="col">라이트 현재</th><th scope="col">라이트 제안</th>
+      <th scope="col">다크 현재</th><th scope="col">다크 제안</th>
+    </tr></thead>
+    <tbody id="tbody-hier"></tbody>
+  </table>
+</div>
+
+<div class="tw" style="margin-top:14px">
+  <table>
+    <caption>바꾸지 않는 토큰 — 되돌림 방지 기록(전부 통과). 제안이 이 값들을 흔들지 않는다는 확인이다.</caption>
+    <thead><tr>
+      <th scope="col">토큰</th><th scope="col">surface</th><th scope="col">ground</th>
+      <th scope="col">surface2</th><th scope="col">같은 계열 soft</th>
+    </tr></thead>
+    <tbody id="tbody-pass"></tbody>
+  </table>
+</div>
+
+<hr>
+
+<!-- ══════════════ 6. 추가 발견 ══════════════ -->
+<h2 id="more">6. 추가 발견 — <b>측정값만</b> 올립니다(색 변경 제안 없음)</h2>
+<p class="lead">
+  Leader 가 넘긴 4종을 직접 재계산해 <b>전부 일치</b>를 확인했고, <b>해석이 달라지는 2건</b>과
+  <b>목록에 없던 2건</b>을 찾았습니다. 이 표의 어떤 색도 이번 작업에서 바꾸지 않습니다 —
+  "같이 바꾸자"는 결정이 있으면 v2 로 넓힙니다.
+</p>
+<div class="tw">
+  <table>
+    <caption>미달·경계 토큰 측정 (라이트 / 다크)</caption>
+    <thead><tr>
+      <th scope="col">토큰 · 조합</th><th scope="col">측정값</th><th scope="col">적용 기준</th>
+      <th scope="col">판정</th><th scope="col">성격 · designer 의견</th>
+    </tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row"><span class="sw" style="background:#c8471f"></span><code>--accent</code> 라이트</th>
+        <td class="n">surface 4.80 · ground 4.46<br>surface2 4.18 · accent-soft 4.08</td>
+        <td class="n">4.5 (본문)</td>
+        <td><span class="cr no"><span class="mk">✕</span><span class="v">3개 미달</span></span></td>
+        <td>Leader 값과 <b>일치</b>. <code>text-accent</code> 43회/33파일 — 반영하면 범위가 2배가 되고
+          브랜드 주색(승인된 데모의 <code>#C8471F</code>)을 바꾸는 일이 됩니다. 별도 결정이 맞습니다.</td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="sw" style="background:#c97b1e"></span><code>--carb</code> 채움</th>
+        <td class="n">트랙(<code>--carb-soft</code>) 위 <b>2.65</b><br>
+          <span class="i3">(surface2 기준으로 보면 2.89)</span><br>다크 트랙 위 4.29</td>
+        <td class="n">3.0 (그래픽)</td>
+        <td><span class="cr no"><span class="mk">✕</span><span class="v">라이트 미달</span></span></td>
+        <td><b>해석 보정.</b> Leader 는 <code>surface2</code> 기준 2.89 로 봤지만,
+          <code>MacroTargetBars.tsx:52</code> 의 막대는 <code>bg-carb-soft</code> <b>트랙 안</b>에 있어
+          실제 인접 대비는 <b>2.65</b> — Leader 값보다 더 나쁩니다.
+          다만 트랙·채움 모두 <code>aria-hidden="true"</code> 이고 같은 수치가 바로 위에
+          <code>text-ink</code> 글자로 있어, 정보가 색으로만 전달되지는 않습니다(1.4.11 비해당).</td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="sw" style="background:#4a86c6"></span><code>--protein</code> 다크</th>
+        <td class="n">텍스트: surface 4.20 · ground 4.71<br>surface2 3.70 ·
+          <span class="i3">채움: 트랙 위 3.73</span></td>
+        <td class="n">4.5 (텍스트 1곳)<br>3.0 (막대)</td>
+        <td><span class="cr no"><span class="mk">✕</span><span class="v">텍스트 미달</span></span></td>
+        <td>Leader 값과 <b>일치</b>. 텍스트 용례는 <code>analysisView.ts:219</code>
+          <code>LOW: 'text-protein'</code> <b>단 1줄</b>입니다. 막대 쪽은 3:1 통과.
+          1줄 때문에 차트 3색 팔레트를 흔들 이유는 약합니다.</td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="sw" style="background:#d2536e"></span><code>--fat</code></th>
+        <td class="n">다크 텍스트 3.49~4.44<br>다크 채움 트랙 위 3.71<br>라이트 채움 트랙 위 4.02</td>
+        <td class="n">3.0 (그래픽)</td>
+        <td><span class="cr ok"><span class="mk">✓</span><span class="v">그래픽 통과</span></span></td>
+        <td>Leader 값과 <b>일치</b>. 막대·점 전용이라 현행 유지 가능. <code>text-fat</code> 텍스트 용례 없음.</td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="sw" style="background:#dde2d9"></span><code>--line</code> <span class="pill-l">목록에 없던 발견</span></th>
+        <td class="n">라이트: surface 1.32 · ground 1.22<br>다크: surface 1.39 · ground 1.55</td>
+        <td class="n">3.0 (UI 경계)</td>
+        <td><span class="cr no"><span class="mk">✕</span><span class="v">전부 미달</span></span></td>
+        <td><b>새로 찾았습니다.</b> 입력칸·칩 테두리(<code>border-line</code>)는
+          "어디가 입력칸인지"를 알려 주는 유일한 경계라 WCAG <b>1.4.11</b>(3:1)이 걸립니다.
+          다만 카드 테두리처럼 배경색으로도 구분되는 자리가 섞여 있어 <b>자리별 판단</b>이 필요합니다 —
+          색 하나로 끝나지 않으므로 이번 범위에 넣지 않았습니다.</td>
+      </tr>
+      <tr>
+        <th scope="row"><span class="sw" style="background:#ffffff"></span><code>--on-accent</code> on <code>--accent</code> <span class="pill-l">목록에 없던 발견</span></th>
+        <td class="n">라이트 4.80 · 다크 6.17</td>
+        <td class="n">4.5 (본문)</td>
+        <td><span class="cr ok"><span class="mk">✓</span><span class="v">통과</span></span></td>
+        <td>주 버튼의 흰 글자입니다. 통과하지만 라이트 여유가 <b class="tn">0.30</b> 뿐입니다 —
+          <code>--accent</code> 를 나중에 조금만 밝히면 이쪽이 먼저 깨집니다. 기록만 남깁니다.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<hr>
+
+<!-- ══════════════ 7. 승인 뒤 무엇이 바뀌는가 ══════════════ -->
+<h2 id="impl">7. 승인 뒤 바뀌는 것 — <code>src/app/globals.css</code> 두 블록뿐</h2>
+<p class="lead">
+  <code>@theme inline</code> 구조라 값 캐리어(<code>--ink3</code>)를 고치면 유틸리티
+  (<code>text-ink3</code>·<code>border-ink3</code>)가 전부 따라옵니다 →
+  <b>화면 파일 84개는 한 줄도 건드리지 않습니다.</b>
+</p>
+<div class="grid two">
+  <div class="card">
+    <h4>고치는 줄 (권고 = B + W1 기준)</h4>
+    <div class="note" style="margin-top:9px">
+      <code>:root</code> 블록 — 줄 <b class="tn">20</b>·<b class="tn">21</b>·<b class="tn">31</b><br>
+      · <code>--ink2</code> <code>#5a6359</code> → <code>#434942</code> <span class="i3">(B 안에서만)</span><br>
+      · <code>--ink3</code> <code>#8b948a</code> → <code>#656e65</code><br>
+      · <code>--warn</code> <code>#c98a12</code> → <code>#8f630d</code><br><br>
+      <code>@media (prefers-color-scheme: dark)</code> 블록 — 줄 <b class="tn">66</b><br>
+      · <code>--ink3</code> <code>#7e877d</code> → <code>#8e968d</code><br>
+      · <code>--warn</code> <b>변경 없음</b>(<code>#e0a93a</code> 유지) ·
+        <code>--ink2</code> <b>변경 없음</b>(<code>#aeb6ac</code> 유지)
+    </div>
+  </div>
+  <div class="card">
+    <h4>건드리지 않는 것</h4>
+    <ul style="margin:8px 0 0; padding-left:20px; font-size:13.5px; color:var(--pg-ink2)">
+      <li><code>@theme inline</code> 블록 — 참조만 하므로 수정 불필요</li>
+      <li>화면·컴포넌트 파일 <b>전부</b> (W2 를 고르면 예외 — 16곳 교체)</li>
+      <li><code>--accent</code>·<code>--carb</code>·<code>--protein</code>·<code>--fat</code>·<code>--line</code>
+        — §6 측정만</li>
+      <li>터치 타겟(<code>+ 단계 추가</code> 32px · 나라·난이도 칩 34px) —
+        <code>board.md</code> Backlog 별건</li>
+      <li>문구·레이아웃·간격 — 색 외의 것은 끼워 넣지 않습니다</li>
+    </ul>
+  </div>
+</div>
+
+<h3>기준 데모(<code>docs/demo/themeal-demo.html</code>)는 어떻게 하나</h3>
+<div class="warnbox" role="note">
+  <code>globals.css</code> 머리말이 <b>"승인된 데모의 값을 그대로 옮긴다"</b> 고 적어 뒀습니다 →
+  토큰을 바꾸면 <b>기준 데모와 갈라집니다</b>(기준 데모 4·19·20행에 같은 값이 하드코딩돼 있습니다).
+  designer 판단: <b>이 작업에서 기준 데모를 고치지 않습니다.</b> 이유 ① 기준 데모는
+  task-001 에서 사용자가 승인한 <b>화면 합의 정본</b>이라 승인 절차 밖에서 덮어쓸 수 없습니다
+  ② 그 파일은 원격 폰트를 참조해 지금의 데모 lint 를 통과하지 못하므로 수정이 곧 재검토를 부릅니다.
+  <br><br>
+  <b>대신 이렇게 인계합니다</b> — 이 데모가 승인되면 ⓐ <code>globals.css</code> 머리말에
+  "토큰 값의 정본은 task-018 승인 데모"라는 한 줄을 추가하고(developer),
+  ⓑ 기준 데모 갱신은 <b>설계 세션 인계 사항</b>으로 <code>agent-vault/00-Context/OPS-QUEUE.md</code> 에
+  올립니다(Leader). 두 파일이 갈라진 사실을 <b>기록 없이 남기지는 않습니다.</b>
+</div>
+
+<h3>QA 가 확인할 조건 (승인 후)</h3>
+<div class="tw">
+  <table>
+    <caption>task-017 선례대로 <b>계산 검증 + 실제 브라우저</b> 둘 다 본다 — 계산만으로 끝내지 않는다.</caption>
+    <thead><tr><th scope="col">#</th><th scope="col">확인</th><th scope="col">정상 기준</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">1</th><td>라이트 × 360 / 390 / 412px — 홈·레시피 상세·레시피 등록·냉장고</td>
+        <td>보조 텍스트·경고 문구·배지가 모두 읽힌다. 가로 스크롤 없음, 줄바꿈 깨짐 없음</td></tr>
+      <tr><th scope="row">2</th><td>다크 × 360 / 390 / 412px — 같은 4화면</td>
+        <td><code>--warn</code> 다크는 <b>현재와 동일</b>해야 한다(바꾸지 않았으므로 회귀 = 결함)</td></tr>
+      <tr><th scope="row">3</th><td>계산 검증 — <code>--ink3</code>·<code>--warn</code> × surface/ground/surface2(+warn-soft)</td>
+        <td>라이트·다크 전부 <b class="tn">≥ 4.5</b></td></tr>
+      <tr><th scope="row">4</th><td>3단 위계 — 같은 카드 안의 <code>text-ink</code>/<code>text-ink2</code>/<code>text-ink3</code></td>
+        <td>세 단계가 눈으로 구분된다(B 안이면 인접 대비 1.71 / 1.75)</td></tr>
+      <tr><th scope="row">5</th><td>탄단지 막대 초과 표시 — 홈·분석·달력(<code>MacroTargetBars</code>·<code>Compact</code>)</td>
+        <td>초과 막대가 정상 채움과 구별된다. 달력 월그리드의 <code>over</code> 점도 확인</td></tr>
+      <tr><th scope="row">6</th><td>즐겨찾기 별 · <code>AI</code> 배지 · <code>부분합</code> 배지</td>
+        <td>색이 어두워져도 "강조"로 읽힌다. 배경(<code>bg-warn-soft</code>)과 붙어 보이지 않는다</td></tr>
+      <tr><th scope="row">7</th><td>앱 WebView(390px) 실기기 — APK 재설치 불필요(웹 배포 = 앱 반영)</td>
+        <td>브라우저와 같은 색. 다크 전환 시 깜빡임·잔상 없음</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>designer 자체 점검</h3>
+<div class="note">
+  <code>ui-design-reviewer</code> · <code>ui-accessibility-reviewer</code> 로 점검:
+  <b>P0 0건 · P1 0건 · P2 2건</b> / <b>Critical 0건 · Major 0건 · Minor 2건</b>.
+  <br>P2·Minor 로 남긴 것: ⓐ A·C 안의 라이트 위계 대비 1.18/1.17 은 "3단으로 보이지 않는다"는
+  문제이지 WCAG 위반은 아니다(그래서 결정 패널로 올렸다) ⓑ <code>--line</code> 1.22~1.55 는
+  1.4.11 대상이지만 자리별 판단이 필요해 §6 측정으로만 남겼다.
+  <br><code>page-layout-designer</code>: <b>읽지 않았다</b> — 레이아웃·정보 구조 변경이 없는
+  색 토큰 작업이고 judge 수준이 <code>delta</code> 다.
+  <code>project-ui-system</code>: TheMeal <b>미적용</b> 프로필(기준 데모 톤 우선).
+</div>
+
+<hr>
+<p class="lead" style="font-size:13px">
+  데모 v1 · <code>docs/demo/task-018-contrast-tokens-v1.html</code> ·
+  토큰 원본 <code>src/app/globals.css</code> (sha256 앞 12자는 위 meta) ·
+  이 파일은 검토에 올린 뒤 수정하지 않습니다. 수정 요청은 v2 새 파일로 만듭니다.
+  <br>데모 게이트 규칙상 외부 자원을 참조할 수 없어 서체는 시스템 한글 폰트입니다 —
+  운영 서체(IBM Plex Sans KR · Sunflower)는 이 작업에서 바뀌지 않습니다.
+</p>
+
+</div><!-- /wrap -->
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   WCAG 2.1 상대휘도·대비 — 외부 의존 없음. 수치는 전부 여기서 계산한다.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function(){
+  'use strict';
+  var h2 = function(h){ return h.replace('#','').match(/../g).map(function(x){ return parseInt(x,16); }); };
+  var lin = function(c){ c/=255; return c <= 0.03928 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4); };
+  var lum = function(x){ var p = h2(x).map(lin); return 0.2126*p[0] + 0.7152*p[1] + 0.0722*p[2]; };
+  var ratio = function(a,b){ var l1=lum(a), l2=lum(b), hi=Math.max(l1,l2), lo=Math.min(l1,l2);
+    return (hi+0.05)/(lo+0.05); };
+  var fx = function(n){ return (Math.round(n*100)/100).toFixed(2); };
+
+  /* 현재 팔레트 — src/app/globals.css 에서 값을 그대로 복사 */
+  var CUR = {
+    l:{ surface:'#ffffff', ground:'#f6f7f4', surface2:'#eef0ea', ink:'#1e2420', ink2:'#5a6359',
+        ink3:'#8b948a', line:'#dde2d9', accent:'#c8471f', 'accent-soft':'#fbe9e3',
+        'on-accent':'#ffffff', good:'#3e6b3a', 'good-soft':'#e4efe2', warn:'#c98a12',
+        'warn-soft':'#fbf0d6', bad:'#b3261e', 'bad-soft':'#f9e3e1', carb:'#c97b1e',
+        protein:'#2f6fab', fat:'#c2405a', 'carb-soft':'#f3e4cc', 'protein-soft':'#e2ecf5',
+        'fat-soft':'#f5e1e6' },
+    d:{ surface:'#1d2320', ground:'#141816', surface2:'#262d29', ink:'#ecefe9', ink2:'#aeb6ac',
+        ink3:'#7e877d', line:'#333b36', accent:'#f06a45', 'accent-soft':'#3a241e',
+        'on-accent':'#1a0e0a', good:'#7fb27a', 'good-soft':'#223121', warn:'#e0a93a',
+        'warn-soft':'#3a2f14', bad:'#f28b82', 'bad-soft':'#3d1f1d', carb:'#c98426',
+        protein:'#4a86c6', fat:'#d2536e', 'carb-soft':'#3a2e1c', 'protein-soft':'#1f2c39',
+        'fat-soft':'#3a1f26' }
+  };
+
+  /* 제안 — 각 안이 덮어쓰는 값만 담는다 */
+  var INK3 = {
+    A:{ l:{ ink3:'#656e65' },                     d:{ ink3:'#8e968d' } },
+    B:{ l:{ ink3:'#656e65', ink2:'#434942' },     d:{ ink3:'#8e968d' } },
+    C:{ l:{ ink3:'#6b6b6b' },                     d:{ ink3:'#949494' } }
+  };
+  var WARN = {
+    W1:{ l:{ warn:'#8f630d', warnText:'#8f630d' }, d:{} },
+    W2:{ l:{ warn:'#c98a12', warnText:'#8f630d' }, d:{} }
+  };
+
+  var pick = function(name){ var el = document.querySelector('input[name="'+name+'"]:checked');
+    return el ? el.value : null; };
+
+  function palette(theme, mode){
+    var p = {}, k;
+    for (k in CUR[theme]) p[k] = CUR[theme][k];
+    p.warnText = p.warn;
+    if (mode === 'after'){
+      var a = INK3[pick('ink3')][theme], b = WARN[pick('warn')][theme];
+      for (k in a) p[k] = a[k];
+      for (k in b) p[k] = b[k];
+    }
+    return p;
+  }
+
+  /* ── 토큰 값을 CSS 변수로 흘려보낸다 ───────────────────────────── */
+  function applyVars(){
+    var i3 = INK3[pick('ink3')], wn = WARN[pick('warn')], r = document.documentElement.style;
+    r.setProperty('--p-ink3-l', i3.l.ink3);
+    r.setProperty('--p-ink2-l', i3.l.ink2 || CUR.l.ink2);
+    r.setProperty('--p-ink3-d', i3.d.ink3);
+    r.setProperty('--p-warn-l', wn.l.warn);
+    r.setProperty('--p-warnt-l', wn.l.warnText);
+  }
+
+  /* ── 대비 칩 ────────────────────────────────────────────────── */
+  function chip(fg, bg, theme, mode, need){
+    var p = palette(theme, mode), r = ratio(p[fg] || fg, p[bg] || bg);
+    var lim = need || 4.5, ok = r >= lim;
+    return '<span class="cr ' + (ok ? 'ok' : 'no') + '"><span class="mk">' + (ok ? '✓' : '✕') +
+      '</span><span class="v">' + fx(r) + '</span><span style="font-weight:500;opacity:.85">' +
+      (ok ? '통과' : '미달') + '</span></span>';
+  }
+  function cell(fg, bg, theme, mode, need){ return '<td class="n">' + chip(fg,bg,theme,mode,need) + '</td>'; }
+
+  function fillChips(){
+    var ns = document.querySelectorAll('[data-fg]');
+    for (var i=0;i<ns.length;i++){
+      var n = ns[i];
+      n.outerHTML = chip(n.getAttribute('data-fg'), n.getAttribute('data-bg'),
+        n.getAttribute('data-th'), n.getAttribute('data-mode'),
+        parseFloat(n.getAttribute('data-need')) || 4.5);
+    }
+  }
+
+  /* ── 패널 껍데기 ───────────────────────────────────────────────── */
+  function panel(theme, mode, inner, chips){
+    var tl = theme === 'l' ? '라이트' : '다크';
+    var ml = mode === 'before' ? '현재' : '제안';
+    var cls = mode === 'before' ? 'before-l' : 'after-l';
+    return '<div class="spec">' +
+      '<div class="hd"><span>' + tl + ' · ' + ml + '</span>' +
+      '<span class="pill-l ' + cls + '">' + ml + '</span></div>' +
+      '<div class="ph th-' + theme + (mode === 'after' ? ' after' : '') + '">' + inner + '</div>' +
+      (chips ? '<div class="row" style="margin-top:7px">' + chips + '</div>' : '') +
+      '</div>';
+  }
+  function quad(container, build){
+    var out = '';
+    ['l','d'].forEach(function(t){
+      ['before','after'].forEach(function(m){ out += panel(t, m, build(t,m).html, build(t,m).chips); });
+    });
+    container.innerHTML = out;
+  }
+
+  /* ── 3단 위계 ──────────────────────────────────────────────────── */
+  function hierPanel(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="c">' +
+          '<div style="font-weight:700;font-size:14.5px">된장찌개 <span class="i3" style="font-size:11.5px">· ink 1단</span></div>' +
+          '<div class="i2" style="font-size:13px;margin-top:5px">두부와 애호박을 넣고 10분 끓입니다 <span style="font-size:11.5px">· ink2 2단</span></div>' +
+          '<div class="i3" style="font-size:11.5px;margin-top:5px">2026-10-28 저장 · 재료 12개 · ink3 3단</div>' +
+        '</div>' +
+        '<div class="c flat">' +
+          '<div style="font-weight:700;font-size:13px">재료 합계 <span class="i3" style="font-size:11px">· surface2 배경(최악)</span></div>' +
+          '<div class="i2" style="font-size:11.5px;margin-top:4px">재료 12개 중 8개 · ink2</div>' +
+          '<div class="i3" style="font-size:11px;margin-top:3px">지금 영양칸 520kcal → 468kcal 로 바뀝니다 · ink3</div>' +
+        '</div>' +
+      '</div>',
+      chips:
+        '<span class="i2" style="font-size:11.5px;color:var(--pg-ink2)">ink3/surface2</span>' + chip('ink3','surface2',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">위계 ink2↔ink3</span>' + chip('ink2','ink3',t,m,1.4) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">위계 ink↔ink2</span>' + chip('ink','ink2',t,m,1.4)
+    };
+  }
+
+  /* ── warn: 그래픽 vs 글자 ──────────────────────────────────────── */
+  function warnPanel(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="c">' +
+          '<div class="sh"><span>글자 — 기준 4.5</span></div>' +
+          '<div class="banner"><span class="g">유통기한이 지나 <b>3건</b>이 자동 폐기됐습니다</span>' +
+            '<span class="pill">보기</span></div>' +
+          '<div class="wt" style="font-size:12px;margin-top:8px">수량을 적어야 합계에 들어가요</div>' +
+          '<div style="margin-top:9px"><span class="badge">부분합</span>' +
+            '<span class="aimk">AI</span></div>' +
+        '</div>' +
+        '<div class="c">' +
+          '<div class="sh"><span>그래픽 — 기준 3.0</span></div>' +
+          '<div class="lrow"><span class="star">★★★★☆</span>' +
+            '<span class="meta i3">즐겨찾기 · 별점</span></div>' +
+          '<div style="font-size:12.5px;margin-top:6px">탄수화물 <span class="i2 tn">268 / 220g</span></div>' +
+          '<div class="trk" style="background:var(--carb-soft)"><i style="width:100%;background:var(--warn)"></i></div>' +
+          '<div style="font-size:10.5px;color:var(--warn-text);margin-top:3px">+48g 초과</div>' +
+          '<div style="font-size:12.5px;margin-top:8px">단백질 <span class="i2 tn">96 / 120g</span></div>' +
+          '<div class="trk" style="background:var(--protein-soft)"><i style="width:80%;background:var(--protein)"></i></div>' +
+        '</div>' +
+      '</div>',
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">글자 warn/warn-soft</span>' + chip('warnText','warn-soft',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">글자 warn/surface</span>' + chip('warnText','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">막대 warn/트랙</span>' + chip('warn','carb-soft',t,m,3) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">초과↔정상 warn/carb</span>' + chip('warn','carb',t,m,1.5)
+    };
+  }
+
+  /* ── 맥락 ① 보조 텍스트 ──────────────────────────────────────── */
+  function ctx1(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="c">' +
+          '<div class="sh"><span>유통기한 임박</span><span class="lnk">냉장고</span></div>' +
+          '<div class="lrow"><span class="meta tn wt" style="font-weight:600;flex:none">D-1</span>' +
+            '<span class="nm">닭가슴살</span><span class="meta tn i3">400g</span></div>' +
+          '<div class="lrow"><span class="meta tn i3" style="font-weight:600;flex:none">D-3</span>' +
+            '<span class="nm">두부 300g 한 모</span><span class="meta tn i3">300g</span></div>' +
+          '<div class="lrow"><span class="meta tn i3" style="font-weight:600;flex:none">D-6</span>' +
+            '<span class="nm">애호박</span><span class="meta tn i3">1개</span></div>' +
+        '</div>' +
+        '<div class="c">' +
+          '<div style="font-weight:700;font-size:14.5px">된장찌개</div>' +
+          '<div class="i3" style="font-size:11px;margin-top:4px">한식 · 보통 · 25분 · 420kcal</div>' +
+          '<div style="font-size:13.5px;margin-top:9px;font-weight:600">재료 <span class="i3" style="font-weight:400">12</span></div>' +
+          '<div class="lrow" style="min-height:34px"><span class="nm">애호박 <span class="i3" style="font-size:12px">(선택)</span></span>' +
+            '<span class="meta tn i3">1/2개</span></div>' +
+          '<div class="fine i3">식품DB 100g 기준 · 2026-10-28 저장</div>' +
+        '</div>' +
+      '</div>',
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ink3/surface</span>' + chip('ink3','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ink3/ground</span>' + chip('ink3','ground',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">D-1 warn/surface</span>' + chip('warnText','surface',t,m)
+    };
+  }
+
+  /* ── 맥락 ② 경고 문구 (최악값 2.60) ──────────────────────────── */
+  function ctx2(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="banner"><span class="g">유통기한이 지나 <b>3건</b>이 자동 폐기됐습니다</span>' +
+          '<span class="pill">보기</span></div>' +
+        '<div class="c">' +
+          '<div class="sh"><span>오늘</span><span class="i3" style="font-size:11px;font-weight:400">10월 30일</span></div>' +
+          '<div class="banner" style="font-size:12px">체중이 없어 권장 칼로리를 계산하지 못했습니다 — ' +
+            '<b style="text-decoration:underline">프로필</b>에서 신체 정보를 저장해 주세요.</div>' +
+        '</div>' +
+        '<div class="banner" style="border:1px solid var(--warn);font-size:12.5px">' +
+          '초대코드가 맞지 않습니다 — 받은 코드를 다시 확인해 주세요.</div>' +
+        '<div class="c" style="font-size:12.5px">' +
+          '<div class="sh"><span>메일 설정</span></div>' +
+          '<div class="lrow"><span class="nm">받는 주소</span>' +
+            '<span class="badge" style="height:22px">구글 계정과 다름</span></div>' +
+          '<div class="i3" style="font-size:11px;margin-top:4px">demo@example.com</div>' +
+        '</div>' +
+      '</div>',
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">warn/warn-soft <b>최악값</b></span>' + chip('warnText','warn-soft',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">테두리 warn/warn-soft</span>' + chip('warn','warn-soft',t,m,3)
+    };
+  }
+
+  /* ── 맥락 ③ 배지 ─────────────────────────────────────────────── */
+  function ctx3(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="c">' +
+          '<div class="row" style="gap:6px;margin-bottom:9px">' +
+            '<span class="badge">AI가 채운 값</span>' +
+            '<span class="i3" style="font-size:11px;flex:1;min-width:0">영상·캡션에서 뽑았습니다. 틀리면 눌러서 고치세요.</span></div>' +
+          '<div class="lab">나라<span class="aimk">AI</span></div>' +
+          '<div class="chips"><span class="chip on">한식</span><span class="chip">일식</span>' +
+            '<span class="chip">중식</span><span class="chip">양식</span></div>' +
+          '<div class="lab" style="margin-top:9px">난이도<span class="aimk">AI</span></div>' +
+          '<div class="chips"><span class="chip">쉬움</span><span class="chip on">보통</span>' +
+            '<span class="chip">어려움</span></div>' +
+          '<div class="lab" style="margin-top:9px">칼로리<span class="aimk">AI</span></div>' +
+          '<div class="input"><span class="tn" style="flex:1">420</span><span class="u">kcal</span></div>' +
+        '</div>' +
+        '<div class="c flat">' +
+          '<div class="row" style="gap:7px"><b style="font-size:13px">재료 합계</b>' +
+            '<span class="i2" style="font-size:11.5px;flex:1;min-width:0">재료 12개 중 8개</span>' +
+            '<span class="badge">부분합</span></div>' +
+        '</div>' +
+      '</div>',
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">배지 10~11.5px</span>' + chip('warnText','warn-soft',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">칩 라벨 ink3/surface</span>' + chip('ink3','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">단위 ink3/surface</span>' + chip('ink3','surface',t,m)
+    };
+  }
+
+  /* ── 맥락 ④ task-014 "왜 합계에서 빠졌나" ───────────────────── */
+  function ctx4(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="c">' +
+          '<div class="lab">재료</div>' +
+          '<div class="lrow"><span class="nm" style="font-size:13.5px">두부</span>' +
+            '<span class="input" style="width:86px;height:38px"><span class="tn" style="flex:1">300</span><span class="u">g</span></span></div>' +
+          '<div class="fine"><span class="wt">수량을 적어야 합계에 들어가요</span>' +
+            '<span class="i3"> · 식품DB 100g 기준</span></div>' +
+          '<div class="lrow" style="margin-top:6px"><span class="nm" style="font-size:13.5px">소금</span>' +
+            '<span class="input" style="width:86px;height:38px"><span class="i3" style="flex:1;font-size:12px">약간</span></span></div>' +
+          '<div class="fine"><span class="wt">영양정보를 못 찾았어요 — 이름을 고쳐 돋보기로 다시 찾으세요</span></div>' +
+        '</div>' +
+        '<div class="c flat">' +
+          '<div class="row" style="gap:7px"><b style="font-size:13px">재료 합계</b>' +
+            '<span class="i2" style="font-size:11.5px;flex:1;min-width:0">재료 12개 중 8개</span>' +
+            '<span class="badge">부분합</span></div>' +
+          '<div class="i2" style="font-size:11px;margin-top:7px;line-height:1.55">' +
+            '영양이 없어 못 센 재료: 소금, 후추, 참기름<br>' +
+            '수량이 비어 못 센 재료: 두부<br>' +
+            '이름이 바뀐 재료 2개 — 값은 옛 이름 기준입니다</div>' +
+          '<div class="i3" style="font-size:11px;margin-top:6px">지금 영양칸 520kcal → 468kcal 로 바뀝니다</div>' +
+        '</div>' +
+        '<div class="banner" style="font-size:12px">영양정보가 없는 항목이 2개 있어요 — ' +
+          '그대로 저장하면 0kcal 로 기록됩니다</div>' +
+        '<div class="banner" style="font-size:11.5px">재료가 바뀌었습니다 — <b>아래 영양값을 확인하세요.</b> ' +
+          '이 레시피는 재료별 영양이 없어 칼로리·탄단지를 자동으로 다시 계산하지 않습니다.</div>' +
+      '</div>',
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ⓐ ink3/surface2 <b>최악</b></span>' + chip('ink3','surface2',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ⓑ warn/surface</span>' + chip('warnText','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ⓒ warn/warn-soft</span>' + chip('warnText','warn-soft',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ink2/surface2</span>' + chip('ink2','surface2',t,m)
+    };
+  }
+
+  /* ── 맥락 ⑤ 로딩·빈·오류 ────────────────────────────────────── */
+  function ctx5(t, m){
+    return { html:
+      '<div class="body">' +
+        '<div class="c"><div class="sh"><span>유통기한 임박</span><span class="lnk">냉장고</span></div>' +
+          '<div class="i3" style="font-size:12px">불러오는 중…</div></div>' +
+        '<div class="c"><div class="sh"><span>유통기한 임박</span><span class="lnk">냉장고</span></div>' +
+          '<div class="i3" style="font-size:12px">임박한 재료가 없습니다 — 냉장고에 유통기한을 적어 두면 여기로 올라옵니다.</div></div>' +
+        '<div class="c"><div class="sh"><span>유통기한 임박</span><span class="lnk">냉장고</span></div>' +
+          '<div class="i3" style="font-size:12px">냉장고 재고를 불러오지 못했습니다</div></div>' +
+      '</div>',
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">세 상태 모두 ink3/surface</span>' + chip('ink3','surface',t,m)
+    };
+  }
+
+  /* ── 화면 셸 ──────────────────────────────────────────────────── */
+  function shell(title, body, on){
+    var tabs = ['홈','레시피','냉장고','달력','분석'].map(function(x){
+      return '<b class="' + (x === on ? 'on' : '') + '">' + x + '</b>'; }).join('');
+    return '<div class="bar"><span style="flex:1;min-width:0">' + title + '</span>' +
+      '<span class="i3" style="font-size:12px">◎</span></div>' +
+      '<div class="body">' + body + '</div><div class="tabs">' + tabs + '</div>';
+  }
+
+  /* 화면 ① 레시피 상세 — text-ink3 14회, 같은 줄에 text-warn */
+  function scr1(t, m){
+    return { html: shell('된장찌개',
+      '<div class="c">' +
+        '<div class="lrow"><span class="nm" style="font-weight:700;font-size:15px">된장찌개</span>' +
+          '<span class="star" style="flex:none">★</span></div>' +
+        '<div class="i3" style="font-size:11px;margin-top:3px">한식 · 보통 · 25분 · 420kcal · 2026-10-28</div>' +
+        '<div class="row" style="gap:6px;margin-top:8px">' +
+          '<span class="chip on" style="height:28px;font-size:11.5px">한식</span>' +
+          '<span class="chip" style="height:28px;font-size:11.5px">보통</span>' +
+          '<span class="chip" style="height:28px;font-size:11.5px">25분</span></div>' +
+        '<div class="fine i3" style="margin-top:8px"><b class="wt">나라 · 난이도 · 칼로리</b> 는 AI가 ' +
+          '영상·캡션에서 뽑은 값입니다. 고치면 이 표시가 사라집니다.</div>' +
+      '</div>' +
+      '<div class="c">' +
+        '<div class="sh"><span>재료 <span class="i3" style="font-weight:400">12</span></span>' +
+          '<span class="lnk">냉장고와 비교</span></div>' +
+        '<div class="lrow" style="min-height:34px"><span class="nm">두부 <span class="i3" style="font-size:12px">(선택)</span></span>' +
+          '<span class="meta tn i3">300g</span></div>' +
+        '<div class="lrow" style="min-height:34px"><span class="nm">애호박</span>' +
+          '<span class="meta tn i3">1/2개</span></div>' +
+        '<div class="i3" style="font-size:11.5px">꼭 짜서 물기를 빼세요</div>' +
+        '<div class="i3" style="font-size:11px;margin-top:7px">1인분 기준 · 4인분 레시피</div>' +
+      '</div>' +
+      '<div class="c">' +
+        '<div class="sh"><span>조리 단계</span></div>' +
+        '<div class="lrow" style="min-height:30px"><span class="tn i3" style="width:16px;flex:none;text-align:center">1</span>' +
+          '<span class="nm" style="font-size:13.5px">물 600ml 를 끓입니다</span>' +
+          '<span class="meta tn i3">0:12</span></div>' +
+        '<div class="lrow" style="min-height:30px"><span class="tn i3" style="width:16px;flex:none;text-align:center">2</span>' +
+          '<span class="nm" style="font-size:13.5px">된장 2큰술을 풉니다</span>' +
+          '<span class="meta tn i3">1:05</span></div>' +
+      '</div>', '레시피'),
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">메타 ink3/surface</span>' + chip('ink3','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">AI 안내 warn/surface</span>' + chip('warnText','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">탭 라벨 ink3/surface</span>' + chip('ink3','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">별 warn/surface (3.0)</span>' + chip('warn','surface',t,m,3)
+    };
+  }
+
+  /* 화면 ② 레시피 등록 — 분류 배지 + 재료 행 + 재료 합계(surface2) */
+  function scr2(t, m){
+    return { html: shell('레시피 등록',
+      '<div class="c">' +
+        '<div class="row" style="gap:6px;margin-bottom:9px"><span class="badge">AI가 채운 값</span>' +
+          '<span class="i3" style="font-size:11px;flex:1;min-width:0">영상·캡션에서 뽑았습니다. 틀리면 눌러서 고치세요.</span></div>' +
+        '<div class="lab">나라<span class="aimk">AI</span></div>' +
+        '<div class="chips"><span class="chip on">한식</span><span class="chip">일식</span>' +
+          '<span class="chip">중식</span><span class="chip">양식</span></div>' +
+        '<div class="lab" style="margin-top:9px">조리 시간<span class="aimk">AI</span></div>' +
+        '<div class="input"><span class="tn" style="flex:1">25</span><span class="u">분</span></div>' +
+      '</div>' +
+      '<div class="c">' +
+        '<div class="lab">재료</div>' +
+        '<div class="lrow"><span class="nm" style="font-size:13.5px">두부</span>' +
+          '<span class="input" style="width:82px;height:38px"><span class="tn" style="flex:1">300</span><span class="u">g</span></span></div>' +
+        '<div class="fine"><span class="wt">수량을 적어야 합계에 들어가요</span><span class="i3"> · 식품DB 100g 기준</span></div>' +
+        '<div class="lrow" style="margin-top:5px"><span class="nm" style="font-size:13.5px">소금</span>' +
+          '<span class="input" style="width:82px;height:38px"><span class="i3" style="flex:1;font-size:12px">약간</span></span></div>' +
+        '<div class="fine"><span class="wt">영양정보를 못 찾았어요 — 돋보기로 다시 찾으세요</span></div>' +
+      '</div>' +
+      '<div class="c flat">' +
+        '<div class="row" style="gap:7px"><b style="font-size:13px">재료 합계</b>' +
+          '<span class="i2" style="font-size:11.5px;flex:1;min-width:0">재료 12개 중 8개</span>' +
+          '<span class="badge">부분합</span></div>' +
+        '<div class="i2" style="font-size:11px;margin-top:6px;line-height:1.55">' +
+          '영양이 없어 못 센 재료: 소금, 후추, 참기름<br>수량이 비어 못 센 재료: 두부</div>' +
+        '<div class="i3" style="font-size:11px;margin-top:5px">지금 영양칸 520kcal → 468kcal 로 바뀝니다</div>' +
+      '</div>' +
+      '<div class="banner" style="font-size:11.5px">재료가 바뀌었습니다 — <b>아래 영양값을 확인하세요.</b></div>', '레시피'),
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">합계 ink3/surface2 <b>최악</b></span>' + chip('ink3','surface2',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">행 노트 warn/surface</span>' + chip('warnText','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">배너 warn/warn-soft</span>' + chip('warnText','warn-soft',t,m)
+    };
+  }
+
+  /* 화면 ③ 냉장고 */
+  function scr3(t, m){
+    return { html: shell('냉장고',
+      '<div class="banner"><span class="g">유통기한이 지나 <b>3건</b>이 자동 폐기됐습니다</span>' +
+        '<span class="pill">보기</span></div>' +
+      '<div class="chips"><span class="chip on">전체 24</span><span class="chip">냉장 12</span>' +
+        '<span class="chip">냉동 7</span><span class="chip">실온 5</span></div>' +
+      '<div class="c">' +
+        '<div class="lrow"><span class="meta tn wt" style="font-weight:600;flex:none">D-1</span>' +
+          '<span class="nm">닭가슴살</span><span class="meta tn i3">400g</span></div>' +
+        '<div class="i3" style="font-size:11px">냉장 · 2026-10-24 등록 · 1,200원/100g</div>' +
+        '<div class="lrow" style="margin-top:4px"><span class="meta tn i3" style="font-weight:600;flex:none">D-3</span>' +
+          '<span class="nm">두부 300g 한 모</span><span class="meta tn i3">300g</span></div>' +
+        '<div class="i3" style="font-size:11px">냉장 · 2026-10-26 등록 · 2,480원</div>' +
+        '<div class="lrow" style="margin-top:4px"><span class="meta tn i3" style="font-weight:600;flex:none">D-12</span>' +
+          '<span class="nm">애호박</span><span class="meta tn i3">1개</span></div>' +
+        '<div class="i3" style="font-size:11px">실온 · 기준량 없음 — 합계에 넣지 않습니다</div>' +
+      '</div>' +
+      '<div class="c flat"><div class="row" style="gap:7px"><b style="font-size:13px">재고 총액</b>' +
+        '<span class="i2 tn" style="font-size:11.5px;flex:1;min-width:0">단가가 있는 18개</span>' +
+        '<span class="badge">부분합</span></div>' +
+        '<div class="i3" style="font-size:11px;margin-top:5px">단가를 적지 않은 6개는 총액에서 빠졌습니다</div></div>', '냉장고'),
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">메타 ink3/surface</span>' + chip('ink3','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">총액 ink3/surface2</span>' + chip('ink3','surface2',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">배너 warn/warn-soft</span>' + chip('warnText','warn-soft',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">D-1 warn/surface</span>' + chip('warnText','surface',t,m)
+    };
+  }
+
+  /* 화면 ④ 홈 — 초과 막대(bg-warn) + 유통기한 */
+  function scr4(t, m){
+    return { html: shell('오늘',
+      '<div class="c">' +
+        '<div class="sh"><span>오늘 먹은 것</span><span class="i3" style="font-size:11px;font-weight:400">10월 30일</span></div>' +
+        '<div class="row" style="gap:8px"><span class="tn" style="font-size:22px;font-weight:600">1,840</span>' +
+          '<span class="i3" style="font-size:12px">/ 2,100kcal · 남은 260</span></div>' +
+        '<div style="font-size:12.5px;margin-top:9px">탄수화물 <span class="i2 tn">268 / 220g</span></div>' +
+        '<div class="trk" style="background:var(--carb-soft)"><i style="width:100%;background:var(--warn)"></i></div>' +
+        '<div style="font-size:10.5px;color:var(--warn-text);margin-top:3px">+48g 초과</div>' +
+        '<div style="font-size:12.5px;margin-top:7px">단백질 <span class="i2 tn">96 / 120g</span></div>' +
+        '<div class="trk" style="background:var(--protein-soft)"><i style="width:80%;background:var(--protein)"></i></div>' +
+        '<div class="i3" style="font-size:10.5px;margin-top:3px">24g 남음</div>' +
+        '<div style="font-size:12.5px;margin-top:7px">지방 <span class="i2 tn">58 / 70g</span></div>' +
+        '<div class="trk" style="background:var(--fat-soft)"><i style="width:83%;background:var(--fat)"></i></div>' +
+      '</div>' +
+      '<div class="c">' +
+        '<div class="sh"><span>유통기한 임박</span><span class="lnk">냉장고</span></div>' +
+        '<div class="lrow"><span class="meta tn wt" style="font-weight:600;flex:none">D-1</span>' +
+          '<span class="nm">닭가슴살</span><span class="meta tn i3">400g</span></div>' +
+        '<div class="lrow"><span class="meta tn i3" style="font-weight:600;flex:none">D-3</span>' +
+          '<span class="nm">두부 300g 한 모</span><span class="meta tn i3">300g</span></div>' +
+      '</div>' +
+      '<div class="c"><div class="sh"><span>최근 레시피</span><span class="lnk">전체</span></div>' +
+        '<div class="lrow"><span class="nm" style="font-size:13.5px">된장찌개</span>' +
+          '<span class="star" style="flex:none;font-size:13px">★</span>' +
+          '<span class="meta tn i3">420kcal</span></div>' +
+        '<div class="i3" style="font-size:11px">한식 · 25분 · 2026-10-28</div></div>', '홈'),
+      chips:
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">ink3/surface</span>' + chip('ink3','surface',t,m) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">초과 막대 warn/트랙 (3.0)</span>' + chip('warn','carb-soft',t,m,3) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">초과↔정상 warn/carb</span>' + chip('warn','carb',t,m,1.5) +
+        '<span style="font-size:11.5px;color:var(--pg-ink2)">+48g 초과 warn/surface</span>' + chip('warnText','surface',t,m)
+    };
+  }
+
+  /* ── 표 채우기 ────────────────────────────────────────────────── */
+  var MAIN = [
+    ['--ink3','ink3','surface','surface','text-ink3 217회 / 84파일 — 앱 최다 색'],
+    ['--ink3','ink3','ground','ground','ground 위 보조 텍스트 · border-ink3 1회'],
+    ['--ink3','ink3','surface2','surface2','<b>Card flat</b>·입력칸·칩 배경 — <b>기준을 결정하는 자리</b>'],
+    ['--warn','warnText','surface','surface','text-warn 23회 / 18파일 (D-1 배지·행 노트·별)'],
+    ['--warn','warnText','ground','ground','ground 위 경고 문구'],
+    ['--warn','warnText','surface2','surface2','Card flat 안의 경고 문구'],
+    ['--warn','warnText','warn-soft','warn-soft','<b>bg-warn-soft 10회 — 앱 전체 최악값</b>']
+  ];
+  function fillTables(){
+    var b = '';
+    MAIN.forEach(function(r){
+      b += '<tr><th scope="row"><code>' + r[0] + '</code></th><td><code>--' + r[2] + '</code></td>' +
+        cell(r[1], r[3], 'l', 'before') + cell(r[1], r[3], 'l', 'after') +
+        cell(r[1], r[3], 'd', 'before') + cell(r[1], r[3], 'd', 'after') +
+        '<td style="font-size:12px">' + r[4] + '</td></tr>';
+    });
+    document.getElementById('tbody-main').innerHTML = b;
+
+    var h = '';
+    [['ink','ink2','<code>--ink</code> ↔ <code>--ink2</code> (1단 ↔ 2단)'],
+     ['ink2','ink3','<code>--ink2</code> ↔ <code>--ink3</code> (2단 ↔ 3단)']].forEach(function(r){
+      h += '<tr><th scope="row">' + r[2] + '</th>' +
+        cell(r[0], r[1], 'l', 'before', 1.4) + cell(r[0], r[1], 'l', 'after', 1.4) +
+        cell(r[0], r[1], 'd', 'before', 1.4) + cell(r[0], r[1], 'd', 'after', 1.4) + '</tr>';
+    });
+    document.getElementById('tbody-hier').innerHTML = h +
+      '<tr><td colspan="5" style="font-size:12px;color:var(--pg-ink2)">' +
+      '기준선 <b>1.4</b> 는 WCAG 규정이 아니라 designer 가 둔 판단선입니다 — 작은 글자에서 두 회색이 ' +
+      '다른 단계로 읽히려면 경험적으로 그 정도가 필요합니다. 통과·미달 표시는 그 선을 기준으로 읽으세요.</td></tr>';
+
+    var P = [['--ink','ink',null],['--ink2','ink2',null],['--good','good','good-soft'],
+             ['--bad','bad','bad-soft'],['--accent','accent','accent-soft']];
+    var p = '';
+    P.forEach(function(r){
+      p += '<tr><th scope="row"><code>' + r[0] + '</code></th>' +
+        '<td class="n">' + chip(r[1],'surface','l','before') + '<br>' + chip(r[1],'surface','d','before') + '</td>' +
+        '<td class="n">' + chip(r[1],'ground','l','before') + '<br>' + chip(r[1],'ground','d','before') + '</td>' +
+        '<td class="n">' + chip(r[1],'surface2','l','before') + '<br>' + chip(r[1],'surface2','d','before') + '</td>' +
+        '<td class="n">' + (r[2] ? chip(r[1],r[2],'l','before') + '<br>' + chip(r[1],r[2],'d','before') : '<span class="i3">—</span>') + '</td></tr>';
+    });
+    document.getElementById('tbody-pass').innerHTML = p +
+      '<tr><td colspan="5" style="font-size:12px;color:var(--pg-ink2)">' +
+      '각 칸은 <b>위=라이트 / 아래=다크</b>. <code>--accent</code> 는 라이트 3개 조합이 미달이지만 ' +
+      '이번 범위가 아닙니다(§6). 나머지는 전부 통과하고, 제안은 이 값들을 건드리지 않습니다.</td></tr>';
+  }
+
+  /* ── 렌더 ─────────────────────────────────────────────────────── */
+  var SPECS = { ctx1:ctx1, ctx2:ctx2, ctx3:ctx3, ctx4:ctx4, ctx5:ctx5,
+                scr1:scr1, scr2:scr2, scr3:scr3, scr4:scr4 };
+  function render(){
+    applyVars();
+    quad(document.getElementById('hier'), hierPanel);
+    quad(document.getElementById('warncmp'), warnPanel);
+    Object.keys(SPECS).forEach(function(k){
+      var el = document.querySelector('[data-spec="' + k + '"]');
+      if (el) quad(el, SPECS[k]);
+    });
+    fillTables();
+    fillChips();
+    applyWidth();
+  }
+  function applyWidth(){
+    var w = pick('w') + 'px', ns = document.querySelectorAll('.ph');
+    for (var i=0;i<ns.length;i++) ns[i].style.setProperty('--w', w);
+  }
+
+  document.addEventListener('change', function(e){
+    var n = e.target && e.target.name;
+    if (n === 'ink3' || n === 'warn') render();
+    else if (n === 'w') applyWidth();
+    else if (e.target && e.target.id === 'pgdark')
+      document.documentElement.setAttribute('data-theme', e.target.checked ? 'dark' : 'light');
+  });
+  render();
+})();
+</script>
+</body>
+</html>

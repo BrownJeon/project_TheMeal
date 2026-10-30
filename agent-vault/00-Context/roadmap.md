@@ -47,8 +47,8 @@ tags: [type/roadmap]
   - [x] (3) URL 링크로 등록(AI 분석 단계 표시) [[task-006-phase3-url-ingest]]
   - [x] (3) 바코드로 밀키트 등록 [[task-006-phase3-url-ingest]]
   - [x] (8) URL·바코드 등록을 백그라운드로 처리하고 진행 표시 [[task-009-feedback-round1]]
-  - [~] (8) 사진·영상 직접 올리기 [[task-014-recipe-media-and-ingredient-nutrition]]
-  - [~] (8) 재료별 영양 검색과 합계 [[task-014-recipe-media-and-ingredient-nutrition]]
+  - [x] (8) 사진·영상 직접 올리기 [[task-014-recipe-media-and-ingredient-nutrition]]
+  - [x] (8) 재료별 영양 검색과 합계 [[task-014-recipe-media-and-ingredient-nutrition]]
   - [~] (8) 냉장고에 입력한 영양을 재료가 물려받기 [[task-015-ingredient-nutrition-sources]]
 
 ### /recipes/[id] | 레시피 상세
@@ -175,7 +175,7 @@ tags: [type/roadmap]
 - [x] (4) 재료 총액 계산 [[task-007-phase4-fridge-shopping]]
 - [x] (5) 카드→레시피 등록·영상 찾기 [[task-010-dev-server]]
 - [x] (7) 공유 카드 생성 [[task-012-dev-server]]
-- [~] (8) 사진·영상 업로드 [[task-014-recipe-media-and-ingredient-nutrition]]
+- [x] (8) 사진·영상 업로드 [[task-014-recipe-media-and-ingredient-nutrition]]
 
 ### /api/recommend | 추천 API
 - [x] (5) 오늘 뭐먹지·냉장고 털기·계획표 생성 [[task-010-dev-server]]
@@ -221,13 +221,23 @@ tags: [type/roadmap]
 - [x] (7) 상태바 겹침·앱바 여백 수정 [[task-012-phase7-share-app]]
 - [x] (8) 앱 아이콘 교체 [[task-013-app-icon]]
 
+## 디자인 시스템 · ui
+### design-tokens | 디자인 토큰(색·명암비)
+- [x] (0) 승인 데모 기준 토큰 정의(라이트·다크 2블록 + `@theme inline` 전파) [[task-002-phase0-scaffolding]]
+- [x] (8) 탄단지 차트 3색 + 진행률 트랙색 [[task-017-macro-target-bars]]
+- [x] (8) 본문 글자 명암비 WCAG AA 전역 반영(`--ink2`·`--ink3`·`--warn`) [[task-018-contrast-tokens-app-wide]]
+- [ ] (8) 범위 밖 미달 토큰 5종(`--accent`·`--carb`·`--line`·`--protein`·`--on-accent`) [[task-018-contrast-tokens-app-wide]]
+- [ ] (8) 어두운 칩 위 그래픽 전용 색 분리(썸네일 별점·칼로리 링 초과) [[task-018-contrast-tokens-app-wide]]
+- [ ] (8) `public/app-shell` 은 토큰이 닿지 않아 구값 하드코딩(APK 재빌드 사안) [[task-018-contrast-tokens-app-wide]]
+
 ## 배포·검증 · infra
 ### deploy | 배포·운영 환경
 - [x] (0) 운영 DB·nginx·pm2 3009 [[task-002-phase0-scaffolding]]
 - [x] (7) push로 자동 배포(blue/green·헬스체크) [[task-012-phase7-share-app]]
 
 ### verification | 실사용 검증
-- [~] (8) 레시피 사진·영상·재료 영양 QA [[task-014-recipe-media-and-ingredient-nutrition]]
+- [x] (8) 레시피 사진·영상·재료 영양 QA [[task-014-recipe-media-and-ingredient-nutrition]]
 - [~] (8) 냉장고 영양 입력 리뷰·QA [[task-015-ingredient-nutrition-sources]]
 - [ ] (8) 추천 스와이프·영상 찾기·즐겨찾기 실기기 검증 [[task-010-qa]]
 - [ ] (8) 실제 제품 포장 사진으로 영양성분표 읽기 확인
+- [~] (8) 명암비 전역 반영 후 인증 화면 7종 실측(사용자 1회 로그인 필요) [[task-018-contrast-tokens-app-wide]]
