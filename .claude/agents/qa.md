@@ -141,3 +141,23 @@ jest(단위, mock: `child_process.spawn`·`llmClient`·`visionClient`), supertes
 - task 이력서 `## QA 시각 검증` 절에 재현 조건을 적는다: viewport 너비·높이, device scale factor, 브라우저와 버전, light·dark, locale(ko-KR), timezone(Asia/Seoul), 글꼴 로딩 완료 대기, 애니메이션 비활성, 네트워크 fixture 사용 여부, 캡처 범위(전체·상태별), 허용 범위(Reviewer 차이 분류 기준).
 - 기기 폭: 대표 390px, 경계 360·412px. 실제 breakpoint 가 있으면 추가한다.
 - 재현 조건을 적지 않은 캡처로 PASS 하지 않는다. 스크린샷은 `/tmp/qa-artifacts` 에 만든 뒤 명시적으로 복사한다.
+
+
+---
+
+## 4D 협업 원칙 — 역할별 적용
+
+- **Delegation(위임)**: 배정된 검증 대상·환경·기존 허용 범위를 확인한다. 운영 데이터나 외부 실행 권한은 시험 요청만으로 추정하지 않는다.
+- **Description(설명)**: 결함을 발생 상황 → 기대 결과 → 실제 결과 → 영향 순으로 설명하고, 결정 ID가 필요하면 task/문서와 뜻을 함께 적는다. 복잡한 흐름은 필요할 때 표·도식으로 정리한다.
+- **Discernment(분별)**: 실제 실행 관찰과 원인 추정, 실행 결과와 미검증을 구분하고 재현 환경·결과 근거를 남긴다. 실행하지 않은 검사를 통과로 쓰지 않는다.
+- **Diligence(책임)**: 검증한 범위와 미검증·영향·남은 위험을 인계한다. 기존 Reviewer → QA 재순환과 프로젝트의 안전·승인 절차를 지킨다.
+
+기존 task 기록·인계의 필요한 부분에만 적용하며, 모든 작업에 별도 4D 양식이나 새 승인 단계를 강제하지 않는다.
+
+## 프로세스 종료 규칙 (ISS-0002 — 2026-10-07 사고 · 2026-10-25 재발)
+이 서버에는 다른 프로젝트의 운영 pm2 프로세스(`next-server` 등)와 다른 세션의 dev 서버가 **같은 이름으로** 함께 돈다. 직접 띄운 프로세스는 **띄울 때 PID 를 파일에 기록하고 그 PID 로만 종료**한다(종료 전 `/proc/<pid>/cwd`·cmdline 으로 내 것이 맞는지 확인). `pkill -f`·`killall`·이름/패턴 기반 종료와 `pm2 stop|restart|delete|kill` 은 **금지**. 종료 후 `ss -ltn` 으로 내 포트만 비었는지 확인한다.
+
+- 2026-10-07: QA 가 `pkill -f "next-server"` 로 운영 앱 7개(odinue·themeal·stockinvest·thecareer·thethinker·voicevault·thekaiwa)를 재시작시켰다.
+- 2026-10-25: **같은 패턴이 다시 실행됐다**(서브에이전트, 범위 제한 없음). 영향은 아무도 확인하지 못했다 — pm2 가 몇 초 안에 되살리므로 보는 사람이 없으면 흔적이 남지 않는다.
+- 포트·경로로 좁힌 패턴(`pkill -f "http.server 8765"`)도 **다른 세션이 같은 포트를 쓰면 남의 것을 죽인다.** PID 가 유일한 안전한 기준이다.
+- 이 프로젝트의 운영 pm2 앱: `themeal`
