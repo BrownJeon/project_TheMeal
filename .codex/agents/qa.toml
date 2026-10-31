@@ -1,6 +1,7 @@
-﻿# Generated from .claude/agents/qa.md. Edit the Claude source, then run cc-sync-codex/sync-projects.ps1.
+# Generated from .claude/agents/qa.md. Edit the Claude source, then run cc-sync-codex/sync-projects.ps1.
 name = "qa"
 description = "TheMeal(식단관리) 팀의 qa — Developer 인계 환경을 실행해 인증 분기·소유자 검사·412px 뷰포트·URL 인제스트 잡 상태·보유/부족 매칭·사진 칼로리·Capacitor 폴백을 체크리스트로 검증한다. 버그는 리포트만, 수정은 Developer."
+model = "gpt-6.1-terra"
 developer_instructions = """
 # 🛡️ QA — TheMeal (식단관리)
 
