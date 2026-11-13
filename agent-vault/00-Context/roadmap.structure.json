@@ -4,7 +4,7 @@
   "generator_version": 1,
   "owner": "theadmin-structure-worker",
   "project": "TheMeal",
-  "generated_at": "2026-11-09T00:19:40.503Z",
+  "generated_at": "2026-11-13T15:00:02.490Z",
   "source": "cron",
   "adapter": {
     "screens": "next",
@@ -347,6 +347,11 @@
           "file": "src/app/api/recipes/[id]/route.ts"
         },
         {
+          "path": "/api/recipes/[id]/ai-edit",
+          "canonical": "/api/recipes/*/ai-edit",
+          "file": "src/app/api/recipes/[id]/ai-edit/route.ts"
+        },
+        {
           "path": "/api/recipes/[id]/cost",
           "canonical": "/api/recipes/*/cost",
           "file": "src/app/api/recipes/[id]/cost/route.ts"
@@ -485,8 +490,8 @@
   "normalizationConflicts": [],
   "counts": {
     "pages": 17,
-    "handlers": 60,
+    "handlers": 61,
     "groups": 13
   },
-  "content_digest": "f7262223fb34709aa138623639565cd6d2f2ffeda54bf4d3c9525e1b87b058e7"
+  "content_digest": "8ac51e90fbf7ecdb0ff9737c290651b08198efbc79127967dbf6331c0a27cdaa"
 }

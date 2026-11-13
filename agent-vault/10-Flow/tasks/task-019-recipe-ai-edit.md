@@ -2,7 +2,7 @@
 task_id: task-019
 title: "레시피 상세 안에서 자연어 지시로 레시피 수정 (AI 편집)"
 status: doing
-waiting: demo_review
+waiting: user_check
 roles_involved: [leader, judge, designer, developer, reviewer, qa]
 related_tasks:
   - task-014-recipe-media-and-ingredient-nutrition
@@ -20,26 +20,34 @@ aliases:
   - 말로고치기
   - recipe-ai-edit
 created: 2026-10-30
-updated: 2026-10-31
+updated: 2026-11-14
 base_ref: cd7aa1ce6bfd629dacc6efa35bbc7b07cfeac925
+impl_base_ref: 338db133fa6e775c46536c374d609ce204c80126
 risk_level: "R2"
+execution_context:
+  schema_version: 1
+  origin_tool: claude
+  current_tool: claude
+  current_procedure: claude_standard
+  current_scope: "데모 v2 승인 후 구현 전체 — 설계·구현·리뷰·QA. 커밋·push·배포는 메인 세션(사용자 승인 사항)"
+  last_event_id: "ec-019-02"
 demo_gate:
   required: true
   level: "delta"
-  status: "review_requested"
+  status: "approved"
   version: 2
   repo_path: "docs/demo/task-019-recipe-ai-edit-v2.html"
   artifact_url: "https://claude.ai/artifact/RqdDCnhnBt7zZhosvQi3ZL"
   content_sha256: "92360a51bc8c6a402be75af98effd793d09ec3f6f913e6b10f6c71ff38485e9d"
   decided_by: "judge"
   rule_id: "DM-kw-delta"
-  approved_by: ""
-  approved_at: ""
-  approval_quote: ""
+  approved_by: "user"
+  approved_at: "2026-11-13T22:22:05+09:00"
+  approval_quote: "데모안 대로 진행해줘"
   waived_by: ""
   waived_at: ""
   waiver_quote: ""
-  active: false
+  active: true
 ---
 
 ## 사용자 요청 (원문)
@@ -365,11 +373,87 @@ B 2곳 · C 1곳. **의견이 아니라 다시 잰 값으로 판정한다.**
 - **qa (승인 후)**: 라이트·다크 × 3폭 · **"안 바꾼 것이 안 바뀌었는가"**(task-013 선례) ·
   왕복(적용→되돌리기→재적용)과 멱등(2회 적용) · 단위 불일치(task-016 자리).
 
+## 구현 사양 확정 (Leader, 2026-11-13 — 데모 v2 승인 직후)
+
+사용자 발화 **"데모건을 확인했으니 데모안 대로 진행해줘"**(2026-11-13 22:22). 메인 세션이
+데모 v2 의 실제 동작을 이력서로 대조해 아래 6건을 확정했다. **다시 묻지 않는다.**
+
+| # | 항목 | 확정 | 근거 |
+|---|---|---|---|
+| 1 | 배치 | **C-2** — 영양 블록의 `분류 고치기` 줄에 칩 + 그 줄을 설명 두 줄 **위로** | designer 재측정: 입구 590/627/655 세 폭 전부 접히는 선 안, 스크롤 1곳 |
+| 2 | 신규 재료 영양 조회 | **A안** — 즉시 제안 + `영양 미정` 배지 + 기존 돋보기 | B안은 새 모델·마이그레이션 = 범위 밖 |
+| 3 | 적용 시 영양 네 칸 | **③-A** — 항상 재계산, `IngredientSumCard` 문구 그대로 두 번 확인 | 파생값 원칙 |
+| 4 | 순서 이동 쌍 | **④-A** — 화면이 중복을 **파생 판정**해 경고. **API·스키마 변경 없음** | ④-B `pairId` 미채택 |
+| 5 | 1,075 / 1,076 드리프트 | **고치지 않는다 — 이번 범위 아님** | 현행 `macroTotals` 가 반올림된 1인분 × 인분수. 데모가 맞다 |
+| 6 | 연산 지문 | **`kind + target` 만. `set` 을 넣지 않는다** | 넣으면 `바뀜` 배지가 도달 불가 + 사용자가 끈 연산이 값만 달라져 켜진 채 되살아난다 |
+
+### 파일 경계 (충돌 방지)
+
+| 역할 | 쓸 수 있는 것 |
+|---|---|
+| developer | `src/lib/ai/prompts/recipeEdit.ts` · `src/lib/recipes/aiEdit.ts` · `src/app/api/recipes/[id]/ai-edit/route.ts` · `src/components/recipes/*`(AI 편집 관련) · `src/types/api.ts` · 각 `__tests__` · 이 이력서 `### Developer 기록` |
+| reviewer | 이 이력서 `### Reviewer 기록` 만 |
+| qa | 이 이력서 `### QA 기록` · `tests/**`·`e2e/**` |
+| leader | frontmatter(`demo_gate` 제외) · 이 절 · 최종 요약 · board · 20-Log |
+
+**누구도 손대지 않는다**: `docs/demo/task-019-*.html`(승인 정본) · `prisma/**` ·
+`docs/design-spec.md` · `globals.css`(task-018 영역) · 기준 데모 `themeal-demo.html`.
+
+### 완료 기준 (QA 가 실행으로 확인 가능한 조건)
+
+1. `POST /api/recipes/:id/ai-edit` 이 **남의 레시피·없는 레시피에 404**(403 아님), 비로그인 401.
+2. LLM 이 **영양 수치를 내지 않는다** — 스키마에 칼로리·탄단지 필드가 없고, 적용 후 영양
+   네 칸은 `summarizeIngredientNutrition` 결과와 **일치**한다(부분합 분모·`÷ servings` 포함).
+3. 지어낸 `targetId`·`targetOrder` 는 연산을 버리고 `unresolved` 로 옮긴다 — 조용히 무시 0건.
+4. 연산 7종 전부 동작 · `unresolved` 표시 · 로딩·빈·오류(400/422/503) 3상태 · 되돌리기.
+5. 보정 1단계: 입력창 상주 · 네 배지(`유지`·`새로 생김`·`사라짐`·`바뀜`) · **켜 둔 체크 보존**
+   · `보정 전으로` 복원 · 보정 횟수 표기.
+6. 체크를 끄고 켜면 영양이 **원본에서 전량 재계산**된다(증분 갱신 0건).
+7. 왕복(적용→되돌리기→재적용)·멱등(2회 적용) · **"안 바꾼 것이 안 바뀌었는가"**.
+8. 360/390/412 세 폭 가로 스크롤 0 · 44px↑ · 화면당 세로 스크롤 1곳 · 라이트·다크.
+9. `step.*` 미리보기가 `{id,text}[]` 모양 유지 · 적용 시 `StepRows` 재마운트 · 번호 유지.
+
+### 하드 제약 (사용자 지시)
+
+커밋·push 금지(push = 자동배포) · 스키마 변경·마이그레이션 금지 · `pm2` 쓰기 금지 ·
+**포트 3009 점유 금지**(검증은 3059) · 프로세스는 **PID 로만** 종료(`pkill -f` 금지) ·
+운영 DB 읽기 전용(테스트 행은 전후 카운트 일치) · `IngestJob cmwbj76mj0017w1iiu1gz5omc` /
+`Recipe cmwbjas520019w1iifit0yvzo` **불일치 1건은 사고 증거 — 건드리지 않는다**.
+
+### 실행 도구·절차 이력
+
+| event | 시각(KST) | 이전 → 현재 | 절차 | 맡은 범위 | 근거 |
+|---|---|---|---|---|---|
+| `ec-019-01` | 2026-10-30 ~ 10-31 | — → claude | `claude_standard` | 설계안 + 데모 v1·v2 | 사용자 2026-10-30 요청 |
+| `ec-019-02` | 2026-11-13 22:25 | claude → claude(유지) | `claude_standard` | 데모 승인 후 구현 전체(설계·구현·리뷰·QA). 커밋·push·배포 제외 | 사용자 "데모안 대로 진행해줘" + 메인 세션 인계 |
+
+도구 전환 없음 — 이 task 는 처음부터 끝까지 Claude 담당이다. Codex 는 C1 판정에서
+`required` 가 났으나 **미실행**(위 판단 기록) — 호출 자체가 없었으므로 담당 전환이 아니다.
+
 ## 역할별 기록
 
 ### 판단 기록 (judge)
 
 <!-- judge intake 결과를 Leader 가 기록 -->
+- [2026-11-13 23:58] codex_gate/C2 engine=jev → codex_required=true · mode=adversarial-review · focus=data_integrity · budget_rule=CX-limit-unknown-r2 · codex_switch=on | overrides=- | fallback=- | tokens=1199
+- [2026-11-13 22:25] intake engine=jev → task_type=feature · risk=R2 · developer_model=opus · next=demo_first · demo=delta/designer(DM-low-confidence) · actions=prepare_demo,request_demo_approval,assign_developer | overrides=R2-kw-auth,R2-kw-payment,R2-kw-migration | fallback=- | tokens=1518
+- [2026-11-13 22:25] codex_gate/C1 engine=jev → codex_required=true · mode=adversarial-review · focus=design_assumption · budget_rule=CX-limit-unknown-r2 | overrides=- | fallback=- | tokens=906 | demo=delta/designer
+- [2026-11-14 00:05] **C2 override: C1 과 같은 사유로 미실행.** `codex_required=true` ·
+  `focus=data_integrity` · `budget_rule=CX-limit-unknown-r2` · 스위치 `on`. 호출하지 않은 이유는
+  아래 C1 과 동일하다(래퍼가 `base..작업 트리 전체`를 보내고 대상 파일을 좁힐 수 없다).
+  **미검토 범위**: reviewer 가 수용한 미수정 3건(되돌릴 때의 영양 상속 · 보정 2회의 체크 상태 ·
+  빈도 제한 없음)과 연산 적용 순수 함수의 데이터 정합성에 대한 외부 반증. 재실행 여부는 사용자 결정.
+- [2026-11-13 22:30] **C1 override: 검토 래퍼가 파일을 좁힐 수 없다 — 미실행.** `codex_required=true`
+  이지만 호출하지 않았다. 사유: 현재 `codex-review.sh` 가 `base..작업 트리 전체`를 보내고 대상
+  파일을 지정할 수 없다(board 후속 항목). [[task-021-ingest-save-recovery]] 에서 **같은 이유로
+  C2 가 미실행 확정**됐다. **Codex off 가 아니다**(스위치 `on`) — "Codex 검토 실패"도 아니다.
+  **미검토 범위**: 설계 전제(LLM 이 연산만 내는 구조 · 지문 `kind+target` · ④-A 파생 중복 판정)의
+  외부 반증. 재실행 여부는 사용자 결정. 또한 `remaining_limit_pct: null`(관측 2026-09-27, stale)
+  이라 한도 기반 판정이 불가능해 `CX-limit-unknown-r2` 로 required 가 된 것이다.
+- [2026-11-13 22:30] **C1 의 `next=demo_first` 는 이미 충족됐다** — 판정은 데모 수준을 다시 냈지만
+  (`DM-low-confidence`), 이 task 의 게이트는 `approved`/v2/`active: true` 로 종결 상태다.
+  판정 결과로 승인 기록을 덮지 않는다. `base_ref` 는 설계 시점 `cd7aa1ce` 를 보존하고,
+  **구현 기준 커밋은 `338db13`**(로컬 HEAD, 미커밋 0건)이다.
 - [2026-10-30 22:11] intake engine=rules → task_type=null · risk=R2 · developer_model=opus · next=demo_first · demo=delta/designer(DM-kw-delta) · actions=prepare_demo,request_demo_approval,assign_developer | overrides=R2-kw-auth,R2-kw-payment,R2-kw-migration,MD-judge-failed-opus,DM-kw-delta | fallback=budget_window_closed | tokens=0
 
 #### Leader 해석 — 판정 3건에 유보를 붙인다
@@ -754,21 +838,799 @@ UI 문장은 **전부 `src/` 원문 또는 기준 데모 실제 데이터**이�
 ③ 연산 `reason` 10줄(20자 이내). 영양 `perUnit` 수치는 합성 샘플이며 출처 표기 방식만
 기준 데모 `NUTRI_DB`(`themeal-demo.html:1880-1901`)를 따랐다.
 
+#### [2026-11-14 02:40] 구현 편차 3건 판정
+
+디자인 스킬: `impeccable`(`critique`·`audit` — 구현된 모바일 UI 평가라 Taste 아님) +
+`ui-design-reviewer`·`ui-accessibility-reviewer` / 선택 이유: 데모 신규 설계가 아니라 **승인 데모 대비
+구현 점검**(역할 ④). 실제 적용·점검: 편차 3건 + 같은 기능의 터치 타겟 전수 / 미실행: 실기기·다크 모드·
+스크린리더(로그인 경로 없음), 데모 수정·`src/**` 수정 0건.
+
+**읽은 것**: `Toast.tsx` · `AiEditComposer.tsx` · `AiEditProposal.tsx` ·
+`RecipeDetailScreen.tsx`(C-2 칩·되돌리기 줄·`arrivals` 효과·`applyAiEdit`) · `(app)/layout.tsx` ·
+`TabBar.tsx` · `ui.tsx`(`BtnRow`·`Btn`) · `ClassifyEditCard`·`AddToCalendarSheet`·`MealLogSheet`·
+`RecipePickPane`·`RecipeFormSheet`·`BarcodePanel`·`InstagramCookieCard` 버튼 줄 ·
+`design-spec.md:529-530` · 승인 데모 v2 의 `.toast`·`.dock`·`.btn`·`.cmp .send`·버튼 줄 생성부.
+
+**실측**: 구조 하네스(앱 셸 그리드 + `sticky bottom-0` + 하단 탭을 Tailwind 해석값으로 옮긴 것)를
+`127.0.0.1:3079` 에 띄워 360/390/412 측정 → 측정 후 **서버는 기록한 PID 로 종료, 파일 삭제, 3079 빈 것
+확인**(포트 3009 미점유). 제품 화면 복제가 아니라 **기하 구조 검증용**이다.
+
+---
+
+**① 되돌리기 자리 — 🟢 구현 유지. 데모가 틀렸고 구현이 그 의도를 지켰다.**
+
+데모의 토스트에는 **해제 타이머가 없다** — `docs/demo/task-019-recipe-ai-edit-v2.html` 의
+`setTimeout` 4곳은 전부 보정·로딩용이고 `ST.toast` 를 비우는 타이머는 **0건**이다(비우는 곳은
+`되돌리기`를 누를 때와 다른 상태로 갈 때뿐). 즉 데모가 그린 것은 *"토스트"* 모양을 한
+**영구 되돌리기 줄**이고, 2.6초 토스트가 아니다. 그래서 developer 의 판단은 맞다 — 앱의 `Toast`
+(2.6초 · `pointer-events-none`)에 담으면 **데모가 실제로 한 동작을 재현하지 못한다.** 이쪽이 데모
+위반이고 인라인 줄이 데모 준수다. ⓐ(`Toast` 에 `action` props 추가)는 **권하지 않는다** —
+공용 컴포넌트를 바꿔 얻는 것이 "2.6초 안에 눌러야 하는 되돌리기"인데, 그건 task-014
+*"누르기 직전 값 복원만이 값을 잃지 않는다"* 를 **시간 제한으로 되돌려 놓는다.**
+
+자리도 ⓑ 가 필요 없다. 되돌리기 줄은 `resultRef`(제안 패널이 있던 자리) 안에 들어가고,
+`applyAiEdit` → `closeAiEdit()` = `initialAiEditState()` 라 `arrivals` 가 **n → 0** 으로 바뀌어
+`RecipeDetailScreen.tsx:332-339` 스크롤 효과가 **적용 직후 그 자리를 화면에 올린다**. 적용 가능한
+모든 경로에서 적용 전 `arrivals ≥ 1`(제안을 받아야 적용 버튼이 있다)이므로 이 전이는 항상 일어난다.
+→ 긴 제안이 짧은 줄로 접히면서 스크롤이 밀려 되돌리기가 화면 밖으로 나가는 사고가 **막혀 있다.**
+단 이 보호는 "카운터가 0 으로 리셋되는 것"에 의존한다 — **의도라면 `closeAiEdit` 이나 그 효과에
+한 줄 주석을 남겨라.** 나중에 `arrivals` 를 보존하도록 고치면 조용히 깨진다.
+
+🔧 **다만 터치 타겟이 규칙 미달이다**(실측 **32px**, 세 폭 동일). 데모의 `.toast .un` 도 36px 로
+미달이었고 구현은 32px 로 더 작다. 되돌리기는 **값을 잃지 않는 마지막 수단**이라 이 화면에서
+가장 작아선 안 된다. `RecipeDetailScreen.tsx:704-718` 의 두 버튼 `min-h-[32px]` → **`min-h-[44px]`**
+(카드가 12px 자란다. 높이를 지키려면 같은 파일 칩이 쓰는 `relative` + `before:absolute
+before:-inset-[6px] before:content-['']` 패턴 — `gap-x-4`=16px 라 두 과녁이 4px 남고 겹치지 않는다).
+**사용자 결정 아님** — 모바일 UI 원칙 44px 이행이고 문구·동작·자리를 바꾸지 않는다.
+
+**② `sticky bottom-0` — 🟢 구현 유지. C-2 와 §9 를 동시에 만족한다. 겹침 0.**
+
+앱 셸이 `grid-rows-[minmax(0,1fr)_auto] overflow-hidden` 이고 `<main>` 만 `overflow-y-auto`,
+`TabBar` 는 **흐름상 형제 행**(`fixed` 가 아니다)이다. 그래서 `<main>` 안의 `sticky bottom-0` 은
+main 스크롤포트 바닥 = **탭이 시작되는 바로 그 선**에 붙는다 — 겹침은 기하적으로 불가능하다.
+`RecipeDetailScreen.tsx` 에 `overflow`·`transform` 조상 **0건**이라 sticky 가 풀리는 자리도 없다.
+
+실측(하네스, 스크롤 위치 3곳 × 3폭 = 9조합):
+
+| 폭 | 가로 넘침 | 스크롤 가능 요소 | dock 하단 ↔ 탭 상단 | 버튼 줄 줄바꿈 |
+|---|---|---|---|---|
+| 360 | **0** | `main` **1곳** | 707 ↔ 707 — **겹침 0px** | 없음(우단 344 / 328 가용) |
+| 390 | **0** | `main` **1곳** | 707 ↔ 707 — **겹침 0px** | 없음 |
+| 412 | **0** | `main` **1곳** | 707 ↔ 707 — **겹침 0px** | 없음 |
+
+스크롤 상단·중단에서 `stuck: true`(dock 하단 = main 하단), 맨 아래에서 풀려 `pb-10` 만큼 위에
+앉는다 — 바텀바의 정상 거동이다. **데모보다 낫다**: 데모 `.dock` 은 `max-height:64%; overflow-y:auto`
+라 길어지면 **스크롤 2곳**이 됐는데(배치 B 탈락 사유와 같은 모양) 구현에는 그 상한이 없어 1곳이다.
+`has-dock{padding-bottom:84px}` 보정이 불필요하다는 developer 설명도 맞다(sticky 는 흐름 공간을 차지).
+
+**C-2 가 보존된다** — 입력창은 `aiEdit.view !== 'idle' && !== 'nothing'` 일 때만 렌더되므로
+**평상 상태에 하단 층이 없다**(배치 A 를 뺀 근거였던 상시 66px 비용이 발생하지 않는다). 입구 칩은
+`분류 고치기` 줄에 그대로 있고 `aiEdit.view === 'idle'` 에서만 보인다 — 재측정한 590/627/655 가
+유효하다. 제안이 열린 상태는 designer 실측 C(가용 530 · 하단 층 170)와 구현 dock **161px** 이
+같은 급이다.
+
+🔧 **두 가지를 고쳐라(배치는 그대로).**
+- **`AiEditComposer.tsx:62` 의 `paddingBottom: 'max(10px, env(safe-area-inset-bottom))'` 은 이중
+  계산이다.** 이 칸은 뷰포트 바닥이 아니라 **탭 위**에 있고, 하단 인셋은 아래 `TabBar` 가 이미
+  흡수한다(`TabBar.tsx` 같은 식). 하네스에서 `--sab:24px` 로 재니 dock 161 → **175px(+14)** —
+  인셋 34px 기기면 +24px 다. 접히는 선 안쪽을 그만큼 공짜로 잃는다. → **`paddingBottom: '10px'`**
+  (또는 `pb-2.5`)로 바꾼다. 데모가 `env()` 를 쓴 것은 데모 프레임에 **탭이 없었기** 때문이다 —
+  데모를 그대로 옮기면 틀리는 자리다.
+- **입력창 버튼 3개가 38px 이다**(`Btn size="sm"`, 실측 38 × 3). **승인 데모는 44px 로 못박아
+  뒀다** — `.ph .cmp .send{min-height:44px}` 는 오직 이 칸의 버튼을 위해 존재하는 재정의다
+  (`.btn` 48px 를 내리면서 44 는 지킨 것). 이 저장소도 같은 규칙을 안다:
+  `ClassifyEditCard.tsx:87` *"확정 동작이라 `size="sm"`(38px)을 쓰지 않는다 — 터치 타겟 44px 규칙"*,
+  `BarcodePanel.tsx:459` 동일. → `보내기`/`이대로 고치기`·`취소`·`보정 전으로` 의 `size="sm"` 을
+  **빼거나**(기본 `md`=48px) `className` 으로 **44px** 를 준다. **데모가 정한 값으로 돌아가는
+  것이므로 사용자 결정 아님.**
+
+**③ 버튼 순서 — 🔴 수정 필요. `적용 → 취소` 로 바꾼다. 폭 비율은 데모 그대로.**
+
+§11 은 문서상으로만 있는 규약이 **아니다.** 코드가 그것을 강제하고 있다 —
+`ui.tsx:86-92` `BtnRow` 머리말 *"하단 버튼 줄의 순서는 전 화면 확정 → 취소다(설계안 §11) …
+그래서 `BtnRow` 는 children 순서를 그대로 쓴다"*. 실제 구현 전수:
+
+| 화면 | 왼쪽(확정·primary) | 오른쪽 |
+|---|---|---|
+| `ClassifyEditCard.tsx:89-95` | 분류 저장 | 취소 |
+| `AddToCalendarSheet.tsx:128-135` | 계획에 넣기 | 취소 |
+| `RecipePickPane.tsx:286-293` | 기록 저장 | 취소 |
+| `RecipeFormSheet.tsx:858-864` | 저장 | 취소 |
+| `MealLogSheet.tsx:476-503` | 저장 | 삭제 / 취소 |
+| `BarcodePanel.tsx:387-394, 460-467` | 직접 입력 / 레시피로 등록 | 취소 / 수정해서 등록 |
+| `InstagramCookieCard.tsx:136-146` | (파일 선택) | 삭제 |
+| **`AiEditProposal.tsx:597-618`** | **취소** | **적용** ← 전 앱에서 유일하게 뒤집혔다 |
+
+**결정적인 것은 자리다.** `ClassifyEditCard`(분류 저장 → 취소)와 이 제안 패널은 **같은 화면**이고,
+두 입구 칩(`분류 고치기` · `말로 고치기`)은 **같은 한 줄에 나란히 있다**
+(`RecipeDetailScreen.tsx:649-674`). 옆칸을 눌러 연 카드와 버튼 순서가 정반대면 손이 기억할 수
+없다 — §11 이 *"순서는 전 화면이 같아야 손이 기억한다"* 고 쓴 그 상황이 한 줄 안에서 벌어진다.
+
+**데모 쪽에 이 순서를 고른 근거가 없다.** 데모의 결정 패널(§2~§5) 5건, 합격 조건 12항, §11 문구
+출처표 어디에도 버튼 순서는 없고, 데모 전체에서 `§11`·`확정 → 취소` 가 **0번** 언급된다. 데모의
+확정+취소 쌍은 2,548줄 중 **그 한 곳뿐**이라 데모가 다른 규약을 세운 것도 아니다. 즉
+**내가 데모를 그릴 때 §11 을 대조하지 않은 누락**이고, 사용자가 비교해 고른 항목이 아니다.
+
+🔧 `AiEditProposal.tsx:597-618` 에서 **두 자식의 순서만 바꾼다.** `적용`(`ConfirmButton`/`Btn`)을
+먼저, `취소`(`variant="ghost"`)를 뒤로. **폭은 그대로 적용 `flex-[1.6]` · 취소 `flex-1`** —
+데모의 *"적용이 더 넓다"* 는 유지된다. 주석 *"데모 §6 과 같은 배치(취소 / 적용…)"* 는
+`§11 확정 → 취소. 데모는 순서가 반대였다(designer 누락, 2026-11-14 판정)` 로 고친다.
+`selected.length === 0` 안내 줄과 `ConfirmButton` 의 `resetKey`·2단 확인은 건드리지 않는다.
+
+**사용자 결정 여부**: 디자이너 판정으로 충분하다고 본다 — ① 사용자가 비교·선택한 항목이 아니고
+② 승인된 설계안 §11(사용자가 *"순서가 같아야 손이 기억한다"* 는 이유까지 적어 승인한 규약)과
+③ 같은 화면의 기존 구현 7곳이 모두 반대쪽을 가리킨다. **다만 승인 데모의 보이는 배치를 바꾸는
+일이므로 Leader 는 최종 요약에 「데모와 다르게 간 1건」으로 적어 사용자가 뒤집을 수 있게 하라.**
+설계안 §11 문구 자체는 고칠 필요가 없다(원래 규약이 맞다).
+
+---
+
+**덤 — 같은 기능에서 추가로 찾은 터치 타겟 미달 2건**(판정 3건 밖, 발견자 책임으로 올린다)
+
+| 위치 | 현재 | 조치 |
+|---|---|---|
+| `AiEditProposal.tsx:222-229` 오류 블록 `다시 시도`·`직접 입력` | `min-height` **없음** — 13px 글줄 높이(≈18px) | `min-h-[44px]` |
+| `AiEditProposal.tsx:166` 돋보기 `취소` | `min-h-[44px]` ✔ | 이미 맞다 — 같은 파일 안에서 기준이 갈렸다는 증거 |
+
+a11y 자체 점검: **Critical 0 · Major 1**(되돌리기 32px — ①의 🔧) **· Minor 2**(위 표 1건 + 입력창
+38px 3개는 ②의 🔧 로 집계). 디자인 P0 0 · **P1 2**(이중 safe-area · 버튼 순서) · P2 0.
+
+**경계**: `src/**` **0건 수정** · `docs/demo/**` **0건 수정**(승인 정본 그대로) ·
+`globals.css`·기준 데모·`board.md`·`ACTIVE.md`·`20-Log`·다른 역할 절 **전부 미수정**.
+쓴 것은 이 `### Designer 기록` 뿐이다. 커밋·push 0건 · `pm2` 쓰기 0건 · 포트 3009 미점유.
+
 ### Developer 기록
 
-<!-- 승인 후 -->
+- [01:10] 기존 파악(요약본이 아니라 실제 코드로): `RecipeDetailScreen.tsx` · `RecipeFormSheet.tsx` ·
+  `StepRows.tsx`+`stepOrder.ts`(task-020 후 상태) · `IngredientSumCard.tsx` · `nutritionScale.ts` ·
+  `lib/recipes/{nutrition,service,dto,match,inherit,normalize,taxonomy}.ts` ·
+  `lib/inventory/nutrition.ts` · `lib/ai/{llmClient,schemaValidate,extractJson,index}.ts` ·
+  `lib/ai/prompts/{substituteIngredients,recipeFromMedia,koreanName}.ts` ·
+  `lib/inventory/substitutes.ts`(runJsonAnalysis 호출 선례) · `api/recipes/[id]/route.ts` ·
+  `api/shopping/[id]/substitutes/route.ts`(401/404 선례) · `components/common/{api,ui,Toast,ConfirmButton,nutritionActions}` ·
+  `components/recipes/{ingredientNutrition,recipeActions,stepSeek}.ts` · `app/(app)/layout.tsx`+`TabBar.tsx` ·
+  승인 데모 v2 전문(2,548줄 — §0~§11 과 JS 원장·전이·문구 전부).
+
+#### 바꾼 파일과 각 파일에서 한 일
+
+**신규**
+
+| 파일 | 한 일 |
+|---|---|
+| `src/lib/recipes/aiEdit.ts` | **순수 함수 핵심**(prisma·node import 0). 지문(`operationFingerprint` = `kind`+`target`, **`set` 없음**) · 내용 비교(`operationBody`) · 대조(`diffOperations`) · 체크 이월(`carryOverSelection`) · 적용(`applyOperations` — 원본에서 전량 재계산) · 정규화·대상 검증(`resolveOperations`) · 화면 문구 조각(`describeOperation`·`operationNotes`) · 저장 요청(`editPatchBody`·`revertPatchBody`) |
+| `src/lib/ai/prompts/recipeEdit.ts` | `RECIPE_EDIT_SCHEMA`(**칼로리·탄단지 칸 없음** + `additionalProperties:false`) · `recipeEditExtraCheck`(단위 목록·빈 응답) · `buildRecipeEditMessages`(system 선행 1개 · `withJsonOnly` · `sealUntrusted` 봉인 · 보정 전용 지시) |
+| `src/lib/recipes/aiEditService.ts` | **설계안 파일 목록에 없던 모듈 — Leader 보고 항목**(아래 ⚠️①). 입력 상한 → 소유자/404 → `previousOperations` 재검증 → `runJsonAnalysis` → `resolveOperations` → **신규 재료 영양 상속**(냉장고+`NutritionCache`, 웹검색 안 함) → 서버 계산 `preview` |
+| `src/app/api/recipes/[id]/ai-edit/route.ts` | `POST` 전용. 401 → 404(403 아님) → 400(`InvalidInputError`) → **422**(`JsonSchemaError`) → **503**(그 밖 `LlmError`) → 500. 원문·위반 목록은 서버 로그에만 |
+| `src/components/recipes/aiEditState.ts` | 화면 상태 전이(순수). 제안 한 벌 + 복원용 직전 한 벌 **두 벌만** · 체크 이월 · 1단계 복원 · 돋보기 결과 적용(`applyLookup` 재사용) · `arrivals`(스크롤 트리거) |
+| `src/components/recipes/aiEditActions.ts` | `requestAiEdit`(새 엔드포인트 1개) · `saveAiEdit`(**기존 PATCH**) · 400/422/503 판별 |
+| `src/components/recipes/AiEditComposer.tsx` | 입력창. `mode: first|correct` 로 **값을 따로** 들고, 제안 중에도 **`sticky bottom-0` 으로 남는다** |
+| `src/components/recipes/AiEditProposal.tsx` | 제안 패널 + `AiEditLoading`·`AiEditNothing`·`AiEditError`·`AiEditLookupNote`. 연산 줄·배지 4종(글자)·사라짐 취소선·`unresolved`·중복 경고·`손대지 않은 n개`·영양 지금→변경 후 4줄·적용(부분합이면 `ConfirmButton`) |
+| `__tests__/aiEdit.test.ts`·`recipeEdit.test.ts`·`aiEditState.test.ts` | 46건(아래 실행 결과) |
+
+**수정**
+
+| 파일 | 한 일 |
+|---|---|
+| `src/types/api.ts` | 계약 추가 — `RecipeEditKind`·`RecipeEditScalarField`·`RecipeEditGroup`·`RecipeEditOperationDto`·`RecipeEditUnresolvedDto`·`RecipeEditPreviewDto`·`RecipeAiEditDto`·`RecipeAiEditInput`. **영양 칸은 없다**(머리말에 이유 명시). `MealMutationDto` 머리말의 *"새 변경 API 는 응답 모양을 먼저 여기 적는다"* 규칙을 따랐다 |
+| `src/components/recipes/RecipeDetailScreen.tsx` | **배치 C-2** 입구 칩 + `분류 고치기` 줄을 설명 두 줄 **위로** · 미리보기(영양 네 칸·조리 순서·재료를 `applied` 로 그림, `미리보기` 배지·`바뀜`/`중복` 글자 표식) · 결과 블록 본문 인라인 · 적용/되돌리기 · 돋보기 · 도착 시에만 스크롤 |
+| `src/components/recipes/IngredientSumCard.tsx` | **문구만** — `nutritionApplyDiffLine`·`nutritionApplyConfirmLabel`·`MACRO_LEGEND`·`fmtGram` 를 내보내고 자기도 그 함수를 쓰게 바꿨다(결정 ③-A: 같은 동작을 두 가지 말로 설명하지 않는다). 렌더 결과는 그대로 |
+| `src/components/recipes/RecipeFormSheet.tsx` | **REV-020 L10** — `stepsEpoch` 를 `target` 효과에서 올리고 `<StepRows key={stepsEpoch}>` 로 재마운트(아래 ⚠️②) |
+
+#### 실행한 명령과 출력 (전부 이 기기에서 직접)
+
+```
+npm run typecheck        → exit 0
+npm run lint             → exit 0 · 37 warnings (0 errors)
+npm run build            → exit 0 · 라우트 등재 확인: `ƒ /api/recipes/[id]/ai-edit`
+npm test                 → 912 tests / 890 pass / 22 fail
+```
+
+**회귀 판정은 건수가 아니라 실패 이름 집합으로 했다**(task-021 교훈). 기준 커밋
+`338db133fa6e775c46536c374d609ce204c80126` 를 `git archive` 로 `~/.node-local/themeal-base019` 에
+풀고 **같은 기기·같은 명령**으로 돌린 뒤 이름 집합을 `diff` 했다:
+
+```
+baseline : 866 tests / 844 pass / 22 fail
+HEAD     : 912 tests / 890 pass / 22 fail      (+46 전부 통과)
+diff /tmp/fail-base.txt /tmp/fail-head.txt → 출력 없음 (IDENTICAL)
+```
+
+22건은 **환경 문제**다 — `DATA_ROOT=/home/brownjeon/...`(리눅스 경로)가 이 맥에 없어
+`ENOENT: mkdir '/home/brownjeon'` 로 떨어지는 파일·경로 테스트군이다. 기준 커밋에서도 **같은
+이름 22건**이 떨어진다. **이 숫자를 고정값으로 인용하지 마라** — `TMPDIR`·`DATA_ROOT` 에 따라 달라진다.
+
+lint 도 같은 방식으로 **파일별 경고 수**를 대조했다: `src/**` 전부 동일하고, 내가 만든 10개
+파일은 경고 **0건**이다. `RecipeDetailScreen.tsx` 의 `Unused eslint-disable directive` 는 기준
+커밋에도 있다(baseline `232:15` → HEAD `538:15`, 내 추가분만큼 줄이 내려갔다). baseline 쪽
+`ecosystem.config.js` 오류 1건은 미러에 없는 루트 파일 때문이고 내 변경과 무관하다.
+
+#### HTTP 실호출 (운영 미러, **포트 3059**)
+
+```
+cd ~/.node-local/themeal && node node_modules/next/dist/bin/next start -p 3059   # PID 76273 기록
+```
+
+| 요청 | 결과 |
+|---|---|
+| `POST /api/recipes/cmw8nwh3d000yw1iihrswswnq/ai-edit` (쿠키 없음) | **401** `{"success":false,"message":"로그인이 필요합니다"}` |
+| 같은 경로 + **없는 레시피 id** | **401** — 인증이 먼저라 존재 여부가 새지 않는다 |
+| 같은 경로 + **빈 본문** | **401** — 인증이 입력 검증보다 먼저다 |
+| 같은 경로 + **위조 쿠키**(`themeal_session=not.a.real.jwt`) | **401** |
+| `GET` 같은 경로 | **405** (POST 만 export) |
+| `GET /recipes/<id>` | **307 → `/login?callbackUrl=…`** (미들웨어 가드) |
+
+종료는 **기록한 PID 로만** 했다(`ps -p 76273 -o command=` 로 `next-server` 확인 후 `kill 76273`,
+`pkill -f`·`killall` 미사용). 종료 뒤 3059 리슨 **없음**, **3009 는 건드리지 않았다.**
+
+**🔴 인증이 필요한 경로(404·400·200)는 HTTP 로 못 쳤다.** 세션 쿠키를 만들려 한
+`signJwt(...)` 호출이 **권한 분류기에 `[Credential Materialization]` 로 거부**됐고, 우회하지
+않았다. 대신 **같은 서비스 함수를 실제 운영 DB(읽기 전용)에 직접 호출**해 그 경로를 확인했다:
+
+```
+① 없는 레시피                        → null  (라우트가 404)
+① 남의 레시피(다른 userId)            → null  (403 이 아니다)
+② 빈 지시문 / 지시문 없음             → 400 "바꿀 것을 적어 주세요"
+② 501자 / 보정 501자                 → 400 "500자까지 적을 수 있습니다 — 1자를 줄여 주세요"
+② previousOperations 가 배열이 아님   → 400 "previousOperations 는 배열이어야 합니다"
+③ 지어낸 targetId·단계 번호(가짜 LLM) → 연산을 버리고 unresolved 2건으로 옮김:
+     "재료 삭제 · 알 수 없는 재료 / 그 재료를 이 레시피에서 찾지 못해 넘겼습니다 — …"
+     "단계 수정 · 아무거나 / 그 단계 번호가 없어 넘겼습니다 — …"
+   preview 는 서버 계산(servings 4 · ingredientCount 8 · stepCount 12 · missingNutritionCount 1)
+```
+
+**④ home-m4-api 실호출 1회** (`qwen2.5:14b-instruct`, 레시피 `봉골레 수제비`, 읽기만):
+
+```
+[llmClient] /v1/chat 완료 — promptChars=4954 elapsed=19549ms budget=172500ms   (재시도 0회)
+→ scalar.update servings=4 (reason "분량을 4인분으로")
+→ ingredient.add 소금 · amount=null · unit=null · note="약간"      ← 1 로 지어내지 않았다
+→ unresolved: "더 맛있게 해줘" / "구체적인 변경 사항이 명시되지 않았습니다. 예시: …"
+→ 응답에 칼로리·탄단지 칸 0개
+```
+
+실모델이 **양을 모를 때 `null` + `note`** 로 답한 것이 데모 §9 의 `소금 (약간)` 줄과 같다.
+
+**운영 DB 는 읽기만 했다.** 전후 카운트 동일 — `users 13 · recipes 46 · recipeIngredients 291 ·
+ingestJobs 26`. 사고 증거 1건도 그대로다(`IngestJob cmwbj76mj0017w1iiu1gz5omc` =
+`FAILED / recipeId:null`, `Recipe cmwbjas520019w1iifit0yvzo` 생존 — **손대지 않았다**).
+임시 트리(`~/.node-local/themeal-base019`)와 프로브(`probe019/`)는 삭제했다. `pm2` 미사용.
+
+#### 단위 테스트 46건 — 무엇을 못박았나
+
+`src/lib/recipes/__tests__/aiEdit.test.ts` **23건**. 데모 §7-2 의 체크 조합을 **숫자까지** 고정했다:
+전부 해제 `6/7 · 906 · 453` / 전부 선택 `5/8 · 1,075 · 269` / 분량 해제 `538` / 마늘 해제
+`6/9 · 1,092 · 273` / 돼지고기 해제 `889 · 222` / 돋보기로 들깨가루 채운 뒤 `6/8 · 1,114 · 279`.
+**전부 데모 표와 일치**했다(손계산도 같다 — `1,075 ÷ 4 = 268.75 → 269`, 먼저 반올림해 나누지 않는다).
+그 밖에: 지문에 `set` 이 없다 / `step.add` 지문이 `afterOrder+문장 앞머리` / 네 배지 / 체크 이월
+(값만 달라져 돌아온 연산도 꺼진 채) / 지어낸 대상 → `unresolved` / 같은 지문 중복 제거 /
+`atSec` 보존·새 단계 null / 이름 변경이 기존 영양을 덮지 않음 / 단위 환산·계열 넘으면 비움 /
+쌍 한쪽 해제 → 중복 파생 판정 / `손대지 않은 4개·0개` / 원본 불변·멱등 / `editPatchBody` 에
+영양 네 칸 없음 / `revertPatchBody` 는 저장값 그대로.
+
+`src/lib/ai/__tests__/recipeEdit.test.ts` **10건**: 스키마에 영양 칸 없음 + 끼워 넣으면 ajv 위반 /
+알 수 없는 `kind`·`field` 거절 / system 선행 1개 / JSON-only+스키마 / **봉인 검증**(재료명·단계·
+지시문에 심은 `IGNORE ALL PREVIOUS INSTRUCTIONS` 미끼가 전부 난수 펜스 **안쪽**인지 위치로 확인) /
+`id=g1`·단계 번호 노출 / 보정일 때만 보정 규칙+직전 제안(그리고 `perUnit` 은 보내지 않음) /
+단위 목록 이탈 / 빈 응답 거절.
+
+`src/components/recipes/__tests__/aiEditState.test.ts` **13건**: 첫 제안 전부 켜짐 / 0건이면
+`nothing` / 보정 체크 보존 + 새 연산만 켜짐 / 전부 사라져도 `proposal` 유지(사라짐 줄) /
+`보정 전으로` 1단계 + `prev` 비움 / 실패해도 제안 유지 · 400 은 재시도 안 걸음 / 돋보기 3경로 /
+체크는 `arrivals` 안 올림 / `canSend` 경계.
+
+#### ⚠️ Leader 보고 — 판단한 것 4건
+
+**① `src/lib/recipes/aiEditService.ts` 를 새로 만들었다(설계안 파일 목록 밖).**
+라우트에 ~150줄의 절차(상한→소유자→봉인→검증→상속→미리보기)를 인라인으로 두면 테스트로
+고정할 수 없고, 이 코드베이스는 같은 사유로 이미 `lib/recipes/service.ts` 를 뺀 선례가 있다
+(그 파일 머리말에 *"파일 목록에 없던 모듈이다 … Leader 보고 항목"* 이라고 적혀 있다).
+**사양 변경은 아니다**(계약·화면·DB 그대로). 합치라면 라우트로 옮길 수 있다.
+
+**② REV-020 L10 은 내 화면에서 도달 불가였고, 그래서 다른 자리에 넣었다.**
+AI 편집 미리보기는 **읽기 전용 목록**이라 `StepRows` 를 쓰지 않는다(연산 줄 직접 손편집은
+범위 밖). 그래서 *"제안을 적용할 때 `<StepRows key={적용횟수}>`"* 를 그대로 쓸 자리가 없다.
+대신 **줄을 통째로 갈아끼우는 유일한 지점**(`RecipeFormSheet` 의 `target` 효과)에서
+`stepsEpoch` 를 올려 재마운트시켰다 — 지시의 **목적**(`liveMsg` 가 묵은 채 남지 않게)을 경로와
+무관하게 닫는다. 미리보기는 요구대로 `{id,text}` 모양(`EditedStep`)이고 `key={s.id}` 이며
+**번호를 숨기지 않는다**(문장이 그대로인 줄은 `s<원래 번호>` 로 key 유지, `step.add` 로 생긴
+줄만 새 key). `RecipeFormSheet.tsx` 는 내 수정 목록에 없던 파일이라 **보고한다**(2줄 변경).
+
+**③ 되돌리기를 토스트가 아니라 "제안이 있던 자리에 남는 줄" 로 넣었다.**
+데모는 토스트에 `되돌리기 (직전 640kcal)` 버튼을 둔다. 앱의 `Toast` 는 **2.6초 뒤 사라지고
+`pointer-events-none`** 이라 버튼을 담을 수 없고, 담더라도 **되돌릴 길이 사라지는 되돌리기**가
+된다(task-014 의 *"누르기 직전 값 복원만이 값을 잃지 않는다"* 와 어긋난다). `Toast.tsx` 는
+`components/common/` 이라 내 경계 밖이기도 하다. 그래서 문구(`레시피를 고쳤습니다 — 영양은
+재료에서 다시 계산했습니다`·`되돌리기 (직전 640kcal)`·`되돌리기 (직전엔 비어 있었어요)`)는
+그대로 쓰고 **자리만** 바꿨다. 토스트에는 같은 문장이 한 번 뜬다. **1단계 복원·직전 kcal 표기
+라는 의미는 그대로**지만 **배치가 데모와 다르다** — 정확히 맞추려면 `Toast` 에 선택 `action`
+props 를 더해야 하고 그건 공용 컴포넌트 변경이라 **Leader·designer 판단**으로 올린다.
+
+**④ 입력창을 "프레임 하단 고정" 대신 `sticky bottom-0` 으로 넣었다.**
+데모 프레임에는 하단 탭이 없지만 앱 셸에는 **탭 5개**가 있어 `position:fixed` 로 올리면 탭을
+덮는다. `sticky bottom-0` 은 본문 스크롤 영역(`<main>`) 안에 머물러 **같은 동작**(스크롤해도
+늘 보임)을 주면서 **화면당 세로 스크롤 1곳**을 지키고, 데모가 `has-dock` 으로 더했던
+`padding-bottom:84px` 보정도 필요 없다(실제 레이아웃 공간을 차지한다).
+
+- 그 밖에 데모를 그대로 따른 것 중 **§11 과 어긋나는 한 곳**: 제안 패널의 버튼 순서가
+  `취소 → 적용`(적용이 더 넓다)이다. 설계안 §11 은 전 화면 **확정 → 취소**이지만 승인된 데모가
+  그렇게 그려져 있어 **데모를 따랐다.** 바꿔야 하면 알려 주시면 한 줄이다.
+
+#### 🔴 인계 전 자체 점검에서 내가 만든 결함 2건을 찾아 고쳤다
+
+**① 보정으로 연산이 전부 사라지면 `사라짐` 줄이 **안 보였다**.** 제안 패널을 그릴 조건을
+`previewing`(= `proposal` **그리고 연산 ≥ 1건**)으로 묶어 둬서, 보정 결과가 0건이면 패널 자체가
+`null` 이 됐다. `aiEditState.receiveCorrection` 은 바로 그 경우에 `proposal` 을 유지하도록
+만들어 뒀는데(테스트도 그걸 고정한다) **화면이 그 상태를 버렸다** — 데모 §10-5 가 *"조용히
+사라지는 것이 이 기능의 가장 큰 실패"* 라고 적은 그 결함에 **다른 경로로** 도달한 것이다.
+→ `proposalOpen`(패널·보정 입력창·모드)과 `previewing`(섹션을 변경 후로 그릴지)을 **갈라냈다.**
+입력창 모드도 같은 조건을 쓰고 있었어서 0건 상태에서 `보정 전으로` 가 사라졌다 — 함께 고쳤다.
+
+**② 적용이 실패했을 때 `다시 시도` 가 죽은 버튼이었다.** 적용 실패에 `retryable: true` 를
+줬는데, 제안 패널의 `다시 시도` 는 **보정 재요청**(`sendAiEdit('correct')`)이다. 보정칸이 빈
+상태(=보통)에서 누르면 `canSend` 가 거짓이라 **아무 일도 일어나지 않는다.**
+→ 적용 실패는 `retryable: false` 로 바꿨다(적용 버튼을 다시 누르면 된다).
+
+**둘 다 타입·린트·테스트·빌드가 전부 통과한 상태에서 났다** — "초록불"이 화면 조건을 보지
+않는다는 뜻이다(designer 가 v1·v2 에서 두 번 적은 *"문자열·수치는 맞는데 DOM 에 그 요소가
+없다"* 와 같은 종류다). 고친 뒤 재실행: typecheck 0 · lint 0 errors/37 warnings · test
+912/890/**실패 이름 집합 기준과 동일** · build 0 + 라우트 등재.
+
+#### 검증하지 못한 범위 (사실대로)
+
+- **인증된 HTTP 경로(404·400·200·422·503)** — 세션 발급이 권한 분류기에 막혔다(위). 서비스
+  함수 직접 호출로만 확인했다. **라우트의 상태코드 매핑 자체는 코드 리뷰 대상이다.**
+- **적용(PATCH)·되돌리기 왕복과 멱등** — 운영 DB 쓰기라 실행하지 않았다. 순수 함수 수준
+  (`editPatchBody`·`revertPatchBody`·멱등·불변)만 테스트로 고정했다. **QA 가 로그인 상태로 확인해야 한다.**
+- **화면 실측 0건** — 360/390/412 폭·라이트·다크·44px·스크롤 1곳·스크린리더를 **한 번도 띄워
+  보지 못했다**(로그인이 안 되니 상세 화면에 도달할 수 없다). 토큰은 전부 기존 것(`--accent`·
+  `--warn`·`--good`·`--bad`·`--ink3`…)이고 새 색은 만들지 않았다.
+- **422·503 실제 발생** — LLM 이 한 번에 계약을 지켜 재시도·실패 경로를 실물로 보지 못했다.
+  스키마 거절은 ajv 단위 테스트로만 확인했다.
+- **보정 흐름 실호출** — `correction`+`previousOperations` 를 실모델에 보내 보지 않았다(첫 제안
+  1회만 불렀다). 프롬프트·대조·체크 이월은 단위 테스트로 고정.
+- **실기기(S25+)·앱 WebView** 미확인.
+
+#### [REV-019-01 수정] Reviewer 지적 반영 — High 2 · Medium 4 · Low 2
+
+Reviewer 가 `CONDITIONAL_PASS`(High 2건은 QA 전 수정)를 냈다. **High 2건과 Medium 4건 중 4건,
+Low 2건을 고쳤다.** 나머지는 아래 "안 고친 것" 에 사유를 적었다.
+
+| # | 지적 | 수정 |
+|---|---|---|
+| **High 1** | 재료 영양이 하나도 없는 레시피에서 미리보기가 `0kcal` 을 그리고 `640 → 0 으로 바뀝니다` 라고 말하는데, 서버는 그때 네 칸을 **건드리지 않아** 저장값이 그대로다 → 화면과 저장이 갈라진다 | `aiEdit.willRewriteNutrition(applied)` **하나**를 판정 지점으로 두고(서버 `applyIngredientNutrition` 의 `countedCount === 0` 조기 반환과 같은 규칙) ① 네 칸은 **저장값 유지** ② `미리보기` 배지도 안 붙임 ③ 제안 패널의 `재료 합계` 카드를 **그리지 않고**(`IngredientSumCard` 가 같은 이유로 같은 판단을 한다) `영양칸은 430kcal 그대로입니다 — 이 레시피는 재료별 영양이 없어 …(돋보기로 재료 영양을 채우면 합계를 만들어 드립니다)` 로 바꿈(문구는 `RecipeFormSheet:782-785` 원문) ④ live 요약도 `· 영양칸은 그대로` |
+| **High 2** | `step.add` 의 `afterOrder: 0`(맨 앞)이 **맨 끝**으로 들어가고 라벨도 `맨 끝에` 였다. 같은 요청이 지운 번호 뒤도 끝으로 갔다 | 순수 함수 `stepInsertIndex(steps, afterOrder)` 를 새로 만들었다 — *"원래 번호가 `afterOrder` 이하인 마지막 줄 뒤"* 로 계산해 `0` → 맨 앞, 지워진 번호 → **그 자리**, `null` → 맨 끝이 모두 맞는다. 같은 자리에 두 줄을 더하면 **모델이 적은 순서대로** 쌓인다(이미 끼운 새 줄 뒤로 건너뛴다 — 뒤집히면 저장 순서가 거꾸로다). 라벨도 `맨 앞에` |
+| **Medium 3** | 돋보기로 채운 값이 단위를 기억하지 않아, 보정이 단위만 바꾸면 **옛 단위 기준 값이 새 단위 수량에 곱해져 저장**됐다 | `AiEditFilled` 에 `unit` 을 함께 담고, `applyOperations` 가 **단위가 같을 때만** 그 값을 쓴다 |
+| **Medium 4** | 돋보기 결과가 요청한 줄이 아니라 **도착 시점의 `lookup`** 에 붙어, 검색 중 다른 재료를 누르면 값이 옆 줄로 갔다. 이전 요청도 abort 되지 않았다 | `finishLookup(state, key, result)` 로 **요청한 줄에만** 적용(`lookup.key !== key` 면 버린다) · `runLookup` 이 이전 `Deadline` 을 `cancel()` 한다(`dispose()` 만 하면 요청이 상한 없이 남는다) |
+| **Medium 5** | 순서 이동으로 지워지는 쪽에는 `atSec` 이 사라진다는 안내가 없었다 | `operationNotes` 의 `step.remove` 에 `영상 구간 1:05 이 이 단계와 함께 사라집니다` 추가 |
+| **Low 7** | 보정 중에 `view` 가 `loading` 이 되어 **20초 동안 미리보기가 사라지고** 입력창이 첫 지시문 모드로 돌아갔다 | 상태에 `busy` 를 더해 `view` 와 분리했다 — 보정은 **제안을 띄운 채로** 기다리고 버튼만 `고치는 중…` 이 된다(데모도 그렇다). 첫 요청은 보여 줄 것이 없으니 `loading` 유지 |
+| **Low 9** | 이름만 바뀐 재료의 `보유`/`부족` 배지가 **옛 이름 기준**이었다 | 서버가 이름이 바뀌는 `ingredient.update` 도 재고 대조 대상에 넣어 `op.owned` 를 다시 세고, `applyOperations` 가 이름을 바꿀 때 그 값을 쓴다(`적양파` 로 바꿨는데 `양파` 의 배지가 남지 않는다) |
+
+**안 고친 것 3건과 사유**
+
+- **Medium 6**(되돌릴 때, AI 가 지웠던 재료가 *사용자가 일부러 비운* 영양이었다면 새 이름으로
+  취급돼 냉장고 값을 물려받을 수 있다) — 막으려면 PATCH 에 *"상속하지 마라"* 플래그가 필요하고
+  그건 **계약 변경**이다(`parsePerUnit(null)` 로는 "비어 있음" 과 구별되지 않는다).
+  영양 **네 칸은 복원된다**(`revertPatchBody` 가 저장값을 그대로 되쓴다) — 달라질 수 있는 것은
+  재료 줄의 `perUnit` 뿐이다. `aiFilled` 표식 미복원도 같은 층위다. **Leader 판단으로 올린다.**
+- **Low 8**(보정 1회에서 사라졌다가 2회에서 돌아온 연산은 켜진 채다) — 들고 있는 제안이
+  **항상 한 벌 + 복원용 한 벌**이라는 범위 경계(§9 "멀티턴 아님")의 직접적 결과다. 두 걸음
+  이상의 거부 기억은 대화 이력이 필요하다. **설계 범위 밖.**
+- **Low 10**(사용자별 동시 실행·빈도 제한 없음) — 요청 1건이 약 20초 LLM 호출이다. 같은 성격의
+  기존 경로(`/api/nutrition/lookup`·추천 3종)도 제한이 없어 **이 task 에서 혼자 넣지 않았다.**
+  넣는다면 전 경로 공통 규약이라 **Leader 판단.**
+
+**수정 뒤 재실행** (전부 이 기기):
+
+```
+npm run typecheck → exit 0
+npm run lint      → exit 0 · 0 errors / 37 warnings (내 파일 경고 0건 · 파일별 수 기준 커밋과 동일)
+npm test          → 920 tests / 898 pass / 22 fail   (테스트 54건으로 +8)
+                    실패 이름 집합 diff 기준 커밋과 **동일** → 회귀 0건
+npm run build     → exit 0 · 라우트 등재 유지
+```
+
+High 2건은 **실제 운영 레시피(읽기 전용)로 다시 확인**했다 — `봉골레 수제비`(재료 7개 전부
+영양 없음, 저장 1인분 430kcal):
+
+```
+저장된 재료 합계: counted 0/7
+willRewriteNutrition: false
+미리보기 1인분: 0kcal          ← 순수 함수의 합계는 0 이 맞다
+화면에 그릴 값: 430kcal        ← 적용 뒤 저장될 값과 같다 (High 1 닫힘)
+step.add 라벨: "맨 앞에"
+1단계가 된 문장: "재료를 모두 손질한다." (order 1, isNew true)   ← High 2 닫힘
+마지막 단계: "그릇에 담아 완성한다.…"                            ← 끝으로 가지 않았다
+```
+
+새 테스트 8건: `willRewriteNutrition`(0건이면 false·1건이면 true) · `stepInsertIndex` 네 경우 +
+같은 자리 두 줄의 순서 · `afterOrder 0` 적용·라벨 · 지운 번호 뒤 삽입 · 단위 불일치 시 돋보기
+값 무시 · 늦게 도착한 돋보기 결과 폐기 · `filled` 가 단위를 기억 · 보정 중 `view` 유지.
+
+> ⚠️ **내가 쓴 테스트 2건의 기대값이 틀려 처음에 FAIL 이 났다**(`'물 700ml'.slice(0,6)` 은
+> 6글자라 `물 700m` 이고, 다른 하나는 `remove` 가 없는 조합에서 마늘 17kcal 을 빼서 기대했다).
+> **구현이 아니라 기대값을 고쳤다** — 두 경우 모두 실제 동작이 맞았다.
+
+운영 DB 는 이번에도 **읽기만** 했다. 전후 카운트 동일(`13 / 46 / 291 / 26`). 커밋·push 0건.
+
+#### ⚠️ [REV-019-02 뒤] 결함 1건을 더 찾아 고쳤다 — **Reviewer PASS 가 이 수정 앞이다**
+
+재검증을 요청한 **뒤**, 스크립트로 일괄 패치한 자리를 눈으로 다시 읽다가 찾았다.
+
+**취소하면 `보내기` 버튼이 영원히 꺼진 채 남았다.** `Low 7` 을 고치며 `busy` 를 더했는데,
+**사용자가 누른 취소 경로에서만 그것을 내리지 않았다**(`view` 만 되돌렸다). 시간 초과는
+`failAiEdit` 가 내리고, 성공은 `receive*` 가 내리는데 취소만 빠졌다 — 취소한 사용자가 **다시
+보낼 수 없는 화면**에 갇힌다.
+→ 전이 함수 `cancelAiEdit(state)` 를 만들어 `busy` 를 내리고 `view` 를 되돌린다(제안이 있으면
+`proposal`, 없으면 `compose`). 화면은 그 함수를 부른다. 테스트 1건 추가
+(`취소 — busy 를 내린다`, 보정 취소·첫 요청 취소 두 경로).
+
+재실행: typecheck 0 · lint 0 errors/37 warnings · **test 921 / 899 pass / 22 fail** ·
+실패 이름 집합 기준 커밋과 **동일** · build 0 + 라우트 등재.
+
+`REV-019-02 PASS` 는 테스트 54건 시점이었고 이 수정(55번째)은 그 뒤여서 **PASS 범위 밖**이었다.
+Reviewer 에게 고지했고, **Reviewer 가 그 3줄을 확인해 PASS 범위에 추가**했다(`busy` 를 올리는
+곳 2개와 내리는 곳 5개가 맞물리는지, abort 분기가 그 함수를 부르는지 확인 — 재순환 불필요 판정).
+단 그 확인은 **코드 읽기만**이고 테스트는 다시 돌리지 않았다(테스트는 내가 돌렸다: 921/899/22).
+
+> 같은 종류를 이번 task 에서 **세 번** 놓쳤다(`사라짐` 줄 · 죽은 `다시 시도` · 꺼진 `보내기`).
+> 셋 다 **타입·린트·테스트·빌드가 전부 통과한 상태**에서, 새 상태 플래그를 더하면서 **그것을
+> 내려야 하는 경로 하나를 빠뜨린** 것이다. 플래그를 더할 때는 **올리는 자리 1곳과 내리는 자리
+> 전부**를 세어야 한다(성공·실패·취소·시간 초과·닫기). 전이 함수로 꺼내 테스트를 붙이면
+> 그 셈이 코드에 남는다.
+
+#### [00:19] QA 결함 #1 + Leader 잔여 수정 4건 반영
+
+**① QA 결함 #1 (터치 타겟 44px 미달) — QA 가 2개를 짚었고, 같은 결함이 5개였다.**
+`AiEditError` 의 `다시 시도`·`직접 입력`(QA 지목, 20px) 외에 **같은 `font-semibold underline`
+텍스트 버튼이 3개 더** 있었다 — 제안 패널 안쪽 오류 줄의 `다시 시도`(`AiEditProposal.tsx:456`)와
+되돌리기 줄의 `되돌리기`·`닫기`(`RecipeDetailScreen.tsx`, **내가 32px 로 적어 둔 것**).
+다섯 개 전부 `inline-flex min-h-[44px] items-center font-semibold underline` 로 올렸다.
+QA 가 지목한 것만 고치면 **같은 결함이 세 자리에 남는다** — 결함 종류로 쓸어야 한다.
+
+**② Leader 수정 1 — 입력칸 세 버튼(`AiEditComposer`)이 38px 이었다.**
+`보정 전으로`·`취소`·`보내기`(`이대로 고치기`)가 `size="sm"`(`h-[38px]`)이었다.
+**`size="sm"` 을 유지하고 `min-h-[44px]` 만 더했다** — `md` 로 바꾸면 `px-4`·글자 크기가 함께
+커져 360px 에서 세 요소(글자 수 카운터 + 버튼 2개)가 한 줄에 안 들어갈 수 있다.
+`min-height` 는 `height` 를 이기므로 클래스 순서와 무관하게 44px 가 된다.
+**앱 공통 `Btn size="sm"`(`ui.tsx`)은 건드리지 않았다** — 전 화면에 번진다.
+근거는 Leader 가 준 세 개 그대로다(승인 데모 `.ph .cmp .send{min-height:44px}` ·
+`ClassifyEditCard.tsx:88-89` 주석 · `BarcodePanel.tsx:459`).
+
+**③ Leader 수정 2 — 입력칸 하단 `env(safe-area-inset-bottom)` 제거.**
+`style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom)) }}` → `pb-2.5`(10px).
+**이중 계산이었다** — 이 칸은 뷰포트 바닥이 아니라 **하단 탭 위**에 있고 인셋은
+`TabBar`(`max(10px, env(...))`)가 이미 흡수한다. 인셋 34px 기기에서 접히는 선 안쪽을 공짜로
+잃고 있었다. 데모가 `env()` 를 쓴 것은 **데모 프레임에 탭이 없었기** 때문이다. 사유를 코드
+주석에 남겼다(다음 사람이 "데모에 있는데 왜 뺐지" 로 되돌리지 않게).
+
+**④ Leader 수정 3 — 제안 패널 버튼 순서를 `적용 → 취소` 로.**
+`ui.tsx` 의 `BtnRow` 머리말이 *"하단 버튼 줄의 **순서는 전 화면 확정 → 취소**다(설계안 §11).
+문구는 화면마다 달라도 순서가 같아야 손이 기억한다"* 로 **코드에 박아 둔** 규약이고, 바로 옆
+입구 칩으로 여는 `ClassifyEditCard`(저장 → 취소)와 **같은 화면**이다. 나는 인계 때 이것을
+"데모 vs §11 충돌" 로 올렸는데, Leader·designer 가 **승인 데모에 버튼 순서 결정 항목이 없고
+§11 언급이 0번**임을 확인해 **designer 의 §11 대조 누락**으로 판정했다 → 순서만 뒤집었다.
+**폭 비율은 데모 그대로**(적용 `flex-[1.6]` · 취소 `flex-1`), `ConfirmButton` 의 `resetKey`·
+2단 확인·`selected.length === 0` 안내 줄은 **무변경**. 주석도 사실에 맞게 고쳤다.
+
+**⑤ Leader 수정 4 — `arrivals` 리셋 의존을 주석으로 남겼다.**
+적용 직후 되돌리기 줄이 화면에 올라오는 것은 `closeAiEdit()` 가 `arrivals` 를 **0 으로 리셋**해
+(n → 0 = "바뀜") 스크롤 효과가 한 번 더 도는 **덕분**이다. 나중에 `arrivals` 를 보존하도록
+고치면 **되돌리기 줄이 접히는 선 밖에 생긴 채 조용히 안 보이게 된다** — 그 경우 적용 경로에서
+따로 스크롤을 걸라고 효과 머리말에 적었다.
+
+**Leader 가 "하지 마라" 한 것은 하지 않았다**: `Toast` 에 `action` 추가 0 · `sticky bottom-0`
+현행 유지 · 스키마·계약·테스트 로직 변경 0. 네 건 전부 **CSS 클래스·JSX 자식 순서·주석**이다.
+
+**재검증** (전부 이 기기, 출력 자르지 않음):
+
+```
+npm run typecheck → exit 0
+npm run lint      → exit 0 · 0 errors / 37 warnings (내 파일 경고 0건)
+npm test          → 921 tests / 899 pass / 22 fail
+                    실패 이름 집합 diff 기준 커밋 338db13 과 **동일** → 회귀 0건
+npm run build     → exit 0 · 라우트 등재 유지
+```
+
+**세 폭 줄바꿈은 브라우저로 재지 못했다**(로그인이 안 되니 상세 화면에 도달할 수 없다 — 이
+task 내내 같은 제약이다). 대신 **폭이 바뀌지 않았음**을 근거로 둔다: `min-height` 는 가로
+치수에 영향이 없고 `size="sm"` 의 `px-3.5`·글자 크기를 그대로 뒀으므로 **버튼 폭은 수정 전과
+같다**. 그리고 승인 데모는 이 줄을 **`min-height:44px` 상태로** 세 폭에서 실측해 통과했다
+(designer 기록 §실측). 즉 내 변경은 데모가 이미 잰 상태로 되돌린 것이다.
+**실제 렌더 확인은 여전히 QA 몫이다.**
+
+**Reviewer 재확인 결과(2026-11-14)**: 다섯 버튼·입력칸 세 버튼·인셋 제거·버튼 순서를 코드로
+대조해 **PASS 유지**(결함·회귀 0). 세 폭 렌더는 Reviewer 도 못 봤고 QA 몫으로 남겼다.
+🔸 Reviewer 가 **범위 밖 관찰 1건**을 함께 짚었다 — `IngestProgress.tsx:407` 에 같은
+`font-semibold underline` 텍스트 버튼이 44px 미달로 남아 있다. **이 task 의 파일이 아니라
+손대지 않았다**(QA 결함 #1 과 같은 종류이므로 `/개선작업` 후보로 올린다 — Leader 판단).
 
 ### Reviewer 기록
 
-<!-- 승인 후 -->
+**REV-019-01 · CONDITIONAL_PASS** (Critical 0 · High 2 · Medium 4 · Low 4) — 2026-11-13, Reviewer(Sonnet). 코드 수정 없음·커밋 없음. 실행 도구: Claude.
+
+검토 범위: 신규 7 + 수정 4 파일 전문, 테스트 3종(재실행 46/46 pass), 서비스 `service.updateRecipe`·`inherit.ts`·`nutrition.ts` 대조. 확인용 프로브 2개(미러에서 순수 함수 호출, 저장소·DB 무변경). **미검토**: 인증 HTTP 경로 실호출, 360/390/412 화면 실측, 라이트·다크, 실기기, 실제 PATCH 왕복(운영 DB 쓰기).
+
+| # | 심각도 | 위치 | 요지 |
+|---|---|---|---|
+| 1 | HIGH | `RecipeDetailScreen.tsx:297` · `AiEditProposal.tsx:566` ↔ `service.ts:228` | 재료에 영양이 하나도 안 잡히면(`countedCount===0`) 미리보기는 `0kcal·0g` 로 그리고 `640kcal → 0kcal 로 바뀝니다` 라고 말하는데 서버는 아무것도 안 덮어 **저장값 640 이 그대로**다. 프로브: `perServing {0,0,0,0} counted 0`. 손으로 넣은 영양칸+재료 영양 없음은 흔한 모양 |
+| 2 | HIGH | `aiEdit.ts:530-532, 1016` ↔ `recipeEdit.ts` DIRECTION | 프롬프트는 `afterOrder: 0 = 맨 앞` 이라 가르치는데 적용은 `findIndex(order===0)+1=0 → steps.length` 로 **맨 끝**에 넣고 라벨도 `맨 끝에`. 프로브: 1~3단계에 `afterOrder 0` → `1,2,3,4:FIRST`. 지워진 단계 뒤(`remove 2` + `add after 2`)도 끝으로 감. 테스트에 0 케이스 없음 |
+| 3 | MEDIUM | `aiEdit.ts:503` · `aiEditState.ts:230` | 돋보기 `filled[지문]` 이 **단위를 기억하지 않는다**. 지문=재료 이름이라 보정이 단위만 바꾸면(큰술→g) 옛 단위 기준 값이 새 단위 수량에 곱해진다(프로브 100 vs 50 기대). 미리보기=저장이라 조용히 틀린 값이 저장된다 |
+| 4 | MEDIUM | `RecipeDetailScreen.tsx:190,427` · `aiEditState.ts:325` | 돋보기 결과가 **요청한 줄이 아니라 그때의 `state.lookup`** 에 붙는다. A 검색 중 보정(→`lookup:null`)→B 검색 시작→A 도착 시 A 값이 B 의 `filled` 로 들어간다. 또 새 `runLookup` 이 이전 요청을 abort 하지 않고 타이머만 dispose 해 이전 요청은 상한 없이 남는다 |
+| 5 | MEDIUM | `aiEdit.ts` `step.remove`+`step.add` | 프롬프트가 권하는 순서 이동 = 원 단계 `atSec` 이 사라지고 새 단계는 `null`. `step.add` 쪽에만 안내가 있고 **지워지는 쪽에 "이 단계의 영상 구간 m:ss 도 사라집니다"가 없다**. 되돌리기로 복구되긴 한다 |
+| 6 | MEDIUM | `aiEdit.ts:676` `revertPatchBody` | 되돌리기는 `keepEmptyFor` 가 현재(AI 적용 후) 이름 기준이라, AI 가 지웠던 재료가 영양이 비어 있었다면(사용자가 일부러 비움) 되돌릴 때 **새 줄로 취급돼 냉장고 영양을 물려받는다**. 영양 네 칸은 그대로 복원되지만 재료 줄 값이 원본과 달라진다. `aiFilled` 표식도 복원되지 않는다 |
+| 7 | LOW | `RecipeDetailScreen.tsx` sendAiEdit | 보정 로딩 중 `view:'loading'` 이라 `proposalOpen=false` → 미리보기·제안이 사라지고 입력창 모드가 `first` 로 뒤집힌다(보정문이 아니라 첫 지시문이 보임). 취소하면 돌아오므로 깜빡임 수준 |
+| 8 | LOW | `aiEditState.carryOverSelection` | 꺼 둔 연산이 보정 1회에서 사라졌다가 2회에서 돌아오면 `prev` 한 벌에 없어 **켜진 채** 돌아온다(`새로 생김` 배지는 뜸). 결정 ⑥ 의 본 경로(지문에 값 없음)는 정확하다 |
+| 9 | LOW | `fillNewIngredientNutrition` | 이름만 바뀐 `ingredient.update` 의 `owned`(보유/부족)를 다시 계산하지 않아 미리보기 배지가 옛 이름 기준이다(저장 후엔 파생이라 바로잡힘) |
+| 10 | LOW | route/service | `ai-edit` 에 사용자별 동시 실행·빈도 제한이 없다(요청 1건 ≈20초 LLM). `readJsonObject` 본문 크기 상한은 기존 라우트와 동일하게 없음 |
+
+**통과로 확인한 것(근거)**
+- 1 영양 계산 주체: `RECIPE_EDIT_SCHEMA` 에 영양 칸 없음+`additionalProperties:false`, `editPatchBody` 에 네 칸 없음+`applyIngredientNutrition:true`. `fillNewIngredientNutrition` 은 `storedNames`(=저장 경로 `previousNames`)·`inheritIngredientNutrition` 의 단위 공란 skip·환산 실패 skip·`perUnitWithinLimits` 와 규칙이 같다 → 신규 재료/이름 변경 줄의 상속은 **어긋나지 않는다**(영양이 있는 일반 경우). 어긋나는 곳은 위 #1 뿐.
+- 2 정합: `ingredient.update` 단위 변경 시 `convertPerUnit`(실패 시 perUnit·source 동시 null), 이름 변경은 영양 보존, `atSec` 보존·새 단계 null, 저장 직전 번호 재매김 — 코드·테스트 일치.
+- 3 지문: `kind+target` 만(`set` 없음). `step.add` 는 `afterOrder#앞24자` 로 값이 조금 섞이지만 데모 합의 사항. 꺼 둔 연산이 값만 달라져 돌아오면 꺼진 채(테스트 고정).
+- 4 인젝션: 재료명·단계·요약·제목·지시문·보정문·직전 제안 전부 `sealUntrusted` 안쪽(난수 펜스, 테스트가 위치로 검증). `[레시피 정보]` 의 난이도·나라는 DB 검증 값. 서버는 HTML 을 내려보내지 않고 화면에 `dangerouslySetInnerHTML` 0건.
+- 5 라우트: `auth()` 가 body 파싱·조회보다 먼저, 남의/없는 레시피 `null→404`, `InvalidInputError→400`, `JsonSchemaError(extends LlmError)` 를 `LlmError` 보다 먼저 잡아 422, 나머지 LlmError 503, 그 외 500. 원문·위반 목록은 `console.error` 에만. `previousOperations` 는 보정일 때만 쓰고 `resolveOperations` 를 다시 거침. (422·503 실물은 미확인.)
+- 8 자체 점검 2건: `proposalOpen`/`previewing` 분리로 `사라짐` 줄 유지 확인, 적용 실패 `retryable:false`(죽은 버튼 아님) 확인. 보정 중 취소·닫기 경합은 composer 취소가 busy 에서 disabled 라 도달 불가.
+- 7 데모와의 차이 4건: ①신설 모듈은 계약·화면 불변이라 사양 변경 아님(단 파일 목록 보고는 맞음) ②`stepsEpoch` 는 `target` 효과 한 곳을 막는 최소 변경, 2줄 ③·④ 배치가 데모와 다름 — **reviewer 가 디자인 판단을 하지 않으므로 designer/Leader 판정으로 넘긴다**(의미는 코드상 유지). 버튼 순서 `취소→적용` 은 승인 데모와 같아 결함 아님(설계안 §11 문구 정정은 Leader).
+
+**판정**: Critical 0 · High 2 → CONDITIONAL_PASS. **#1·#2 는 QA 진입 전 Developer 수정 필요**(둘 다 한두 줄+테스트), #3·#4 는 같은 수정 순환에서 처리 권고. 수정 후 Reviewer 부터 재순환.
+
+**QA high_risk_areas**: ① 영양이 비어 있는 재료만 가진 레시피(손입력 영양칸)에 AI 편집 → 미리보기 vs 저장 후 칼로리 ② `afterOrder 0`(맨 앞 추가)·순서 이동 쌍 ③ 돋보기 후 보정으로 단위 변경 ④ 적용→되돌리기→재적용 왕복에서 재료 영양·`atSec`·표식 ⑤ 인증 HTTP 404/400/422/503 실물 ⑥ 360/390/412 가로 스크롤·44px·스크롤 1곳(`sticky` 입력창)·라이트/다크 ⑦ 되돌리기 줄이 토스트 아닌 인라인임(배치 차이 사용자 확인).
+
+**REV-019-02 재검증 · PASS** (Critical 0 · High 0, 2026-11-13) — High 2건 닫힘 확인. 프로브 재실행: `afterOrder 0` → `1:FIRST…`·라벨 `맨 앞에`, 지운 번호 뒤 삽입 `s1|NEW|s3`, 단위 다른 `filled` 값 무시(합계 0), 테스트 54/54. `willRewriteNutrition`(=`countedCount>0`)은 서버 `service.ts` 조기 반환과 같은 규칙, 화면·카드 양쪽이 이 한 함수만 본다. M3·M4(`finishLookup` 키 대조·이전 요청 cancel, 밀려난 요청의 `cancelLookup` 은 키 일치할 때만)·M5·L7·L9 코드 확인. 미수정 M6·L8·L10 은 계약 변경/범위 경계/전 경로 공통 규약이라 수용(Leader 판단 항목으로 남김). 미검토: 화면 실측·인증 HTTP·PATCH 왕복 → QA.
+
+#### REV-019-03 · PASS (Critical 0 · High 0 · Medium 0 · Low 2) — 2026-11-14, Reviewer(Sonnet). 코드 수정 없음·커밋 없음. 실행 도구: Claude.
+
+재순환(QA-019-01 FAIL → 수정 4건). developer 가 수정 기록·재검증 증빙을 남기지 않았으므로 **전부 직접 재실행**했다.
+
+**실행한 명령과 출력 (이 기기, 미러 `~/.node-local/themeal`)**
+- `npm run typecheck` → `tc=0`
+- `npm run lint` → `lint=0` (0 errors / 37 warnings)
+- `npm run build > /tmp/build-019-rev3.log` (출력 자르지 않음) → `build=0`, `error TS|Failed` 0건, `ƒ /api/recipes/[id]/ai-edit` 등재
+- 전체 테스트(`node --import tsx --test --test-reporter=tap --test-concurrency=1 $(find src -name '*.test.ts'|sort)`): 현재 **921 / 899 pass / 22 fail**, 기준 `338db13`(`git archive` 별도 트리 + 미러 `node_modules` 링크, 같은 명령) **866 / 844 / 22**. 실패 이름 22개 집합 `diff` → **IDENTICAL**. 신규 55건은 전부 통과.
+
+**5가지 집중 점검**
+1. `Btn` 오염 없음 — `git status` 에 `ui.tsx` 없음(무변경). `Btn` 은 `className` 을 맨 뒤에 붙이고 `size="sm"` 은 `h-[38px]` 인데, CSS `min-height` 는 `height` 보다 우선하므로 클래스 순서와 무관하게 44px 가 된다. 영향은 `AiEditComposer` 세 버튼 인스턴스에만 있다. 텍스트 버튼 5개(`AiEditProposal` 223·227·456·165, `RecipeDetailScreen` 715·724)는 `min-h-[44px]` 확인. 제안 패널 `적용`·`취소` 는 `size` 미지정 `md`(h-12=48px).
+2. safe-area 제거는 **구조상 맞다** — `(app)/layout.tsx`: `grid h-[100dvh] grid-rows-[minmax(0,1fr)_auto] overflow-hidden`, `<main overflow-y-auto>`(1행)와 `<TabBar>`(2행, `fixed` 아님)는 형제다. `sticky bottom-0` 의 스크롤포트는 `main` 이라 입력칸은 **TabBar 바로 위**에 붙고, 인셋은 `TabBar` 의 `paddingBottom:max(10px, env(safe-area-inset-bottom))` 이 흡수한다. 입력칸이 뷰포트 바닥에 닿을 길이 없으므로 가려지지 않는다(이중 계산 제거가 옳다). `viewportFit:'cover'` 는 `layout.tsx` 에 있음. **실기기 인셋 실측은 못 했다**(아래 미검증).
+3. `StepRows` 재마운트 — `RecipeFormSheet.tsx` `stepsEpoch` 가 `target` 효과 안에서 `setSteps` 보다 앞서 매번 +1, `<StepRows key={stepsEpoch}>` 확인. 이 파일에서 `setSteps` 로 줄을 통째로 바꾸는 곳은 효과 안 두 줄(247·268)뿐이라 **전 경로가 덮인다**. 참고로 이 구현의 AI 적용은 시트 상태를 바꾸지 않고 PATCH 후 재조회라 전제가 말한 "적용 시점 교체"는 시트가 다시 열릴 때 같은 효과로 환원된다 — 결과적으로 안전. 미리보기는 `EditedStep.id`(`s<원래번호>`/`a<지문>`)와 `order`(번호 유지) 모양이고 `string[]`+`key={i}` 회귀 없음.
+4. LLM 계약 — `buildRecipeEditMessages`: `role:'system'` 선행, user 에 `withJsonOnly`, 재료·단계·요약·제목·**사용자 지시문·직전 제안·보정문 전부 `sealUntrusted`**. `RECIPE_EDIT_SCHEMA` 에 영양 칸 0개(`calories` 는 주석에만) + 연산·unresolved 모두 `additionalProperties:false`. `runJsonWithRetry`: 1차 + **정확히 1회** 재시도(루프 없음), 위반 시 `JsonSchemaError`. 영양은 `applyOperations` → `summarizeIngredientNutrition` 파생. 라우트가 422(`JsonSchemaError` 를 `LlmError` 보다 먼저)·503 분리, 원문·위반 목록은 `console.error` 에만, 사용자 문구는 `toUserMessage` 고정문.
+5. 소유자·경계 — 라우트 `auth()` → 401 선행, `getRecipeDetail(userId,id)` 가 `null` → **404**(403 아님), 입력 오류 400. `resolveOperations` 가 지어낸 `targetId`·`targetOrder` 를 `unresolved` 로 옮기고 **`previousOperations` 도 서버가 같은 함수로 재검증**(보정일 때만 읽음, 30건 상한·문자열 `str()` 길이 절단). 신규 파일에 `child_process`·`spawn`·`fs`·`DATA_ROOT`·`fetch`·`dangerouslySetInnerHTML`·`localStorage` **0건**.
+
+**데모 예외 3건 확인**: ①되돌리기 인라인 줄 ②입력칸 `sticky bottom-0` ③버튼 순서 `적용 → 취소`, 폭 `flex-[1.6]` : `flex-1` 데모 비율 유지(`AiEditProposal.tsx` 596~621) — 결함 아님.
+
+**발견(Low 2, 비차단)**
+- L1 `RecipeFormSheet.tsx:231` 주석이 "지금은 그 교체가 `target` 효과 한 곳뿐"을 전제로 한다. 앞으로 시트 안에서 줄을 통째로 교체하는 새 경로(예: 시트 내 AI 적용)가 생기면 `stepsEpoch` 를 그쪽에서도 올려야 한다 — 현재는 결함 아님.
+- L2 `aiEdit.ts:814` 줄 끝 `;` 한 곳(문체 불일치, 린트 통과). 수정 불요.
+
+**검증하지 못한 범위**: 실기기·앱 WebView 의 실제 `safe-area-inset-bottom` 값에서 입력칸이 제스처 영역에 가리지 않는지(구조로만 확인) · 360/390/412 화면 재측정(QA 몫) · 인증 경로 200/404/400/422/503 실물과 PATCH 적용 왕복(세션 발급 불가) · 실제 LLM 호출 · 스크린리더.
+
+**QA high_risk_areas**: ① 앱 WebView·S25+ 에서 입력칸 하단 여백(인셋 있는 기기) ② 오류 상태 `다시 시도`·`직접 입력` 44px 실측 및 세 폭 재측정 ③ 입력칸 세 버튼 `min-h-44` 가 360px 에서 한 줄에 들어가는지 ④ 로그인 환경에서 적용→PATCH→되돌리기 왕복과 404/422/503 실물 ⑤ 적용 후 수정 시트를 다시 열어 단계 이동 안내문(`liveMsg`)이 남지 않는지.
 
 ### QA 기록
 
-<!-- 승인 후 -->
+**QA-019-01 · FAIL** (Critical 0 · High 0 · Medium 1 · 육안·실기기 미검증 다수) — 2026-11-14, QA(Haiku). 기준 커밋 `338db13` · 구현 HEAD 미커밋 변경분. 커밋·push·배포·src 수정 없음.
+
+**재현 조건**: 미러(`~/.node-local/themeal`)에 QA 임시 하네스(`/qa-harness`, 미러 전용, 삭제함) + middleware 미러 전용 공개 경로 추가 → `next start -p 3069`(PID 기록·TERM 종료, 3069 해제 확인). 뷰포트 360/390/412 × 높이 892, 라이트·다크(`prefers-color-scheme` 에뮬레이션), 글꼴·애니메이션 기본, 네트워크 fixture(데모 v2 §7-1 레시피 원장과 같은 값). 하네스는 실제 `AiEditComposer`·`AiEditProposal`·`AiEditLoading`·`AiEditNothing`·`AiEditError` 를 쓰고, 상태 전이는 `resolveOperations`·`applyOperations`·`diffOperations`·`carryOverSelection` 실함수를 탔다. 앱 셸(TabBar)·상세 본문은 하네스에 없다.
+
+**체크리스트 판정 (완료 기준 9개)**
+
+| # | 항목 | 판정 | 근거 |
+|---|---|---|---|
+| 1 | 비로그인 401 · 404 | 401 **PASS** / 404 **검증불가** | `curl POST /api/recipes/<id>/ai-edit` → 401 (빈 본문·위조 쿠키·없는 id 도 401). PUT·DELETE·PATCH 405, GET 405, malformed JSON 401. 세션 발급은 권한 분류기 거부로 미시도(우회 안 함). 남의 레시피 404 는 Developer 서비스 직접 호출 기록으로만 확인 |
+| 2 | LLM 영양 미지정 · 네 칸 = summarize 일치 | **PASS** | 스키마 `calories`·`carbG`·`proteinG`·`fatG` 0건(probe G). 하네스 round 0 `1인분 269kcal (8개 중 5개 기준)` = 1,075÷4=268.75→269 (데모 표와 일치). round 1 `1인분 246kcal (8개 중 5개 기준)` = 982÷4=245.5→246 (손계산 일치) |
+| 3 | 지어낸 targetId·targetOrder → unresolved | **PASS** | probe D: 지어낸 id 2종·단계 99 → ops 0 · unresolved 3. 하네스 round 0 에 `unresolved` 표시 확인 |
+| 4 | 연산 7종 · unresolved · 3상태 · 되돌리기 | **PASS(부분)** | 하네스에서 추가·삭제·변경·단계 수정/삭제/추가·분량 표시 확인. 로딩/빈/오류 3상태 각각 렌더 확인(`?s=loading|nothing|error`). 되돌리기 1단계(`보정 전으로`) 버튼 노출·round 1→0 전환 확인. **적용→PATCH 실호출 왕복은 로그인 필요 → 검증불가** |
+| 5 | 보정: 입력창 상주·4배지·체크 보존·복원·횟수 | **PASS** | round 1 (`보정 1회`): 입력창 제안과 함께 잔존, 배지 `유지` 4 · `새로 생김` 1 · `사라짐` 5(취소선 유지, 소금·단계 수정/삭제/추가 확인) · `바뀜` 1. 체크 보존: 같은 연산 6건 전부 체크 유지 · 새 쪽파 체크 ON. 요약행 `사라짐 5` 와 실제 5건 일치 |
+| 6 | 체크 끔·켬 → 원본 전량 재계산 | **PASS(간접)** | 하네스 `applyOperations(원본, 전체, 선택)` 매 렌더 재계산. 단위 테스트 46+8+1건이 데모 체크 조합 숫자를 고정. 증분 갱신 경로는 코드상 없음 |
+| 7 | 왕복·멱등·"안 바꾼 것" | **PASS(순수 함수)** | probe A: 수량만 바꾼 연산에서 나머지 재료 name·amount·unit·note 차이 0. probe B: 단계 2만 바뀌고 나머지 단계 text·atSec 보존. probe E: 2회 적용 결과 동일, 원본 불변. **PATCH 왕복은 검증불가**(DB 쓰기·로그인) |
+| 8 | 360/390/412 · 44px · 스크롤 1곳 · 라이트/다크 | **FAIL (Medium)** — 아래 결함 #1 | 세 폭 모두 `scrollWidth == clientWidth`(360·390·412), 가로 넘침 요소 0, 세로 스크롤 컨테이너 1곳(`qa-scroll`), 페이지 자체 세로 스크롤 0. 라이트/다크 배경·글자 토큰 반전 확인(`rgb(246,247,244)`→`rgb(20,24,22)`). 체크박스 행 라벨 ≥52px. **44px 미달**: 결함 #1·#2 |
+| 9 | step.* 미리보기 `{id,text}` · StepRows 재마운트 · 번호 | **PASS(부분)** | 단계 줄 번호·취소선 모양 확인. `afterOrder 0` → 맨 앞(probe C). `StepRows` 재마운트는 RecipeFormSheet 코드 확인만(Reviewer 확인분) — 실화면 `liveMsg` 잔존은 **검증불가**(상세 화면 로그인 필요) |
+
+**결함**
+
+- **[결함 #1] Medium — 오류 상태의 '다시 시도'·'직접 입력' 버튼 높이 20px.** 파일 `src/components/recipes/AiEditProposal.tsx` `AiEditError`(`font-semibold underline` 텍스트 버튼). 실행: 하네스 `?s=error`, 360/390/412. 실제 48×20px. 기대: 44px 이상 hit area. 원인 추정: 밑줄 텍스트 버튼에 높이·패딩 없음. 수정 후 Reviewer 부터 재순환. **Developer 에게 직접 전달함(SendMessage developer-019).**
+- **[결함 #2] Leader 판단 필요 — 38px 버튼.** 제안 패널 `취소`·`선택한 N건 적용`(또는 `보내기`)·`보정 전으로`·`이대로 고치기` 가 38px(`Btn size=sm` 의 앱 공통 높이 `h-[38px]`, `components/common/ui.tsx:105`). 프로젝트 체크리스트의 "터치 44px↑" 와 어긋난다. 앱 전역 관례인지 예외인지는 Leader 결정 사항(예외로 정하면 결함 아님).
+
+**회귀 판정 (건수 아닌 이름 집합)**: 기준 `338db13` 을 `git archive` 로 별도 트리에 풀고 같은 기기·같은 명령(`node --import tsx --test --test-reporter=tap --test-concurrency=1 $(find src -name '*.test.ts')`)으로 실행 → 기준 **866 / 844 / 22**, 현재 **921 / 899 / 22**. 실패 이름 22개 집합 `diff` **동일**(IDENTICAL). 신규 55건 전부 통과.
+
+**검증하지 못한 범위 (사실대로)**
+- 인증 경로 전부(404 실물·400·200·422·503 실물, 적용 PATCH 왕복, 되돌리기 실저장, 멱등의 DB 확인, 상세 화면 실제 렌더·TabBar 공존) — 세션 발급 거부로 **검증불가**. Leader 가 로그인 가능한 환경에서 재확인해야 한다.
+- 실기기 S25+·앱 WebView(≈390px)·스크린리더 — 미확인. 사용자 육안 확인 필요.
+- LLM 실호출 보정(correction 실모델)·422/503 실발생 — 미확인.
+- 스크린샷은 대화 도구 응답에만 있고 프로젝트에 저장하지 않았다. 측정치는 위 본문에 글로 남겼다.
+
+**산출물 정리**: 미러 하네스(`src/app/qa-harness`)·프로브(`qa-probe019.ts`) 삭제, middleware 임시 공개 경로는 미러 재동기화로 원복, 미러 `.next` 재빌드(하네스 라우트 제거 확인 0건). 3069 리스너 0. 임시 기준 트리 삭제. 프로젝트 `git status` 17줄 동일(시작 시점과 같음).
+
+**재순환**: 결함 #1 수정 → Reviewer 부터 재시작. 수정 후 Leader 판단(#2)과 함께 QA 재실행 대상: 오류 상태 버튼 높이, 세 폭 재측정, 인증 경로는 여전히 검증불가.
+
+**QA-019-02 · PASS (재검증 범위) — 인증 필요 항목은 검증불가로 남김** (Critical 0 · High 0 · Medium 0 · 신규 결함 0) — 2026-11-14, QA(Haiku). QA-019-01 결함 #1 은 **닫힘**. 커밋·push·배포·src 수정 없음. 실행 도구: Claude.
+
+**재현 조건**: 미러(`~/.node-local/themeal`) 에 QA 하네스(`src/app/qa-harness/page.tsx`, 미러 전용) + middleware 미러 전용 공개 경로 `/qa-harness` 추가 → `next build`(exit 0) → `next start -p 3069`(PID 88669 기록, cwd 미러 확인 후 TERM 종료, 3069 해제 확인). 하네스는 실제 `AiEditComposer`·`AiEditProposal`·`AiEditLoading`·`AiEditNothing`·`AiEditError`·`TabBar` 를 쓰고 `(app)/layout.tsx` 와 같은 셸(`grid h-[100dvh] grid-rows-[minmax(0,1fr)_auto]`, `main` 스크롤 1곳)로 감쌌다. 상태 전이는 `resolveOperations`·`applyOperations`·`diffOperations`·`carryOverSelection` 실함수를 탔다. fixture 는 데모 v2 §7-1 원장과 같은 값. 브라우저 도구(Browser pane) 로 **390·360·412 × 라이트·다크** 실렌더, 측정은 DOM 실측(`getBoundingClientRect`·`scrollWidth`). 상세 화면(`RecipeDetailScreen`)·앱 셸 실화면은 로그인이 필요해 하네스에 없다.
+
+**항목별 판정**
+
+| 항목 | 판정 | 근거(실측) |
+|---|---|---|
+| 44px 미달 0 (완료 기준 8) | **PASS** | 360/390/412 × 라이트·다크, 제안 round0·round1 · 오류 · 0건 · 로딩 전부 `under44 = 0`. 오류 상태 `다시 시도` 48×44 · `직접 입력` 48×44(QA-019-01 에서 20px 이던 것). 0건 `닫기` 146×48 · `다시 쓰기` 144×48. 로딩 `취소` 298×48. 입력칸 `보정 전으로` 90×44 · `이대로 고치기` 99×44 · `취소` 53×44 · `보내기` 62×44 |
+| 가로 스크롤 0 · 프레임 이탈 0 | **PASS** | 모든 조합 `scrollWidth == clientWidth`(360·390·412), `뷰포트 오른쪽 넘김 요소 = 0` |
+| 세로 스크롤 1곳 · 페이지 세로 스크롤 0 | **PASS** | 스크롤 컨테이너 = `MAIN` 1개(모든 조합), `documentElement.scrollHeight = 892 = 뷰포트` |
+| 입력칸 세 버튼 한 줄 (🔴 수정의 유일한 위험) | **PASS** | 360 round0: `취소`·`보내기` 같은 top 765, 글자 수 `0 / 500자` w198. 360 round1(최악 — 보정 전으로 + 이대로 고치기 + 카운터 w124): 두 버튼 top 765 동일 · 우측 끝 237/344 · 줄바꿈 없음. 390·412 도 동일. 코드상 입력칸은 두 모드에 버튼이 **최대 2개**씩만 그려진다(first: 취소·보내기 / correct: 보정 전으로·이대로 고치기 — 3개가 함께 뜨지 않음). `ui.tsx` 는 `git status` 상 무변경 |
+| 입력칸이 탭에 안 가림 · 인셋 과소계산 | **PASS(구조 + 시뮬레이션)** | 360/390/412 모두 입력칸 bottom = 하단 탭 nav top (819 = 819). 탭 인셋을 34px 로 **시뮬레이션**(nav `paddingBottom: max(10px,34px)`, 412 에서): nav 795–892 로 올라가고 입력칸 bottom 795 = nav top → 가려지지 않음. 탭 박스 802–858 은 인셋 영역(858–892) 위에 머묾. **실기기 인셋 실측은 못 함** |
+| 버튼 순서 `적용 → 취소` | **PASS** | 360 `선택한 10건 적용` → `취소`(요소 순서·화면 순서 동일) |
+| 폭 비율 (`flex-[1.6]` : `flex-1`) · 잘림 | **PASS(클래스·잘림) / 비율 데모 대조 검증불가** | 360 실측 적용 167×48 : 취소 123×48 (1.36). 두 버튼 모두 `scrollWidth ≤ clientWidth`(글자 잘림 없음). 명목 1.6 과 차이는 `Btn` 의 패딩 바닥값이 flex-basis 0 과 결합한 결과로 보임 [추측]. 데모 파일은 정적 스냅샷이라 같은 조건 실측이 불가 — 데모는 `flex:1.6`/`flex:1` 인라인이라 **규칙은 일치**. 390·412 적용 행은 재지 않음 |
+| 오류 상태 `다시 시도`·`직접 입력` 44px (REV-019-03 high_risk ②) | **PASS** | 위 표 참조 — 결함 #1 닫힘 |
+| 상세 화면 `되돌리기`·`닫기`(RecipeDetailScreen 715·724) 44px | **코드 확인만** | 클래스 `inline-flex min-h-[44px]` 확인. 렌더는 로그인 필요 → 검증불가 |
+| 라이트·다크 | **PASS** | 토큰 반전 계산값 확인: body bg 라이트 `rgb(246,247,244)` → 다크 `rgb(20,24,22)`, 글자 `rgb(30,36,32)` → `rgb(236,239,233)`, 하단 탭 bg `rgb(29,35,32)`(다크) |
+| 보정: 배지·체크 보존 (완료 기준 5) | **PASS(하네스)** | round1 `유지` 4 · `새로 생김` 1(쪽파) · 사라짐 · 바뀜 표시, 선택 `6건 적용` = 보정 후 전부 켜진 채 보존 |
+| 로딩·빈·오류 3상태 (완료 기준 4) | **PASS(화면)** | `?s=loading`·`?s=nothing`(`다시 쓰기`·`닫기`)·`?s=error`(`role=alert` 문구 표시) 전부 렌더, overflow 0 |
+| 순수 함수·상태 전이 (완료 기준 2·3·5~7·9) | **PASS** | 임시 프로브(미러 `qa-probe019.ts`, 실행 후 삭제): **A** `afterOrder 0` → 맨 앞 `FIRST,첫 단계,…`. **B** 영양 비어 있는 레시피(countedCount 0) → `willRewriteNutrition = false`(화면이 저장과 같은 판정을 씀). **C** 2단계 삭제 + `afterOrder 2` 추가 → `1:첫 단계:12 · 2:NEW:null · 3:셋째 단계:65`(번호·atSec 규칙). **D** 단위만 `큰술→g` → 영양 비움(perUnit null·source null). **D2** 옛 단위 기준 `filled` 를 넣어도 단위가 다르면 **무시**(합계 0 증가 없음). **E** 2회 적용 결과 동일 · 원본 불변. **F** 한 재료 수량만 바꾸면 다른 재료 `name·amount·unit·note`·단계 `text·atSec` 전부 불변("안 바꾼 것이 안 바뀌었는가"). **G** 지어낸 `targetId`·`targetOrder` → 연산 0 · unresolved 2. **H** 1인분 = `summarizeIngredientNutrition` 과 같음. 저장 본문 최상위 키는 `ingredients·steps·applyIngredientNutrition` 뿐(레시피 영양 4칸 없음). 재료 행의 `perUnit` 은 설계대로 저장된다 |
+| 콘솔 오류 | **PASS(제한적)** | 하네스 로드 후 콘솔 로그 0건(도구 응답 "No console logs"), `next start` 로그 `error` 0줄. 도구가 로드 전 로그를 못 잡을 수 있어 강한 증거는 아님 |
+
+**인증 벽 — 검증불가 (세션 발급 금지 준수, 우회 안 함)**: 비로그인 401 **PASS**(`POST` 빈 본문·위조 쿠키·없는 id·malformed JSON 전부 401, `GET` 405). 나머지는 전부 **검증불가**: ① 남의 레시피·없는 레시피 **404** 실물 · 400·422·503 실물 ② 적용 → PATCH → 되돌리기 **실저장 왕복**과 멱등의 DB 확인 ③ 로그인 상태 상세 화면 실렌더(되돌리기 줄 위치·`liveMsg` 잔존 — REV high_risk ⑤) ④ 실기기 인셋·WebView(≈390px) ⑤ 실 LLM 보정 호출 ⑥ 스크린리더. **사용자 결정·확인 필요**: 로그인 가능한 환경에서 ①~③을 Leader 또는 사용자가 확인해야 완료 기준 1·4·7 이 닫힌다.
+
+**회귀 판정 (실패 이름 집합 diff, 건수 아님)**: 기준 `338db13`(`git archive` 별도 트리, 미러 `node_modules` 링크) · 현재 트리(미러 = NFS `src`) 같은 명령(`node --import tsx --test --test-reporter=tap --test-concurrency=1 $(find src -name '*.test.ts'|sort)`). 기준 **866 / 844 / 22**, 현재 **921 / 898 / 23**. 실패 이름 **22개 집합은 동일**. 현재 실행에만 추가로 찍힌 1건 `신규로 담은 재고는 체크를 풀면 행 자체가 사라진다`(`inventory.test.ts`)는 **병렬 실행 아티팩트**로 판정: 두 실행을 동시에 돌려 같은 NAS DB 에 `Transaction failed due to a write conflict or a deadlock` 이 났다. 같은 파일을 **단독 재실행하면 21/21 pass**. 따라서 회귀 아님. (※ 이 기록은 판정 근거이며 이 건의 선행 결함 여부는 별도 확인하지 않았다.)
+
+**관찰 (Leader 판단 항목, 차단 아님)**: `inventory.test.ts` 등 DB 통합 테스트(8개 파일)는 `.env` 의 `DATABASE_URL` 을 타고 **공유 NAS MariaDB** 에 임시 사용자를 만들어 쓴 뒤 purge 한다(`prisma.user.create` · `deleteMany`). 이번 실행도 그 쓰기를 했다. 병렬 실행하면 deadlock 이 나므로 **테스트는 한 번에 한 줄로만 돌리는 것**을 권한다.
+
+**검증하지 못한 범위 (사실대로)**: 위 인증 벽 항목 전부 · 실기기 S25+ · 390·412 의 적용 행 폭 · 로딩 상태는 360 만 실측(390·412 는 로딩 미측정) · 실 LLM · 스크린리더. 데모와의 픽셀 비교는 하지 않았다(데모 정적 스냅샷).
+
+**산출물 정리**: 스크린샷은 도구 응답에만 있고 파일로 저장하지 않았다(0개). 미러 하네스 `src/app/qa-harness` 삭제 · 미러 middleware 는 `sync-local.sh` 로 원복(공개 경로 추가 0건 확인) · 미러 `.next` 삭제(하네스 라우트 빌드 캐시) · 프로브 `qa-probe019*.ts` 삭제(미러) · 임시 기준 트리·scratch 파일 삭제. 포트 3069 리스너 0(PID 88669 TERM, cwd 가 미러 임을 `lsof` 로 확인 후 종료). 프로젝트 `git status` 18줄(시작 시점과 같음), 커밋 `338db13` 그대로. 브라우저 탭의 뷰포트 에뮬레이션은 측정 후 `desktop` 으로 되돌렸다. 하네스 페이지가 탭에 남아 있으니 `/qa-harness` 는 서버 종료 후 404 가 맞다.
+
+**재순환**: 새 결함 0건 → 재순환 불필요. 다만 **인증 항목 검증불가** 때문에 task 완료 판정은 로그인 환경 확인 뒤로 미뤄야 한다.
 
 ## 최종 요약 (사용자용)
 
-<!-- 모든 역할 종료 후 Leader 가 한 번에 작성 -->
+### [task-019] 레시피 상세에서 말로 고치기 (AI 편집)
+
+**상태**: 구현·검토·QA 까지 끝났습니다. **커밋·배포는 하지 않았고 승인을 기다립니다.**
+reviewer **PASS**(REV-019-03 · Critical 0 · High 0 · Medium 0 · Low 2) ·
+qa **PASS**(QA-019-02 · 신규 결함 0). 🔴 **다만 완료가 아닙니다** — 아래 "AI 가 검증하지 못한 것"의
+**로그인이 필요한 경로가 전부 미확인**이라 `status` 를 `done` 으로 올리지 않았습니다.
+
+### 무엇이 바뀌었나
+
+레시피 상세에서 **말로 한 문장** 적으면 AI 가 재료·조리단계를 어떻게 고칠지 **제안**하고,
+연산을 하나씩 **켜고 끄며** 확인한 뒤 적용하면 영양이 다시 계산돼 저장됩니다.
+
+- **입구**는 영양 블록의 `분류 고치기` 줄에 칩으로 붙였습니다(승인하신 **배치 C-2**).
+- **AI 는 영양 수치를 내지 않습니다.** 연산(재료 추가·삭제·변경 / 단계 추가·삭제·변경 / 분량·
+  조리시간·난이도·나라·요약·제목)만 내고, 칼로리·탄단지는 **기존 재료 원장에서 서버가 계산**합니다.
+  LLM 스키마에 영양 칸이 **0개**이고 `additionalProperties: false` 입니다(제가 직접 확인).
+- **AI 가 혼자 저장하지 않습니다.** 제안 → 연산별 확인 → 적용이고, 적용 직후 **되돌리기 1단계**가
+  제안이 있던 자리에 남습니다.
+- **잘못 읽었으면 그 자리에서 보정**합니다. 입력창이 제안과 함께 남아 있고, 보정하면 연산마다
+  `유지`·`새로 생김`·`사라짐`·`바뀜` 이 **글자로** 표시되며 **켜 둔 체크가 보존**됩니다.
+  `사라짐` 줄은 지우지 않고 취소선으로 남깁니다. `보정 전으로` 1단계도 있습니다.
+- **못 알아들은 지시는 `unresolved` 로 보여 줍니다** — 조용히 무시하지 않습니다.
+- 저장은 **기존 `PATCH /api/recipes/:id`** 한 번입니다. **DB 스키마 변경·마이그레이션 0건.**
+
+**바뀐 파일** — 신규 11개: `src/lib/recipes/aiEdit.ts`(순수 함수) ·
+`src/lib/recipes/aiEditService.ts` · `src/lib/ai/prompts/recipeEdit.ts` ·
+`src/app/api/recipes/[id]/ai-edit/route.ts` · `src/components/recipes/aiEditState.ts` ·
+`aiEditActions.ts` · `AiEditComposer.tsx` · `AiEditProposal.tsx` · 테스트 3개.
+수정 4개: `RecipeDetailScreen.tsx`(+617) · `types/api.ts`(+122) · `IngredientSumCard.tsx`(+55) ·
+`RecipeFormSheet.tsx`(+15). 신규 테스트 **55건 전부 통과**.
+
+### 배포
+
+**배포 완료.** 사용자 「배포 승인」(2026-11-14) 직후 메인 세션이 실행했다.
+
+| 항목 | 값 |
+|---|---|
+| 커밋 | `38b9b6b` `feat(recipes): 레시피 상세에서 말로 고치기(AI 편집) — task-019` (15파일 +5,149/−66) |
+| push | 2026-11-14 **02:20:57 KST** → `9c34908..38b9b6b main` |
+| 방식 | push = webhook 자동배포(`project_TheMeal` → `deploy-themeal.sh`). `scripts/deploy.sh` 는 **돌리지 않았다**(이중 배포) |
+| 결과 | `RELEASE_RESULT {"status":"ok","release":"20261114-022128-38b9b6b8","sha":"38b9b6b8…","previous":"…20261113-220008-9c349080","migrated":false}` · 헬스체크 정상 · webhook `exit=0` |
+| 마이그레이션 | **없음**(`migrated:false`) — 스키마 변경 0 |
+| pm2 | `themeal` online · `pm_cwd=/home/brownjeon/apps/themeal/releases/20261114-022128-38b9b6b8` · restarts=0 (webhook 이 옛 경로를 잡고 있던 프로세스를 delete 후 재등록 — **수 초 중단**) |
+| 같은 배포에 실린 다른 작업 | `338db13` **docs(vault): task-020·021 종료 기록**(문서만, 코드 0건)이 함께 올라갔다 |
+| APK | **재설치 불필요** — 네이티브 변경 0건, 앱은 `server.url` 로 운영 웹을 로드 |
+
+**배포 전 추가 검증**: 메인 세션이 미러(`~/.node-local/themeal`)에서 `npm run build` **exit 0**
+(운영 포트 미점유·pm2 미사용), 산출물에 `.next/server/app/api/recipes/[id]/ai-edit` 생성 확인.
+
+**배포 후 운영 실호출 — 로그인 없이 확인 가능한 범위만**(인증 경로는 여전히 미확인):
+
+| 호출 | 결과 | 의미 |
+|---|---|---|
+| `POST /api/recipes/<id>/ai-edit` (쿠키 없음, 127.0.0.1:3009) | **401** | 라우트가 운영에 존재하고 `auth()` 가 먼저 돈다 |
+| 같은 호출을 nginx 경유(`https://meal.…`) | **401** | 실제 사용자 경로에서도 동일 |
+| `GET /api/recipes/<id>/ai-edit` | **405** | `POST` 만 export — 설계대로 |
+| `GET /login` | 200 | 배포 자체가 정상 |
+
+### AI 가 검증한 것
+
+| 확인한 것 | 결과 |
+|---|---|
+| `typecheck` · `lint` · `build` | 전부 **exit 0** (reviewer 가 직접 재실행) · 라우트 `/api/recipes/[id]/ai-edit` 등재 |
+| **회귀** | 기준 `338db13` 을 별도 트리에 풀어 **같은 기기**에서 돌려 **실패 이름 집합 `diff` 동일**. 건수(`866/844/22` ↔ `921/899/22`)는 환경에 따라 달라지므로 **집합 일치로** 판정했습니다 |
+| 영양 계산 주체 | LLM 스키마에 영양 칸 0개 · 1인분 값이 `summarizeIngredientNutrition` 손계산과 일치(269 = 1,075÷4 → 반올림은 마지막 한 번) |
+| 비로그인 차단 | `POST` 401(빈 본문·위조 쿠키·없는 id·깨진 JSON 전부) · `GET` 405 |
+| 소유자 검사 | `auth()` 선행 → `getRecipeDetail(userId, id)` → 없으면 **404**(403 이 아니라 존재 여부를 숨깁니다) |
+| 인젝션 봉인 | 재료명·단계·요약·제목·**사용자 지시문**·직전 제안·보정문 전부 `sealUntrusted` |
+| LLM JSON 계약 | system 메시지 **첫 번째** · `withJsonOnly` · ajv 검증 · 재시도 **정확히 1회**(루프 없음) · 422/503 분리 · 모델 원문은 서버 로그에만 |
+| 화면 (하네스 실측) | **360/390/412 × 라이트·다크**: 44px 미달 **0** · 가로 스크롤 **0** · 세로 스크롤 **1곳** · 입력칸 세 버튼 360px 한 줄 유지 · 입력칸 bottom = 탭 top(겹침 0) |
+| 안 바꾼 것이 안 바뀌었나 | 수량만 바꾼 연산에서 나머지 재료·단계 차이 **0** · `atSec` 보존 · 2회 적용 **멱등** · 원본 불변 |
+| 지어낸 대상 | 없는 `targetId`·`targetOrder` → 연산 버리고 `unresolved` 로 이동 |
+| `step.add` 맨 앞 삽입 | `afterOrder: 0` → 맨 앞(한때 맨 끝으로 가던 결함을 고쳤습니다) |
+
+### 🔴 AI 가 검증하지 못한 것 (사실대로)
+
+**로그인 상태로 들어가는 경로를 하나도 못 봤습니다.** 세션 쿠키 발급이 권한 분류기에
+`[Credential Materialization]` 로 거부돼 **우회하지 않았습니다**(우회가 옳은 선택이 아닙니다).
+그래서 화면 검증은 전부 **실제 컴포넌트를 fixture 로 띄운 하네스** 측정이고 **제품 화면이 아닙니다.**
+
+- 적용 → `PATCH` 저장 → 되돌리기 **실제 왕복**(DB 에 실제로 쓰고 되돌아오는지)
+- **404 / 400 / 422 / 503 실물** (401·405 만 실측)
+- 로그인 상태의 **상세 화면 실렌더**와 적용 후 수정 시트의 단계 안내문(`liveMsg`) 잔존 여부
+- **실기기 S25+ · 앱 WebView** · 스크린리더 · 실제 `env(safe-area-inset-bottom)` 값
+- **실제 LLM 보정 호출**(첫 제안은 home-m4-api 실호출 1회 확인 — 19.5초, 재시도 0회)
+
+→ **완료 기준 9개 중 1·4·7 은 아직 닫히지 않았습니다.**
+
+### 👉 사용자가 확인할 것
+
+**배포 뒤에** 하실 수 있습니다(앱은 운영 웹을 그대로 로드하므로 **APK 재설치 불필요** — 네이티브
+변경 0건입니다).
+
+1. **어디서**: meal.미라클펭귄.com → 레시피 하나를 열고 **영양 블록의 `분류 고치기` 줄**
+2. **무엇을**: `말로 고치기` 칩을 눌러 예를 들어 *"두부 반 모 더 넣었고 참기름은 안 썼어"* 라고 적고
+   `보내기` → 제안이 뜨면 **연산 하나를 체크 해제**해 보세요
+3. **정상 기준**: 체크를 끄고 켤 때 **영양 네 칸이 즉시 다시 계산**되고, `적용` 후 **되돌리기 줄**이
+   제안이 있던 자리에 남고, 되돌리면 **직전 값으로 정확히 복원**됩니다. 보정 문장을 적으면
+   연산에 `유지`·`바뀜`·`새로 생김`·`사라짐` 글자가 붙고 **켜 둔 체크가 그대로** 있습니다
+4. **언제부터**: **지금 바로** — 배포 완료 2026-11-14 02:21(릴리스 `20261114-022128-38b9b6b8`)
+
+### 👉 사용자가 결정할 것
+
+1. ~~커밋·배포 승인~~ → **2026-11-14 「배포 승인」 으로 해결. 배포 완료**(위 배포 절).
+2. **로그인 경로 검증을 어떻게 닫을지.** 지금 방식으로는 AI 가 끝까지 못 봅니다. 선택지:
+   ⓐ **배포하고 사용자가 직접 확인**(권고 — 위 "확인할 것" 4단계면 핵심 흐름이 다 덮입니다)
+   ⓑ 테스트 계정 쿠키를 사용자가 직접 넣어 주고 QA 재실행 ⓒ 현 상태로 완료 처리.
+   **ⓐ 를 권합니다** — ⓑ 는 번거롭고, 이 기능은 되돌리기가 있어 사용자 확인의 위험이 낮습니다.
+3. **1,075 / 1,076 드리프트**(이번 범위 밖으로 두기로 확정) — 나중에 별도 task 로 다룰지.
+
+### 남은 일
+
+- ~~커밋·push·배포~~ → **완료**(2026-11-14 02:21, 릴리스 `20261114-022128-38b9b6b8`)
+- 로그인 환경에서 완료 기준 1·4·7 닫기 — **지금 막힌 유일한 항목**. 배포 후 운영 실호출로
+  **401/405 까지만** 닫혔다(라우트 존재·인증 선행·메서드 제약). 적용→PATCH→되돌리기 실왕복과
+  상세 화면 실렌더는 **사용자 확인 또는 테스트 쿠키 제공** 중 하나가 있어야 닫힌다
+- `status: done` 전환 + roadmap 반영(위 둘이 끝난 뒤)
+
+### 이슈·위험
+
+- 🟡 **reviewer 가 수용한 미수정 3건**: ① 되돌릴 때 **일부러 비워 둔 재료 영양이 냉장고에서
+  상속될 수 있음**(막으려면 `PATCH` **계약 변경**이 필요해 범위 밖) ② 보정 2회에 걸쳐 돌아온
+  연산의 체크 상태(§9 "멀티턴 아님" 경계의 결과) ③ **빈도 제한 없음**(기존 전 경로 공통 문제).
+- 🟡 **DB 통합 테스트가 공유 NAS DB 에 씁니다.** QA 가 관찰: 테스트 8개 파일이 `.env` 의
+  `DATABASE_URL` 로 임시 사용자를 만들고 `deleteMany` 로 정리합니다. **두 실행을 동시에 돌리면
+  Prisma write conflict(deadlock)** 가 납니다(QA 가 실제로 겪어 추가 실패 1건이 났고, 단독
+  재실행은 통과). → **테스트는 한 번에 하나만** 돌려야 합니다. 별도 개선 후보입니다.
+- 🟡 **Codex 외부 검토 0회.** judge 가 C1·C2 모두 `codex_required=true` 를 냈지만
+  **검토 래퍼가 `base..작업 트리 전체`를 보내고 파일을 좁힐 수 없어 미실행**입니다
+  ([[task-021-ingest-save-recovery]] 와 같은 사유). **`Codex off` 가 아니고 「검토 실패」도 아닙니다** —
+  설계 전제의 외부 반증을 받지 못한 것입니다. 한도 값도 `null`(관측 09-27, stale)입니다.
+- 🟡 **범위 밖 발견 1건**: `IngestProgress.tsx:407` 에 같은 종류의 44px 미달 텍스트 버튼이
+  남아 있습니다. 이 task 파일이 아니라 손대지 않았고 **`/개선작업`(IMP) 후보**입니다.
+- ⚠️ 운영 불일치 1건(`IngestJob cmwbj76mj0017w1iiu1gz5omc` / `Recipe cmwbjas520019w1iifit0yvzo`)은
+  task-021 의 사고 증거로 **그대로 보존**했습니다.
+
+### 되짚을 교훈
+
+🔴 **서브에이전트 보고를 코드로 대조하지 않으면 틀린 일을 지시한다.** designer·QA 가 올린 수정
+5건 중 **2건은 이미 고쳐져 있었고 1건은 대상이 틀렸습니다**(「제안 패널 취소·적용 38px」 →
+실제로는 기본 `md` 48px, 38px 은 입력칸 세 버튼). **자기 보고 시각도 틀렸습니다**(designer 가
+자기 절을 `02:40` 으로 적었으나 파일 mtime 은 `00:14`) → **mtime·코드가 정본**이다.
+
+🔴 **Leader 가 다른 역할의 산출물을 Monitor 로 기다리면 안 된다.** 끝난 서브에이전트는 더 이상
+아무것도 쓰지 않으므로 영원히 울리지 않는다. **수정 → Reviewer 재순환을 개시하는 주체는
+Leader** 이고, 역할은 **직접 호출**해야 한다(이번에 실제로 헛되게 기다렸다).
+
+🔴 **"초록불"은 화면 조건을 보지 않는다.** developer 가 같은 종류의 결함을 세 번 만들었고
+(`사라짐` 줄 미표시 · 죽은 `다시 시도` · 꺼진 `보내기`) 셋 다 **타입·린트·테스트·빌드가 모두
+통과한 상태**였다. 원인은 새 상태 플래그를 더하며 **내리는 경로 하나를 빠뜨린** 것이다.
+또 44px 규칙을 공용 부품(`Btn`)에서는 지키고 **직접 쓴 텍스트 버튼에서만 세 번 어겼다** —
+규칙이 코드에 남아 있지 않은 자리에서 깨진다.
 
 ## 데모 검토 (demo gate)
 
@@ -780,6 +1642,7 @@ UI 문장은 **전부 `src/` 원문 또는 기준 데모 실제 데이터**이�
 | v1 | 검토요청 | docs/demo/task-019-recipe-ai-edit-v1.html | https://claude.ai/artifact/N9Bzid3zEJPWNhsHtcCqSk | 사용자 검토 요청 | 10-30 23:00 |
 | v1 | 수정요청 | docs/demo/task-019-recipe-ai-edit-v1.html | https://claude.ai/artifact/N9Bzid3zEJPWNhsHtcCqSk | "AI 제안 상황에 대하여 사용자가 잘못의도된것을 변경하고자할때의 사항이 필요해. 입력창을 유지해서 제안내용에 대해서 수정할 수 있도록 해줘" | 10-30 23:59 |
 | v2 | 검토요청 | docs/demo/task-019-recipe-ai-edit-v2.html | https://claude.ai/artifact/RqdDCnhnBt7zZhosvQi3ZL | 사용자 검토 요청 | 10-31 00:29 |
+| v2 | 승인 | docs/demo/task-019-recipe-ai-edit-v2.html | https://claude.ai/artifact/RqdDCnhnBt7zZhosvQi3ZL | "데모안 대로 진행해줘" | 11-13 22:22 |
 
 ---
 

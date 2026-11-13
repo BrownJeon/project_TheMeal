@@ -1,7 +1,7 @@
 ---
 type: roadmap
 project: TheMeal
-updated: 2026-11-13
+updated: 2026-11-14
 phases:
   - { id: 0, name: "스캐폴딩·로그인·인프라", status: done }
   - { id: 1, name: "프로필·달력·홈", status: done }
@@ -59,6 +59,7 @@ tags: [type/roadmap]
 - [x] (8) 영상·영양·조리 순서·재료·평점 순서로 배치 [[task-009-feedback-round1]]
 - [x] (8) 조리 순서 문구를 누르면 그 구간 재생 [[task-009-feedback-round1]]
 - [x] (8) 분량을 바꾸면 영양이 바로 따라옴 [[task-009-feedback-round1]]
+- [ ] (8) 말로 고치기 — 자연어 지시로 재료·조리단계 수정(AI 제안 → 연산별 확인 → 적용 → 영양 재계산 → 되돌리기) — **배포 2026-11-14 02:21, 사용자 실화면 확인 대기**(완료 기준 1·4·7 미결) [[task-019-recipe-ai-edit]]
 
 ### /recipes/[id]/share | 공유 카드
 - [x] (7) 1080×1350 공유 카드 미리보기 [[task-012-dev-screen]]
@@ -178,6 +179,7 @@ tags: [type/roadmap]
 - [x] (5) 카드→레시피 등록·영상 찾기 [[task-010-dev-server]]
 - [x] (7) 공유 카드 생성 [[task-012-dev-server]]
 - [x] (8) 사진·영상 업로드 [[task-014-recipe-media-and-ingredient-nutrition]]
+- [ ] (8) AI 편집 제안·보정(연산만 산출, 영양 수치는 서버 파생) — **배포 2026-11-14 02:21**, 운영 실호출 `401`(인증 선행)·`405`(POST only)까지 확인, 인증 왕복 미확인 [[task-019-recipe-ai-edit]]
 
 ### /api/recommend | 추천 API
 - [x] (5) 오늘 뭐먹지·냉장고 털기·계획표 생성 [[task-010-dev-server]]
