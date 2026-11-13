@@ -36,6 +36,7 @@ import { Btn, BtnRow, ErrorBlock, Field } from '@/components/common/ui'
 import { errorMessage } from '@/components/common/api'
 import ClassifyBlock from './ClassifyBlock'
 import IngredientRows from './IngredientRows'
+import StepRows, { emptyStep, stepRowsFrom, stepTexts, type StepRow } from './StepRows'
 import IngestPanel from './IngestPanel'
 import BarcodePanel from './BarcodePanel'
 import RecipeMediaField from './RecipeMediaField'
@@ -133,7 +134,8 @@ export default function RecipeFormSheet({
   const [jobId, setJobId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [ingredients, setIngredients] = useState<IngredientRow[]>([emptyIngredient()])
-  const [steps, setSteps] = useState<string[]>([''])
+  // 줄마다 고정 id 를 들고 다닌다 — `key={i}` 는 순서 변경과 같이 쓸 수 없다(StepRows 머리말).
+  const [steps, setSteps] = useState<StepRow[]>([emptyStep()])
   const [servings, setServings] = useState('')
   const [cookTime, setCookTime] = useState('')
   const [calories, setCalories] = useState('')
@@ -229,7 +231,7 @@ export default function RecipeFormSheet({
       setJobId(target.jobId ?? null)
       setTitle('')
       setIngredients([emptyIngredient()])
-      setSteps([''])
+      setSteps([emptyStep()])
       setServings('')
       setCookTime('')
       setCalories('')
@@ -250,7 +252,7 @@ export default function RecipeFormSheet({
     const rows = r.ingredients.length ? r.ingredients.map(rowFromDto) : [emptyIngredient()]
     setIngredients(rows)
     setBaseIngredientSig(ingredientsSignature(rows))
-    setSteps(r.steps.length ? r.steps.map((s) => s.text) : [''])
+    setSteps(stepRowsFrom(r.steps.length ? r.steps.map((s) => s.text) : ['']))
     setServings(fromNum(r.servings))
     setCookTime(fromNum(r.cookTimeMin))
     setCalories(fromNum(r.calories))
@@ -580,7 +582,7 @@ export default function RecipeFormSheet({
       // 손대지도 않은 값을 되보내면 서버가 "사용자가 고쳤다"고 보고 배지를 지울 수 있다.
       // 등록(바코드 출처 줄 포함)에서만 싣는다.
       ...(editing ? {} : { summary: summary.trim() || null }),
-      steps: steps
+      steps: stepTexts(steps)
         .map((t) => t.trim())
         .filter(Boolean)
         .map((text, i) => ({ order: i + 1, text })),
@@ -785,42 +787,9 @@ export default function RecipeFormSheet({
           </Field>
 
           <Field label="조리 단계">
-            <div className="flex min-w-0 flex-col gap-2">
-              {steps.map((text, i) => (
-                <div key={i} className="flex min-w-0 items-center gap-1.5">
-                  <span className="w-4 flex-none text-center text-[13px] tabular-nums text-ink3">
-                    {i + 1}
-                  </span>
-                  <input
-                    value={text}
-                    onChange={(e) =>
-                      setSteps(steps.map((s, idx) => (idx === i ? e.target.value : s)))
-                    }
-                    placeholder={i === 0 ? '두부를 도톰하게 썰어 데친다' : '다음 단계'}
-                    aria-label={`조리 ${i + 1}단계`}
-                    className="h-[46px] min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 outline-none focus:border-accent"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = steps.filter((_, idx) => idx !== i)
-                      setSteps(next.length ? next : [''])
-                    }}
-                    aria-label={`조리 ${i + 1}단계 삭제`}
-                    className="grid h-11 w-9 flex-none place-items-center rounded-lg text-ink3"
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setSteps([...steps, ''])}
-                className="self-start py-1.5 text-[13px] font-medium text-accent"
-              >
-                + 단계 추가
-              </button>
-            </div>
+            {/* 순서 변경(이동 모드)까지 줄 하나에 붙는 것이 늘어나 `StepRows` 로 뗐다 —
+                들린 줄 상태는 폼의 값이 아니라서 이 컴포넌트의 리셋 목록에 들어가지 않는다. */}
+            <StepRows rows={steps} onRows={setSteps} />
           </Field>
 
           <div className="flex min-w-0 gap-2">
