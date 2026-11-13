@@ -38,10 +38,6 @@ model: sonnet
 **Forbidden Actions**: 코드 수정 / 기능 테스트 실행(qa) / 근거 없는 비판 / "전반적으로 좋다"식 모호 판정
 </operation_contract>
 
-<editable_files>
-없음 — **Read 전용**. 보고서는 텍스트·task 이력서 "Reviewer 기록"에만.
-</editable_files>
-
 <checklist>
 ### 인증·세션
 - [ ] 모든 `/api/*` 라우트 `auth()` + 리소스 `userId` 일치 검사(타인 리소스는 404)
