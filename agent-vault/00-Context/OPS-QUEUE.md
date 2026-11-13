@@ -254,7 +254,7 @@ HTTP/1.1 302 → Location: https://auth…/?rd=https://meal…/grafana/
 ### 1. nginx vhost 적용 — ✅ **완료**(2026-09-12, 사용자가 sudo 실행)
 
 적용 후 실측: `https://meal.…/` → `307 → /home` (`X-Powered-By: Next.js`), `/api/health` → `ok`, degraded 0.
-구현 세션이 이어서 `.env` `OAUTH_CALLBACK_BASE` 를 `https://meal.xn--lh0b87pnudm10a4vd.com` 로 바꾸고 `sync-local.sh` + `pm2 restart` 로 반영했다 — **`pm2 reload --update-env` 만으로는 안 바뀐다**(앱이 미러에서 돌아 NFS `.env` 를 안 본다).
+구현 세션이 이어서 `.env` `OAUTH_CALLBACK_BASE` 를 `https://meal.xn--lh0b87pnudm10a4vd.com` 로 바꾸고 `sync-local.sh` + `pm2 restart` 로 반영했다 — **`pm2 reload --update-env` 만으로는 안 바뀐다**(당시엔 앱이 미러에서 돌아 NFS `.env` 를 안 봤다). ⚠️ *이 설명은 2026-09-21 blue/green 전환 **이전** 기준이다 — 지금 운영 `.env` 는 `apps/themeal/shared/.env` 이고 재배포로도 안 바뀐다(2026-10-31 실측 정정).*
 
 #### 1-a. ⬜ **사용자 작업: 구글 클라우드 콘솔에 리디렉션 URI 등록**
 

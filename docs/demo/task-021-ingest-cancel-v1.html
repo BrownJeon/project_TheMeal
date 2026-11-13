@@ -1,0 +1,1261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="demo-version" content="task-021-v1">
+<meta name="demo-token-source" content="src/app/globals.css@sha256:dae8dd78f1e2">
+<title>task-021 URL 분석 취소 — 데모 v1</title>
+<style>
+/* ──────────────────────────────────────────────────────────────────────────────
+   색이 두 겹이다.
+
+   ① `--pg-*`  = 이 검토 문서(설명·표·결정 패널)의 색. 데스크톱에서도 읽혀야 하므로
+                 앱 토큰과 섞지 않는다.
+   ② 앱 토큰    = `.ph`(폰 프레임) 안에만 걸린다. 값은 `src/app/globals.css` 의
+                 **현재 값을 그대로 복사**했다(2026-11-13, sha256 앞 12자 dae8dd78f1e2).
+                 그 파일의 `--ink2`·`--ink3`·`--warn`(라이트)·`--ink3`(다크)는
+                 task-018 승인 데모를 이미 반영한 값이다 — 기준 데모
+                 `themeal-demo.html` 에는 **옛 값이 남아 갈라져 있다**(그 파일 쪽이 낡았다).
+
+   원격 폰트는 데모 게이트가 금지한다. 기준 데모의 IBM Plex Sans KR·Sunflower 는
+   그대로이고 이 파일만 시스템 한글 폰트로 대체한다(서체는 이번 검토 대상이 아니다).
+   ────────────────────────────────────────────────────────────────────────── */
+:root{
+  --pg:#f6f7f4; --pg-s:#ffffff; --pg-s2:#eef0ea;
+  --pg-ink:#1e2420; --pg-ink2:#434942; --pg-ink3:#656e65; --pg-line:#dde2d9;
+  --pg-accent:#c8471f; --pg-accent-soft:#fbe9e3;
+  --pg-ok:#3e6b3a; --pg-no:#b3261e; --pg-warn:#8f630d; --pg-warn-soft:#fbf0d6;
+  --sans:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}}
+:root[data-theme="dark"]{
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--pg); color:var(--pg-ink); font-family:var(--sans);
+  font-size:15px; line-height:1.6; -webkit-font-smoothing:antialiased; padding:0 0 72px}
+.wrap{max-width:1240px; margin:0 auto; min-width:0;
+  padding:22px 16px calc(22px + env(safe-area-inset-bottom))}
+h1,h2,h3,h4{margin:0; text-wrap:balance; line-height:1.3}
+h1{font-size:25px; font-weight:700; letter-spacing:-.01em}
+h2{font-size:19px; font-weight:700; margin:36px 0 4px}
+h3{font-size:16px; font-weight:700; margin:20px 0 4px}
+h3.ch{font-size:13.5px; font-weight:700; margin:14px 0 2px}
+h3.ch:first-child{margin-top:0}
+p{margin:8px 0}
+ul,ol{margin:8px 0; padding-left:21px}
+li{margin:3px 0}
+code{font-family:var(--mono); font-size:.86em; background:var(--pg-s2);
+  padding:1px 5px; border-radius:5px; overflow-wrap:anywhere}
+a{color:var(--pg-accent)}
+:focus-visible{outline:2px solid var(--pg-accent); outline-offset:2px; border-radius:4px}
+hr{border:0; border-top:1px solid var(--pg-line); margin:30px 0}
+s{color:var(--pg-ink3)}
+.lead{color:var(--pg-ink2); font-size:14.5px}
+.kicker{font-size:11.5px; font-weight:700; letter-spacing:.09em; color:var(--pg-ink3);
+  text-transform:uppercase; margin:0 0 3px}
+.i2{color:var(--pg-ink2)} .i3{color:var(--pg-ink3)}
+.tn{font-variant-numeric:tabular-nums}
+.ok{color:var(--pg-ok)} .no{color:var(--pg-no)} .wn{color:var(--pg-warn)}
+
+.card{background:var(--pg-s); border:1px solid var(--pg-line); border-radius:14px;
+  padding:16px; min-width:0}
+.card.flat{background:var(--pg-s2); border-color:transparent}
+.grid{display:grid; gap:14px; min-width:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+.grid.wide{grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}
+.grid.four{grid-template-columns:repeat(auto-fit,minmax(min(238px,100%),1fr))}
+.row{display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-width:0}
+.note{background:var(--pg-s2); border-radius:10px; padding:11px 13px;
+  font-size:13.5px; color:var(--pg-ink2)}
+.note b{color:var(--pg-ink)}
+.warnbox{background:var(--pg-warn-soft); color:var(--pg-warn); border:1px solid var(--pg-warn);
+  border-radius:10px; padding:11px 13px; font-size:13.5px}
+.warnbox b{color:inherit}
+.tag{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.05em;
+  padding:1px 7px; border-radius:999px; border:1px solid var(--pg-line);
+  color:var(--pg-ink3); white-space:nowrap}
+.tag.a{border-color:var(--pg-accent); color:var(--pg-accent)}
+.tag.o{border-color:var(--pg-ok); color:var(--pg-ok)}
+.tag.w{border-color:var(--pg-warn); color:var(--pg-warn)}
+.tag.n{border-color:var(--pg-no); color:var(--pg-no)}
+
+.tw{overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--pg-line);
+  border-radius:12px; background:var(--pg-s); min-width:0; margin:10px 0}
+table{border-collapse:collapse; width:100%; font-size:13px; min-width:560px}
+caption{text-align:left; padding:11px 13px 0; font-size:12.5px; color:var(--pg-ink2)}
+th,td{padding:8px 11px; text-align:left; border-bottom:1px solid var(--pg-line);
+  vertical-align:top}
+thead th{font-size:11.5px; letter-spacing:.03em; color:var(--pg-ink3); font-weight:700;
+  background:var(--pg-s2); white-space:nowrap}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+td.n,th.n{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+
+.sticky{position:sticky; top:0; z-index:20; background:var(--pg);
+  padding:9px 0; margin:0 0 6px; border-bottom:1px solid var(--pg-line)}
+.ctl{display:flex; flex-wrap:wrap; gap:7px 14px; align-items:center;
+  font-size:12.5px; color:var(--pg-ink2); min-width:0}
+.ctl label{display:inline-flex; align-items:center; gap:5px; min-height:32px; white-space:nowrap}
+.ctl .hd{font-weight:700; color:var(--pg-ink)}
+
+fieldset{border:1px solid var(--pg-line); border-radius:14px; padding:14px 16px 16px;
+  margin:12px 0 0; min-width:0}
+legend{font-size:12px; font-weight:700; letter-spacing:.05em; color:var(--pg-ink3);
+  padding:0 7px; text-transform:uppercase}
+.opt{display:block; border:1px solid var(--pg-line); border-radius:12px;
+  padding:11px 13px; margin-top:9px; min-width:0; cursor:pointer}
+.opt:has(input:checked){border-color:var(--pg-accent); background:var(--pg-accent-soft)}
+.opt .t{display:flex; gap:8px; align-items:baseline; font-weight:700; font-size:14px;
+  min-width:0; flex-wrap:wrap}
+.opt .d{font-size:13px; color:var(--pg-ink2); margin-top:4px}
+.opt input{margin:0 2px 0 0; accent-color:var(--pg-accent)}
+.opt ul{margin:5px 0 0; font-size:12.5px; color:var(--pg-ink2)}
+
+.dbtn{min-height:44px; padding:0 14px; border-radius:11px; border:1px solid var(--pg-line);
+  background:var(--pg-s); color:var(--pg-ink); font:inherit; font-size:13px;
+  font-weight:600; cursor:pointer; min-width:0}
+.dbtn:hover{background:var(--pg-s2)}
+.dbtn.pri{background:var(--pg-accent); border-color:var(--pg-accent); color:#fff}
+.dbtn:disabled{opacity:.45; cursor:default}
+
+.probe{font-family:var(--mono); font-size:11.5px; line-height:1.75; white-space:pre-wrap;
+  background:var(--pg-s2); border-radius:11px; padding:12px 13px; margin:10px 0;
+  min-width:0; overflow-wrap:anywhere; color:var(--pg-ink2)}
+.probe b{color:var(--pg-ink)}
+.probe .ok{color:var(--pg-ok); font-weight:700}
+.probe .no{color:var(--pg-no); font-weight:700}
+.offs{position:absolute; left:-99999px; top:0; width:420px}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   폰 프레임 — 여기서부터 **앱 토큰**이다(globals.css 현재 값 복사).
+   `--w`(폭)·`--h`(높이)는 상단 컨트롤이 바꾼다. 인라인 style 로 박지 않는다
+   ([[mobile-viewport-checklist]]: 미디어쿼리에서 못 덮는다).
+
+   높이를 `--h` 로 바꾸는 이유: 이 화면은 **바닥에 붙는 시트**(`max-h-[88dvh]`)다.
+   주소창이 보이면 dvh 자체가 줄고 시트가 그 바닥에 다시 붙으므로, 892 위에
+   "접히는 선"을 긋는 것은 거짓이다 — 대신 **프레임 높이를 780 으로 바꿔** 본다.
+
+   테두리를 border 가 아니라 box-shadow 링으로 둔 이유: border 는 box-sizing 때문에
+   안쪽 폭을 2px 깎아 360px 프레임의 가용폭이 실제와 어긋난다.
+   ══════════════════════════════════════════════════════════════════════════ */
+.ph{
+  --ground:#f6f7f4; --surface:#ffffff; --surface2:#eef0ea;
+  --ink:#1e2420; --ink2:#434942; --ink3:#656e65; --line:#dde2d9;
+  --accent:#c8471f; --accent-soft:#fbe9e3; --on-accent:#ffffff;
+  --good:#3e6b3a; --good-soft:#e4efe2; --warn:#8f630d; --warn-soft:#fbf0d6;
+  --bad:#b3261e; --bad-soft:#f9e3e1;
+  --radius:14px; --media-ar:4/5;
+
+  width:100%; max-width:var(--w,390px); margin:0 auto; min-width:0;
+  height:var(--h,892px); position:relative; display:flex; flex-direction:column;
+  justify-content:flex-end; background:var(--ground); color:var(--ink); border:0;
+  box-shadow:0 0 0 1px var(--pg-line); border-radius:20px; overflow:hidden;
+  font-size:14px; line-height:1.5;
+}
+.ph.short{height:auto; justify-content:flex-start}
+.ph.dk{
+  --ground:#141816; --surface:#1d2320; --surface2:#262d29;
+  --ink:#ecefe9; --ink2:#aeb6ac; --ink3:#8e968d; --line:#333b36;
+  --accent:#f06a45; --accent-soft:#3a241e; --on-accent:#1a0e0a;
+  --good:#7fb27a; --good-soft:#223121; --warn:#e0a93a; --warn-soft:#3a2f14;
+  --bad:#f28b82; --bad-soft:#3d1f1d;
+}
+.ph :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+/* 시트 뒤 목록 — 문맥만. 어두운 막은 Sheet.tsx 의 rgba(20,24,22,.45) 그대로 */
+.ph .bk{position:absolute; inset:0; background:var(--ground); padding:10px 16px;
+  overflow:hidden}
+.ph .bk::after{content:""; position:absolute; inset:0; background:rgba(20,24,22,.45)}
+.ph .bk .sb{height:28px; display:flex; justify-content:space-between; align-items:center;
+  font-size:11.5px; color:var(--ink3)}
+.ph .bk .t{font-size:17px; font-weight:600; margin-top:6px}
+.ph .bk .s{font-size:12px; color:var(--ink3); margin-top:3px}
+
+/* 화면당 세로 스크롤 **1곳** — 이 요소뿐이다(Sheet.tsx: max-h-[88dvh] overflow-y-auto) */
+.ph .sheet{position:relative; z-index:2; max-height:calc(var(--h,892px) * .88);
+  overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--surface);
+  border-radius:22px 22px 0 0; min-width:0;
+  padding:8px 16px calc(28px + env(safe-area-inset-bottom))}
+.ph.short .sheet{max-height:none; border-radius:14px; padding:14px 16px}
+.ph .grip{width:40px; height:4px; border-radius:2px; background:var(--line); margin:4px auto 12px}
+.ph .shead{display:flex; align-items:flex-start; gap:8px; min-width:0}
+.ph .shead .ti{min-width:0; flex:1}
+.ph .shead h3{font-size:17px; font-weight:600}
+.ph .shead .sub{font-size:12px; color:var(--ink2); margin-top:1px}
+.ph .xbtn{flex:none; width:44px; height:44px; margin:-4px -6px 0 0; border:0; background:none;
+  color:var(--ink2); font-size:20px; font-family:inherit; display:grid; place-items:center;
+  border-radius:999px; cursor:pointer}
+/* Segmented.tsx */
+.ph .seg{display:flex; gap:2px; margin-top:8px; padding:3px; background:var(--surface2);
+  border-radius:12px; min-width:0}
+.ph .seg > span{flex:1; min-width:0; height:36px; display:grid; place-items:center;
+  border-radius:9px; font-size:13px; color:var(--ink2); white-space:nowrap; overflow:hidden}
+.ph .seg > span.on{background:var(--surface); color:var(--ink); font-weight:600}
+
+/* ── IngestProgress 영역 ────────────────────────────────────────────── */
+.ph .lnk{display:flex; align-items:center; gap:8px; min-width:0; margin-top:12px}
+.ph .lnk .k{flex:none; font-size:11.5px; font-weight:600; color:var(--ink3)}
+.ph .lnk .v{flex:1; min-width:0; font-size:11.5px; color:var(--ink2); direction:ltr;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ph .meta{margin-top:12px; background:var(--surface2); border:1px solid transparent;
+  border-radius:14px; padding:14px; display:flex; gap:12px; align-items:flex-start;
+  min-width:0}
+/* 외부 썸네일 자리 — 데모는 원격 이미지를 쓸 수 없으므로 자리만 그린다 */
+.ph .meta .th{flex:none; width:56px; aspect-ratio:var(--media-ar); border-radius:8px;
+  background:var(--line); display:grid; place-items:center; font-size:9px; color:var(--ink3)}
+.ph .meta .mt{font-size:13.5px; font-weight:600; line-height:1.35; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden}
+.ph .meta .ms{font-size:11.5px; color:var(--ink3); margin-top:2px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+.ph .badge{display:inline-flex; height:22px; align-items:center; border-radius:6px;
+  padding:0 8px; font-size:11.5px; font-weight:600; background:var(--accent-soft);
+  color:var(--accent); margin-top:6px}
+
+.ph .sl{display:flex; align-items:center; gap:8px; min-width:0; margin-top:12px}
+.ph .sp{flex:none; width:14px; height:14px; border-radius:999px;
+  border:2px solid var(--line); border-top-color:var(--accent); animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.ph .sp{animation:none}}
+.ph .sl .st{flex:1; min-width:0; font-size:13px; font-weight:500; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+.ph .sl .pc{flex:none; font-size:13px; color:var(--ink3); font-variant-numeric:tabular-nums}
+.ph .bar{margin-top:12px; height:6px; border-radius:999px; background:var(--surface2);
+  overflow:hidden}
+.ph .bar i{display:block; height:100%; border-radius:999px; background:var(--accent)}
+.ph ol.step{list-style:none; margin:14px 0 0; padding:0; display:flex; flex-direction:column;
+  gap:10px; min-width:0}
+.ph ol.step li{display:flex; align-items:center; gap:12px; min-width:0}
+.ph ol.step .n{flex:none; width:26px; height:26px; border-radius:999px; display:grid;
+  place-items:center; border:1.5px solid var(--line); color:var(--ink3); font-size:13px;
+  font-variant-numeric:tabular-nums}
+.ph ol.step .tx{flex:1; min-width:0; font-size:13.5px; color:var(--ink3)}
+.ph ol.step .tx > span{display:block; max-width:100%; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+.ph ol.step .sub{font-size:11.5px; color:var(--ink3); font-weight:400; margin-top:2px;
+  white-space:normal; overflow-wrap:anywhere}
+.ph ol.step li.done .n{background:var(--good); border-color:var(--good); color:#fff}
+.ph ol.step li.done .tx{color:var(--ink2)}
+.ph ol.step li.act .n{border-color:var(--accent); color:var(--accent)}
+.ph ol.step li.act .tx{color:var(--ink); font-weight:600}
+
+/* role="status" 줄 — **항상 존재하고 글자만 바뀐다**(새로 그리면 스크린리더가 못 읽는다) */
+.ph .live{margin-top:12px; min-width:0; font-size:12px; color:var(--ink2);
+  background:var(--surface2); border-radius:9px; padding:8px 10px; word-break:keep-all}
+.ph .live:empty{display:none}
+.ph .live.arm{background:var(--accent-soft); color:var(--ink)}
+.ph .hint{margin-top:12px; font-size:11px; line-height:1.6; color:var(--ink3);
+  word-break:keep-all}
+.ph .hint b{color:var(--ink2)}
+.ph .alert{margin-top:12px; border:1px solid var(--bad-soft); background:var(--bad-soft);
+  color:var(--bad); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.6;
+  overflow-wrap:anywhere; word-break:keep-all}
+.ph .neutral{margin-top:12px; border:1px solid transparent; background:var(--surface2);
+  color:var(--ink2); border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.6;
+  word-break:keep-all}
+.ph .neutral b{color:var(--ink)}
+.ph .pollerr{margin-top:12px; background:var(--surface2); border-radius:12px;
+  padding:8px 12px; font-size:11.5px; color:var(--ink2); word-break:keep-all}
+
+/* ui.tsx Btn / BtnRow 그대로 */
+.ph .btn{min-height:48px; height:48px; display:inline-flex; align-items:center;
+  justify-content:center; gap:8px; border-radius:12px; padding:0 16px; font-size:15px;
+  font-weight:600; font-family:inherit; line-height:1.2; border:1px solid transparent;
+  cursor:pointer; min-width:0; text-align:center}
+.ph .btn.pri{background:var(--accent); color:var(--on-accent)}
+.ph .btn.gh{background:var(--surface); color:var(--ink); border-color:var(--line)}
+.ph .btn.dg{background:var(--surface); color:var(--bad); border-color:var(--line)}
+.ph .btn:disabled{opacity:.4; cursor:default}
+.ph .btnrow{display:flex; gap:8px; margin-top:12px; min-width:0}
+.ph .btnrow > *{flex:1; min-width:0}
+.ph .cxrow{margin-top:12px; display:flex; min-width:0}
+.ph .cxrow > *{flex:1; min-width:0}
+
+/* ── 목록 배너(IngestBanner) ─────────────────────────────────────────── */
+.ph .bnwrap{padding:10px 16px; background:var(--ground)}
+.ph .bn{margin-top:8px; border:1px solid var(--line); background:var(--surface);
+  border-radius:14px; padding:12px 14px; min-width:0}
+.ph .bn.fail{border-color:var(--bad-soft); background:var(--bad-soft)}
+.ph .bn .top{display:flex; align-items:center; gap:8px; min-width:0}
+.ph .bn .bt{flex:1; min-width:0; text-align:left; background:none; border:0; padding:0;
+  font-family:inherit; color:inherit; cursor:pointer}
+.ph .bn .bt .l1{display:block; max-width:100%; font-size:13px; font-weight:600;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ph .bn.fail .bt .l1{color:var(--bad)}
+.ph .bn .bt .l2{display:block; max-width:100%; font-size:11.5px; color:var(--ink3);
+  margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr}
+.ph .bn .pc{flex:none; font-size:12px; color:var(--ink3); font-variant-numeric:tabular-nums}
+.ph .bn .x{flex:none; width:44px; height:44px; margin-right:-8px; border:0; background:none;
+  color:var(--ink3); font-size:15px; font-family:inherit; display:grid; place-items:center;
+  border-radius:999px; cursor:pointer}
+.ph .bn .cx2{margin-top:10px; display:flex; justify-content:flex-end}
+.ph .bn .cx2 button{min-height:44px; padding:0 12px; border:1px solid var(--line);
+  background:var(--surface); color:var(--ink); border-radius:10px; font-family:inherit;
+  font-size:13px; font-weight:600; cursor:pointer}
+.ph .bn .done{margin-top:8px; font-size:12px}
+.ph .bn .done span{font-weight:600; color:var(--accent)}
+
+/* 색 비교 스트립 */
+.swatch{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+.swatch .one{flex:1 1 180px; min-width:0}
+.swatch .one .cap{font-size:11.5px; color:var(--pg-ink3); margin-bottom:5px}
+.log{font-family:var(--mono); font-size:11.5px; line-height:1.7; background:var(--pg-s2);
+  border-radius:11px; padding:11px 13px; margin:10px 0; min-width:0; overflow-wrap:anywhere;
+  color:var(--pg-ink2); max-height:220px; overflow-y:auto}
+.log b{color:var(--pg-ink)}
+.log .d{color:var(--pg-no); font-weight:700}
+.log .g{color:var(--pg-ok); font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="kicker">task-021 · 데모 v1 · 승인 전 · 수준 delta (judge JV-ui_change · DM-kw-risky-cta)</p>
+<h1>URL 분석 진행 중 취소</h1>
+<p class="lead">
+  링크 분석은 <b>1~3분</b> 걸린다. 그 사이 사용자가 멈출 방법이 <b>지금은 없다</b> —
+  서버 <code>DELETE /api/recipes/ingest/:id</code>(<code>cancelIngestJob</code>)는
+  <b>이미 구현돼 있고 멱등</b>인데 화면이 부르지 않는다. 이 데모는 그 버튼 하나를 더하는
+  범위이고, <b>흉내가 아니라 실제로 동작한다</b> — 아래 폰 화면의 취소는 원장(서버 역할
+  객체)의 상태를 진짜로 바꾸고, 두 번 눌러도 같은 결과가 되는 것을 §6 요청 기록이 센다.
+</p>
+
+<div class="warnbox" style="margin-top:12px">
+  <b>지금 결정하실 것 세 가지</b> —
+  <b>①</b> 취소에 <b>확인 단계</b>를 둘지(2분 걸린 분석을 한 번 탭으로 버리게 할 것인가).
+  <b>②</b> 취소한 뒤 화면을 <b>실패와 같은 빨간 블록</b>으로 둘지.
+  <b>③</b> 목록 위 <b>배너에도</b> 취소를 둘지.
+  <span class="i3">(§2·§3·§4 패널에서 고르면 폰 화면이 실제로 바뀝니다. 나머지 —
+  버튼 자리·문구·취소 중 상태·연타 방지·오류 복구 — 는 designer 가 정했습니다.)</span>
+</div>
+
+<div class="sticky">
+  <div class="ctl" role="group" aria-label="데모 표시 설정">
+    <span class="hd">화면 폭</span>
+    <label><input type="radio" name="w" value="360"> 360px</label>
+    <label><input type="radio" name="w" value="390" checked> 390px <span class="i3">(앱 WebView · 대표)</span></label>
+    <label><input type="radio" name="w" value="412"> 412px <span class="i3">(S25+)</span></label>
+    <span aria-hidden="true" class="i3">|</span>
+    <span class="hd">화면 높이</span>
+    <label><input type="radio" name="h" value="892" checked> 892 <span class="i3">(주소창 숨김)</span></label>
+    <label><input type="radio" name="h" value="780"> 780 <span class="i3">(주소창 표시)</span></label>
+    <span aria-hidden="true" class="i3">|</span>
+    <label><input type="checkbox" id="pgdark"> 검토 문서 다크</label>
+    <label><input type="checkbox" id="phdark"> 폰 화면 다크</label>
+  </div>
+</div>
+
+<!-- ══════════════ §0 합격 조건 ══════════════ -->
+<h2 id="s0">0. 데모 합격 조건 — 어디서 보는가</h2>
+<div class="tw">
+  <table>
+    <caption>task 이력서 「designer 지시」와 게이트 §5(고위험 CTA)가 요구한 것. 「상태」는 작성자(designer) 자체 확인이다.</caption>
+    <thead><tr><th scope="col" class="n">#</th><th scope="col">조건</th><th scope="col">위치</th><th scope="col">상태</th></tr></thead>
+    <tbody>
+      <tr><th class="n" scope="row">1</th><td>현재 vs 제안 비교</td><td><a href="#s1">§1</a> — 왼쪽은 지금 앱(취소 0건)</td><td class="ok">나란히</td></tr>
+      <tr><th class="n" scope="row">2</th><td>버튼 자리·변형 결정</td><td><a href="#s1">§1</a> · 근거 <a href="#s5">§5-1</a></td><td class="ok">결정</td></tr>
+      <tr><th class="n" scope="row">3</th><td>확인 단계 A/B</td><td><a href="#s2">§2 결정 ①</a></td><td class="wn">사용자</td></tr>
+      <tr><th class="n" scope="row">4</th><td>취소 중 상태(연타 방지·disabled 문구)</td><td><a href="#s5">§5 상태 5개</a> · <a href="#s6">§6 연타</a></td><td class="ok">결정</td></tr>
+      <tr><th class="n" scope="row">5</th><td>취소 완료 후 보이는 것</td><td><a href="#s3">§3 결정 ②</a></td><td class="wn">사용자</td></tr>
+      <tr><th class="n" scope="row">6</th><td>배너에도 둘지</td><td><a href="#s4">§4 결정 ③</a></td><td class="wn">사용자</td></tr>
+      <tr><th class="n" scope="row">7</th><td>고위험 CTA — 확인·성공·실패·취소 상태 전부</td><td><a href="#s5">§5</a> 5개 상태 + <a href="#s6">§6</a></td><td class="ok">전부</td></tr>
+      <tr><th class="n" scope="row">8</th><td><b>멱등</b> — 두 번 눌러도 같은 결과</td><td><a href="#s6">§6</a> 요청 기록이 센다</td><td class="ok">실측</td></tr>
+      <tr><th class="n" scope="row">9</th><td>360 · 390 · 412 — 이탈 0 · 44px 미달 0 · 스크롤 1곳</td><td><a href="#s7">§7 3폭 자기진단</a></td><td class="ok">실측</td></tr>
+      <tr><th class="n" scope="row">10</th><td>명암비 4.5:1 — 새로 생기는 색 조합</td><td><a href="#s8">§8</a> — 토큰 값에서 계산</td><td class="ok">계산</td></tr>
+      <tr><th class="n" scope="row">11</th><td>확정→취소 순서(§11)·터치 44px·<code>100dvh</code></td><td><a href="#s8">§8</a> · <a href="#s7">§7</a></td><td class="ok">준수</td></tr>
+      <tr><th class="n" scope="row">12</th><td>실패 블록·메타 카드·Stepper·진행바는 그대로</td><td><a href="#s9">§9 구현 범위</a></td><td class="ok">무변경</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ══════════════ §1 현재 vs 제안 ══════════════ -->
+<h2 id="s1">1. 지금은 멈출 수 없다 — 무엇이 더해지는가</h2>
+<p>
+  왼쪽이 <b>지금 앱</b>(<code>IngestProgress.tsx:232-265</code>)이다. 진행 중 블록에는
+  스피너·진행바·Stepper·안내문만 있고 <b>조작할 수 있는 것이 하나도 없다</b>
+  (폴링이 실패했을 때의 「다시 확인」뿐). 잘못된 링크를 넣었음을 1단계에서 알아차려도
+  <b>3분을 기다려야</b> 다음 링크를 넣을 수 있다 — 사용자당 동시 1건이기 때문이다.
+</p>
+<p>
+  오른쪽은 <b>실제로 동작하는 제안</b>이다. 더해지는 것은 Stepper 아래
+  <b>버튼 한 줄</b>과, 글자만 바뀌는 <b><code>role="status"</code> 한 줄</b>뿐이다.
+</p>
+
+<div class="grid wide" style="margin-top:12px">
+  <div class="card">
+    <h3 class="ch">현재 — 취소 없음 <span class="tag">정적</span></h3>
+    <p class="i3" style="font-size:12.5px;margin:4px 0 10px">
+      비교용이라 누를 수 있는 것이 하나도 없습니다(죽은 버튼을 포커스 순서에 남기면
+      키보드 사용자가 아무 일도 안 하는 버튼을 밟습니다).
+    </p>
+    <div class="ph" id="ph-cur" aria-label="현재 화면 — 분석 진행 중"></div>
+  </div>
+
+  <div class="card">
+    <h3 class="ch">제안 — 취소 한 줄 <span class="tag a">동작</span></h3>
+    <p class="i3" style="font-size:12.5px;margin:4px 0 10px">
+      <b>눌러 보세요.</b> 아래 「서버 응답」을 바꾸면 느린 회선·실패도 재현됩니다.
+      상태는 전부 원장에서 <b>파생</b>됩니다.
+    </p>
+    <div class="ph" id="ph-live" aria-label="제안 화면 — 분석 진행 중 취소"></div>
+    <div class="row" style="margin-top:12px">
+      <span class="i3" style="font-size:12px">서버 응답</span>
+      <label style="font-size:12.5px"><input type="radio" name="srv" value="600" checked> 정상 0.6초</label>
+      <label style="font-size:12.5px"><input type="radio" name="srv" value="3000"> 느림 3초</label>
+      <label style="font-size:12.5px"><input type="radio" name="srv" value="fail"> 실패</label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="dbtn" id="btn-reset">처음부터</button>
+      <button class="dbtn" id="btn-done">분석을 먼저 끝내기</button>
+      <span class="i3" style="font-size:12px">끝난 잡에 취소를 걸어 <b>멱등</b>을 봅니다</span>
+    </div>
+  </div>
+</div>
+
+<h3 id="s1-2">1-1. designer 가 정한 것 — 자리·변형·문구</h3>
+<div class="tw">
+  <table>
+    <caption>세 가지는 사용자 결정으로 올리지 않았다. 근거가 코드와 규약 안에서 닫힌다.</caption>
+    <thead><tr><th scope="col">항목</th><th scope="col">정한 값</th><th scope="col">왜 그것인가 · 무엇을 기각했는가</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">자리</th>
+        <td><b>Stepper 아래</b>, 폴링 오류 안내 <b>다음</b>, 「보통 1~3분 걸립니다」 <b>위</b></td>
+        <td>
+          기각 ① <b>헤더 행(%) 옆</b> — 거기 글자는 13px 이고 폭 예산이 없어 44px 을 못 만든다.
+          진행률 숫자 옆이라 스크롤 중 오타격도 가장 잦다.<br>
+          기각 ② <b>안내문 아래(맨 끝)</b> — 「1~3분 걸립니다」는 <b>읽고 끝나는 글</b>이고
+          취소는 <b>조작</b>이다. 조작을 글 뒤에 두면 글이 길어질 때마다 버튼이 밀린다.
+          <b>실측</b>(§7 「자리 비교」 — 주소창이 보이는 780px 의 시트 가용 686px 기준):
+          평상시 여유가 <b>94px → 47px</b> 로 줄고, 폴링 오류·취소 실패 안내가 함께 붙는
+          412px 에서는 <b>현재 자리만 보인다</b>(여유 4px) — 맨 끝 안은 44px 스크롤해야 한다.
+          360px 은 그 조건에서 둘 다 스크롤이지만 맨 끝이 <b>48px 더</b> 아래다.
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">변형</th>
+        <td><code>Btn variant="ghost"</code> 폭 100% · 높이 48px</td>
+        <td>
+          이 블록의 <b>유일한 조작</b>이라 한 줄을 다 쓴다(같은 시트의
+          「AI로 분석해서 등록」도 <code>w-full</code>).
+          기각 <b><code>danger</code>(빨간 글자)</b> — 분석이 정상으로 끝나는 동안에도
+          <b>1~3분 내내 떠 있는</b> 버튼이다. 상시 빨강은 "지금 뭔가 잘못됐다"로 읽힌다.
+          파괴성은 <b>무장 상태의 글자</b>와 status 줄이 진다(§5-1 색 비교).
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">문구</th>
+        <td>평상 <b>분석 취소</b> → 무장 <b>정말 취소할까요?</b> → 진행 <b>취소하는 중…</b></td>
+        <td>
+          「취소」 한 단어는 <b>시트 닫기</b>로 읽힌다 — 대상(분석)을 붙인다.
+          무장 문구는 이 앱의 기존 확인 문구와 같은 말이다
+          (<code>MealLogSheet</code>·<code>InstagramCookieCard</code>: <code>정말 지울까요?</code>).
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ══════════════ §2 결정 ① ══════════════ -->
+<h2 id="s2">2. 결정 필요 ① — 확인 단계를 둘지</h2>
+<p>
+  judge 가 <code>DM-kw-risky-cta</code> 를 물린 지점이다. 되돌리는 값이 작지 않다:
+  취소하면 <b>이미 받은 영상·뽑은 장면·끝난 AI 분석</b>이 버려지고, 다시 하려면
+  <b>처음부터 1~3분</b>이다(인스타 비공개 릴이면 쿠키 유효기간까지 걸린다).
+</p>
+<p>
+  <b>A 는 새 패턴이 아니다.</b> 이 앱에는 이미
+  <code>ConfirmButton</code>(<code>src/components/common/ConfirmButton.tsx</code>)이 있다 —
+  설계안 §7-5·§11 <i>"되돌릴 수 없는 동작은 두 번 묻는다"</i> 를 구현한 것으로,
+  첫 탭에 글자가 바뀌고 <b>4초</b> 안에 다시 눌러야 실행되며 시간이 지나면 저절로 풀린다.
+  기록 삭제·쿠키 삭제가 이미 이것을 쓴다. A 를 고르면 <b>컴포넌트를 새로 만들지 않는다.</b>
+</p>
+
+<fieldset>
+  <legend>결정 ① · 고르면 §1 오른쪽과 §5 가 바뀐다</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="cf" value="A" checked> A — 두 번 눌러야 취소
+      <span class="tag a">designer 권고</span><span class="tag o">기존 컴포넌트 재사용</span></span>
+    <span class="d">
+      <code>ConfirmButton label="분석 취소" confirmLabel="정말 취소할까요?"</code>.
+      첫 탭에 글자가 바뀌고 status 줄에 <b>무엇을 잃는지</b> 나온다. 4초 뒤 자동 해제.
+    </span>
+    <ul>
+      <li>실수로 한 번 누른 것은 <b>아무 일도 일어나지 않고 스스로 풀린다</b></li>
+      <li>삭제와 같은 몸짓이라 손이 이미 안다 — 기록 삭제·쿠키 삭제가 같은 버튼이다</li>
+      <li>비용: 정말 멈추려는 사람도 탭 두 번(+0 초, 두 탭은 연속으로 가능)</li>
+    </ul>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="cf" value="B"> B — 한 번 누르면 바로 취소</span>
+    <span class="d">탭 한 번에 <code>DELETE</code> 가 나간다. 되돌리는 길은 취소 뒤 화면의 「다시 분석」뿐이다.</span>
+    <ul>
+      <li>급한 사람에게 가장 빠르다(잘못된 링크를 넣었을 때)</li>
+      <li><b>위험</b>: 이 버튼은 1~3분 내내 떠 있고, 스크롤 중 오타격이 곧 2분 폐기다</li>
+      <li>되돌림은 "다시 1~3분" 이라 되돌림이 아니다</li>
+    </ul>
+  </label>
+</fieldset>
+
+<div class="note" style="margin-top:12px">
+  <b>기각한 세 번째 안: 버튼 두 개 행</b>(<code>[취소하기][계속 분석]</code>).
+  확인 전용 행을 펼치면 ① 버튼이 두 개로 늘어 360px 에서 각 <b>156px</b> 로 좁아지고,
+  ② 포커스가 사라진 버튼에서 튀어 새 버튼으로 옮겨야 하며, ③ 이 앱에 같은 패턴이 없다.
+  <b>모달은 더 아니다</b> — 이미 시트 안이고, 중단시켜 가둘 일이 아니다.
+</div>
+
+<!-- ══════════════ §3 결정 ② ══════════════ -->
+<h2 id="s3">3. 결정 필요 ② — 취소한 뒤 보이는 화면</h2>
+<p>
+  서버는 취소를 <b>FAILED</b> 로 기록한다(<code>stage:'취소됨'</code>,
+  <code>error:'취소했습니다.'</code> — <code>runner.ts:312-315</code>). 그래서
+  <b>지금 코드 그대로면</b> 화면이 <b>실패 블록</b>으로 떨어진다: 빨간 경고 박스 +
+  「다시 시도 / 직접 입력으로」 + <b>Instagram 쿠키 안내</b>.
+</p>
+<p>
+  문장은 거짓이 아니다(<i>취소했습니다.</i>). 하지만 ① 색이 <b>내가 고른 결과</b>를
+  <b>사고</b>처럼 보여 주고, ② <b>쿠키 안내는 이 경우와 아무 상관이 없다</b> —
+  내가 눌러서 멈춘 것인데 "비공개 릴은 쿠키를 올려야" 가 붙는다.
+</p>
+
+<fieldset>
+  <legend>결정 ② · 고르면 §1 오른쪽의 취소 결과가 바뀐다</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="af" value="A"> A — 지금 그대로 (실패 블록)</span>
+    <span class="d">화면 코드 변경 0. 빨간 박스 + 쿠키 안내까지 그대로.</span>
+    <ul><li>장점: 추가 작업 없음 · 어디서 들어와도 같은 모양</li>
+        <li>단점: 내 결정이 사고로 보이고, 무관한 안내가 붙는다</li></ul>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="af" value="B" checked> B — 취소만 중립 톤 <span class="tag a">이 task 권고</span>
+      <span class="tag o">계약 변경 없음</span></span>
+    <span class="d">
+      <b>이번 화면에서 내가 취소했다는 사실</b>을 <code>IngestProgress</code> 의 지역 상태로
+      기억해, 그 경우에만 <b>회색 중립 블록</b> + <code>[다시 분석][직접 입력으로]</code> 을
+      보여 주고 <b>쿠키 안내를 숨긴다</b>. 시트를 닫고 배너로 다시 들어오면 A 모양이 된다.
+    </span>
+    <ul>
+      <li>취소를 누른 <b>바로 그 순간</b>(사용자가 보고 있는 유일한 시점)을 고친다</li>
+      <li><code>src/types/api.ts</code>·서버 무변경 — 이 task 범위 안에서 끝난다</li>
+      <li>한계: 나중에 배너로 돌아오면 빨간 박스다(그때는 문장만 남아 있어도 뜻이 통한다)</li>
+    </ul>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="af" value="C"> C — 계약에 「취소」를 구분해 넣는다
+      <span class="tag w">API 변경 · Leader 경유</span></span>
+    <span class="d">
+      <code>IngestJobDto</code> 에 취소 여부를 더해(예: <code>cancelled: boolean</code>)
+      서버가 알려 준다. 화면은 <b>어디서 들어와도</b> 중립 톤 + 쿠키 안내 숨김.
+    </span>
+    <ul>
+      <li>유일하게 <b>일관된</b> 답이다 — 배너·재진입·다른 기기 모두 같다</li>
+      <li>designer 가 결정할 수 없다: 응답 계약·<code>toIngestJobDto</code> 변경이라
+          <b>Leader 에게 사양으로 넘겨야</b> 한다(이 역할의 에스컬레이션 규칙)</li>
+      <li>지금 고르시면 developer A단계에 <code>runner.ts</code>·<code>api.ts</code> 2줄이 더 붙는다</li>
+    </ul>
+  </label>
+</fieldset>
+<div class="note" style="margin-top:10px">
+  <b>designer 의견</b>: 옳은 답은 <b>C</b>, 이번 task 에 맞는 답은 <b>B</b> 다.
+  B 로 가면 C 는 뒤에 얹을 수 있고(중립 블록을 그리는 코드가 그대로 재사용된다),
+  C 를 먼저 고르시면 B 를 건너뛸 수 있다. <b>A 는 권하지 않는다</b> —
+  쿠키 안내가 붙는 것만으로도 사용자가 "쿠키를 올려야 하나" 를 의심하게 된다.
+</div>
+
+<!-- ══════════════ §4 결정 ③ ══════════════ -->
+<h2 id="s4">4. 결정 필요 ③ — 목록 배너에도 취소를 둘지</h2>
+<p>
+  시트를 닫아도 분석은 계속되고, 돌아오는 길은 <b>목록 위 배너</b>다
+  (<code>IngestBanner.tsx</code>). 그래서 "배너가 유일한 접점일 수 있다" 는 지적은 맞다.
+  다만 그 배너의 오른쪽 자리에는 <b>이미 ✕ 가 산다</b> — 완료·실패 때 <b>배너를 닫는</b> 버튼이다.
+</p>
+<p>
+  진행 중에는 그 자리에 <b>%</b> 가 있다. 거기에 취소를 ✕ 로 넣으면
+  <b>같은 모양·같은 자리의 버튼이 "숨기기" 와 "2분 폐기" 두 뜻을 갖는다.</b>
+  그래서 ✕ 안은 처음부터 제외했고, 남은 선택은 둘이다.
+</p>
+
+<div class="grid wide" style="margin-top:12px">
+  <div class="card">
+    <h3 class="ch">A — 배너에는 두지 않는다 <span class="tag a">designer 권고</span></h3>
+    <div class="ph short" id="ph-bn-a" aria-label="배너 A안 — 취소 없음"></div>
+    <ul style="font-size:13px;margin-top:10px">
+      <li>배너는 <b>되돌아가는 길</b> 하나만 맡는다 — 눌러서 진행 화면으로, 거기서 취소</li>
+      <li>버릴 것(단계·%·링크)이 <b>보이는 자리</b>에서만 버릴 수 있다</li>
+      <li>1~3분짜리를 없애는 데 탭 두 번은 비용이 아니라 안전장치다</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 class="ch">B — 배너 둘째 줄에 「분석 취소」</h3>
+    <div class="ph short" id="ph-bn-b" aria-label="배너 B안 — 둘째 줄 취소"></div>
+    <ul style="font-size:13px;margin-top:10px">
+      <li>목록에서 바로 멈춘다(결정 ① 의 확인 단계는 여기서도 그대로 적용된다)</li>
+      <li>배너가 <b>44px 한 줄 더</b> 높아져 목록 첫 카드가 그만큼 밀린다</li>
+      <li>같은 동작이 두 곳에 생긴다 — 둘 다 같은 함수를 부르게 묶어야 한다</li>
+    </ul>
+  </div>
+</div>
+<fieldset>
+  <legend>결정 ③ · 고르면 위 두 배너 중 앱에 들어갈 쪽이 정해진다</legend>
+  <label class="opt"><span class="t"><input type="radio" name="bn" value="A" checked> A — 배너에는 취소를 두지 않는다</span></label>
+  <label class="opt"><span class="t"><input type="radio" name="bn" value="B"> B — 배너 둘째 줄에 둔다</span></label>
+</fieldset>
+<p class="i3" style="font-size:12.5px">
+  위 두 배너의 글자는 §1 의 원장에서 <b>파생</b>된다 — §1 에서 취소해 보시면
+  이 배너들도 같이 바뀝니다(저장된 표시 플래그가 아니라 잡 상태에서 그리기 때문).
+</p>
+
+<!-- ══════════════ §5 상태 ══════════════ -->
+<h2 id="s5">5. 상태 다섯 개 — 전부</h2>
+<p>
+  게이트 §5: <i>고위험 CTA 는 범위가 작아도 성공·실패·취소·확인 상태를 넣는다.</i>
+  아래 다섯 프레임은 §1 과 <b>같은 렌더 함수</b>가 그린다(모양만 베껨이 아니다) —
+  그래서 폭·테마 컨트롤을 옮기면 같이 변하고, §7 의 측정도 이 함수를 쓴다.
+  삽화라 포커스 순서에서 뺐다(조작 검사는 §1 오른쪽에서 한다).
+</p>
+<div class="grid four" id="snaps"></div>
+
+<h3 id="s5-1">5-1. 색: 상시 빨강을 쓰지 않는 이유</h3>
+<p class="i3" style="font-size:13px">
+  왼쪽이 채택안(ghost), 오른쪽이 기각안(danger). 오른쪽은 <b>분석이 잘 끝나는 동안에도</b>
+  이 모양으로 1~3분 떠 있다. 명암비는 둘 다 통과한다(§8) — 문제는 <b>뜻</b>이다.
+</p>
+<div class="swatch">
+  <div class="one">
+    <div class="cap">채택 — ghost · 평상 / 무장 / 취소 중</div>
+    <div class="ph short" id="sw-a" aria-hidden="true"></div>
+  </div>
+  <div class="one">
+    <div class="cap">기각 — danger(text-bad) · 평상 / 무장 / 취소 중</div>
+    <div class="ph short" id="sw-b" aria-hidden="true"></div>
+  </div>
+</div>
+
+<!-- ══════════════ §6 멱등·연타 ══════════════ -->
+<h2 id="s6">6. 멱등과 연타 — 요청을 센다</h2>
+<p>
+  서버 <code>cancelIngestJob</code> 은 이미 멱등이다: 진행 중이면 FAILED 로 바꾸고,
+  <b>이미 끝난 잡은 그 상태 그대로 돌려준다</b>(<code>status: { in: INGEST_ACTIVE }</code> 조건부
+  <code>updateMany</code>). 화면이 할 일은 <b>쓸데없는 요청을 안 보내는 것</b>이다.
+</p>
+<div class="grid" style="margin-top:12px">
+  <div class="card">
+    <h3 class="ch">시연</h3>
+    <div class="row">
+      <button class="dbtn" id="t-burst">취소 버튼 5연타</button>
+      <button class="dbtn" id="t-twice">취소 → 또 취소</button>
+      <button class="dbtn" id="t-after">끝난 잡에 취소</button>
+      <button class="dbtn" id="t-clear">기록 지우기</button>
+    </div>
+    <div class="probe" id="pr-idem">시연 버튼을 누르면 집계가 나옵니다.</div>
+  </div>
+  <div class="card">
+    <h3 class="ch">요청 기록 <span class="tag">원장이 받은 것만</span></h3>
+    <div class="log" id="srvlog" role="log" aria-label="서버 요청 기록"></div>
+  </div>
+</div>
+<div class="note">
+  <b>연타 방지</b>는 두 겹이다. ① <code>busy</code> 상태로 버튼을 <code>disabled</code> 로 만든다.
+  ② 그것만으로는 같은 틱에 들어온 두 번째 탭을 막지 못하므로
+  <b><code>useRef</code> 가드</b>로 함수 입구에서 되돌린다. 요청 기록이 늘지 않는 것으로 확인한다.
+</div>
+
+<!-- ══════════════ §7 3폭 자기진단 ══════════════ -->
+<h2 id="s7">7. 360 · 390 · 412 자기진단 — 실측</h2>
+<p>
+  다섯 상태를 세 폭의 숨은 프레임에 그려 <b>가로 이탈</b>·<b>44px 미달 버튼</b>을 센다.
+  스크롤 1곳과 「780px 에서 취소 버튼이 보이는지」는 §1 의 실제 높이 프레임에서 잰다.
+</p>
+<div class="row" style="margin-top:10px">
+  <button class="dbtn pri" id="btn-measure">다시 측정</button>
+  <span class="i3" style="font-size:12.5px">상단 컨트롤을 바꾼 뒤에도 다시 누르면 그 조건으로 잽니다</span>
+</div>
+<div class="probe" id="pr-measure">측정 대기 중…</div>
+<div class="note">
+  <b>폭 예산</b>(시트 좌우 패딩 16+16 제외) — 360px 에서 가용 <b>328px</b>.
+  취소 버튼은 한 줄을 다 쓰므로 328px 이고, 가장 긴 글자 「정말 취소할까요?」(15px, 9자)는
+  약 <b>135px</b> 다. 여유 193px. 실패 블록의 두 버튼 행은 기존 그대로
+  (각 160px, 「직접 입력으로」 6자 ≈ 90px).
+</div>
+
+<!-- ══════════════ §8 접근성 ══════════════ -->
+<h2 id="s8">8. 접근성 — 계산한 값과 포커스 규칙</h2>
+<h3 class="ch">8-1. 명암비 — 토큰 값에서 계산한다</h3>
+<p class="i3" style="font-size:13px">
+  아래 표는 적어 둔 숫자가 아니라 이 페이지가 <b>토큰 값으로 직접 계산</b>한 것이다
+  (WCAG 2.1 상대휘도). 새 색은 만들지 않았다 — task-018 로 전역 반영된 토큰만 쓴다.
+</p>
+<div class="tw"><table id="tbl-contrast">
+  <caption>본문 기준 4.5:1. 비활성(disabled) 요소는 WCAG 1.4.3 적용 대상이 아니지만, 그래서 <b>비활성 버튼의 글자에 정보를 싣지 않는다</b>(아래 8-2).</caption>
+  <thead><tr><th scope="col">무엇</th><th scope="col">글자 / 배경</th><th scope="col" class="n">라이트</th><th scope="col" class="n">다크</th><th scope="col">판정</th></tr></thead>
+  <tbody></tbody>
+</table></div>
+
+<h3 class="ch">8-2. 포커스·안내 — designer 가 정한 규칙</h3>
+<div class="tw"><table>
+  <thead><tr><th scope="col">상황</th><th scope="col">규칙</th><th scope="col">왜</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">무장(첫 탭)</th>
+      <td>버튼 <b>DOM 노드를 유지</b>하고 글자만 바꾼다. 포커스는 그 버튼에 그대로 남는다.</td>
+      <td>노드를 새로 그리면 포커스가 문서 처음으로 튄다. <code>ConfirmButton</code> 이 이미 이렇게 동작한다(<code>armed</code> 로 라벨만 교체).</td></tr>
+    <tr><th scope="row">무장 안내</th>
+      <td><code>role="status"</code> 한 줄에 <b>무엇을 잃는지</b> 쓴다. 이 요소는
+        <b>항상 렌더</b>되고 글자만 바뀐다(빈 문자열이면 <code>:empty</code> 로 숨긴다).</td>
+      <td>조건부로 요소를 새로 끼우면 스크린리더가 변화를 못 읽는다. 색 하나로 상태를 알리지 않기 위한 <b>글자</b>이기도 하다.</td></tr>
+    <tr><th scope="row">취소 중</th>
+      <td>버튼은 <code>disabled</code> + 「취소하는 중…」, <b>정보는 status 줄</b>에 둔다.</td>
+      <td><code>Btn</code> 의 <code>disabled:opacity-40</code> 은 글자 명암비를 2:1 대로 떨어뜨린다. 비활성 요소라 규격 위반은 아니지만 <b>읽어야 하는 문장</b>을 거기 둘 수는 없다.</td></tr>
+    <tr><th scope="row">취소 완료</th>
+      <td>블록이 바뀐 뒤 포커스를 <b>첫 버튼</b>(다시 분석 / 다시 시도)으로 옮기고, status 줄에 「분석을 취소했습니다.」</td>
+      <td>누른 버튼이 사라지므로 포커스가 떨어진다. 다음 행동이 있는 자리로 옮기는 것이 가장 짧다.</td></tr>
+    <tr><th scope="row">취소 실패</th>
+      <td>경고 박스 + <b>같은 취소 버튼이 평상 상태로 되돌아온다</b>(다시 누르면 재시도).</td>
+      <td>안내문 안 밑줄 글자 버튼으로 재시도를 받으면 터치 타겟이 <b>44px 미달</b>이 된다 — 기존 「다시 확인」이 그 모양이라 따라 하지 않았다.</td></tr>
+    <tr><th scope="row">키보드</th>
+      <td>native <code>&lt;button&gt;</code> 하나뿐 — Tab 으로 닿고 Enter·Space 로 눌린다. 포커스 링은 토큰 색(<code>outline accent</code>).</td>
+      <td>새 ARIA 를 넣을 자리가 없다. 모달이 아니므로 포커스 트랩·Escape 처리도 늘지 않는다.</td></tr>
+  </tbody>
+</table></div>
+<p class="i3" style="font-size:12.5px">
+  <b>자체 점검 결과</b>(<code>ui-design-reviewer</code> · <code>ui-accessibility-reviewer</code>):
+  P0 0건 · P1 0건 · P2 2건(① 폴링 오류 안내의 「다시 확인」이 44px 미달 — <b>기존 코드</b>로 이번 범위 밖,
+  ② 진행 중 <code>stage</code> 변화에 live region 이 없음 — 기존 결함, 이번에 추가한 status 줄과 합칠 수 있으나 범위 밖).
+  Critical 0건 · Major 0건 · Minor 2건(위와 같은 둘).
+</p>
+
+<!-- ══════════════ §9 구현 범위 ══════════════ -->
+<h2 id="s9">9. 구현 범위 — 무엇이 바뀌고 무엇이 그대로인가</h2>
+<div class="grid wide">
+  <div class="card">
+    <h3 class="ch">바뀌는 것 (3파일)</h3>
+    <ul style="font-size:13.5px">
+      <li><code>src/components/recipes/ingestActions.ts</code> — <code>cancelIngest(id)</code> 한 줄
+        (<code>apiDelete</code> + 기존 <code>unwrapJob</code>)</li>
+      <li><code>src/components/recipes/IngestProgress.tsx</code> — 진행 중 블록에
+        <b>status 줄 1개 + 취소 버튼 1개</b>, 취소 상태 <code>useState</code>,
+        결정 ②-B 면 중립 블록 분기</li>
+      <li><code>src/components/recipes/IngestPanel.tsx</code> — <code>onCancel</code> 배선
+        (<code>cancelIngest</code> → <code>reload()</code>)</li>
+      <li>결정 ③-B 면 <code>IngestBanner.tsx</code> + <code>RecipesScreen.tsx</code> 배선 2파일 추가</li>
+      <li>결정 ②-C 면 <code>src/types/api.ts</code> + <code>src/lib/ingest/runner.ts</code>
+        (<b>Leader 사양 결정 뒤</b>)</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 class="ch">그대로인 것</h3>
+    <ul style="font-size:13.5px">
+      <li><b>서버</b> — <code>DELETE</code> 라우트·<code>cancelIngestJob</code> 손대지 않는다(결정 ②-C 제외)</li>
+      <li><b>실패 블록</b> — 빨간 박스·「다시 시도 / 직접 입력으로」·쿠키 안내 (결정 ②-B/C 에서 <b>취소일 때만</b> 비껴간다)</li>
+      <li><b>메타 카드 · Stepper · 진행바 · 폴링 훅</b> — 0 변경</li>
+      <li><b>디자인 토큰</b> — 새 색 0개. <code>ghost</code>·<code>surface2</code>·<code>ink2</code>·<code>bad</code> 만 쓴다</li>
+      <li><b>§11 확정→취소 순서</b> — 버튼 행이 늘지 않으므로 순서 규약에 걸리는 변화가 없다</li>
+    </ul>
+  </div>
+</div>
+<div class="note" style="margin-top:12px">
+  적용할 <b>토큰 이름</b>: <code>--color-surface</code> · <code>--color-surface2</code> ·
+  <code>--color-line</code> · <code>--color-ink</code> · <code>--color-ink2</code> ·
+  <code>--color-ink3</code> · <code>--color-accent</code> · <code>--color-accent-soft</code> ·
+  <code>--color-bad</code> · <code>--color-bad-soft</code>.
+  Tailwind 유틸리티로는 <code>bg-surface</code>·<code>border-line</code>·<code>text-ink2</code>·
+  <code>bg-surface2</code>·<code>bg-accent-soft</code>·<code>text-bad</code>·<code>bg-bad-soft</code>.
+</div>
+
+<div class="offs" id="offs" aria-hidden="true"></div>
+
+<script>
+/* ──────────────────────────────────────────────────────────────────────────────
+   원장 하나 → 화면 전부 파생. 저장된 표시 플래그를 두지 않는다
+   ([[derived-state-not-incremental]]).
+
+   구조는 실제 코드와 같은 자리에 맞췄다:
+     SRV   = 서버(runner.cancelIngestJob · route GET/DELETE)
+     CLI   = 화면(useIngestJob 가 들고 있는 job + IngestProgress 의 지역 상태)
+   ────────────────────────────────────────────────────────────────────────── */
+(function(){
+'use strict';
+const $=(s,r)=> (r||document).querySelector(s);
+const $$=(s,r)=> Array.prototype.slice.call((r||document).querySelectorAll(s));
+const esc=s=> String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const sleep=ms=> new Promise(r=> setTimeout(r,ms));
+
+/* ── 계약(src/types/api.ts) 복사 ───────────────────────────────────────── */
+const ACTIVE=['QUEUED','DOWNLOADING','EXTRACTING','ANALYZING'];
+const LABEL={QUEUED:'대기 중',DOWNLOADING:'영상 받는 중',EXTRACTING:'장면 뽑는 중',
+             ANALYZING:'AI 분석 중',DONE:'완료',FAILED:'실패'};
+const isActive=s=> ACTIVE.indexOf(s)>=0;
+const pctOf=(p,s)=> s==='DONE'?100:Math.max(0,Math.min(100,Math.round(p||0)));
+const stepStates=s=>{
+  if(s==='DONE')   return ACTIVE.map(function(){return 'done';});
+  if(s==='FAILED') return ACTIVE.map(function(){return 'todo';});
+  const at=ACTIVE.indexOf(s);
+  return ACTIVE.map(function(_,i){ return i<at?'done':(i===at?'act':'todo'); });
+};
+const REEL_URL='https://www.instagram.com/reel/DP3xK2qE8Vn/';
+function newJob(){
+  return {id:'job_7f3a2b', url:REEL_URL, status:'ANALYZING', progress:88,
+    stage:'AI가 재료·조리순서·영양을 정리하는 중', error:null, recipeId:null,
+    meta:{platform:'Instagram', title:'자취 오야꼬동 10분컷 #집밥 #혼밥 #자취요리',
+          uploader:'집밥기록', durationSec:47}};
+}
+
+/* ── 서버 ─────────────────────────────────────────────────────────────── */
+const SRV={job:newJob(), log:[]};
+let reqN=0;
+function logReq(m,path,res,kind){ SRV.log.push({n:++reqN,m:m,p:path,r:res,k:kind||''}); }
+function srvCancel(id){                        // = cancelIngestJob(userId, jobId)
+  const path='/api/recipes/ingest/'+id;
+  if(SRV.job.id!==id){ logReq('DELETE',path,'404 분석 작업을 찾을 수 없습니다','d'); return {status:404}; }
+  if(!isActive(SRV.job.status)){               // ← 멱등: 종착 상태는 되돌아가지 않는다
+    logReq('DELETE',path,'200 변화 없음 (이미 '+SRV.job.status+') · 멱등','g');
+    return {status:200, job:Object.assign({},SRV.job), changed:false};
+  }
+  SRV.job=Object.assign({},SRV.job,{status:'FAILED',stage:'취소됨',error:'취소했습니다.'});
+  logReq('DELETE',path,'200 ACTIVE → FAILED / 취소됨','g');
+  return {status:200, job:Object.assign({},SRV.job), changed:true};
+}
+function srvGet(){                             // = GET /api/recipes/ingest/:id (reload)
+  logReq('GET','/api/recipes/ingest/'+SRV.job.id,'200 '+SRV.job.status,'');
+  return Object.assign({},SRV.job);
+}
+
+/* ── 화면 상태 ─────────────────────────────────────────────────────────── */
+const CLI={job:Object.assign({},SRV.job), arm:false, busy:false, err:null, cancelledHere:false};
+const D={w:390, h:892, phdark:false, cf:'A', af:'B', bn:'A', srv:600};
+let armTimer=null, guard=false, taps=0, pollErr=false;
+
+/* ── 렌더 조각 — §1·§5·§7 이 **같은 함수**를 쓴다 ─────────────────────── */
+function metaHTML(j){
+  const m=j.meta; if(!m) return '';
+  const d=m.durationSec, sub=[m.uploader, d!=null?Math.floor(d/60)+':'+String(d%60).padStart(2,'0'):null]
+    .filter(Boolean).join(' · ');
+  return '<div class="meta"><div class="th">썸네일</div><div style="min-width:0;flex:1">'+
+    '<div class="mt">'+esc(m.title||'제목 없음')+'</div>'+
+    (sub?'<div class="ms">'+esc(sub)+'</div>':'')+
+    (m.platform?'<div class="badge">'+esc(m.platform)+'</div>':'')+'</div></div>';
+}
+function stepperHTML(j){
+  const st=stepStates(j.status);
+  return '<ol class="step">'+ACTIVE.map(function(s,i){
+    const k=st[i];
+    return '<li class="'+(k==='act'?'act':k==='done'?'done':'')+'">'+
+      '<span class="n" aria-hidden="true">'+(k==='done'?'✓':(i+1))+'</span>'+
+      '<span class="tx"><span>'+esc(LABEL[s])+'</span>'+
+      (k==='act'&&j.stage?'<span class="sub">'+esc(j.stage)+'</span>':'')+'</span></li>';
+  }).join('')+'</ol>';
+}
+/* 취소 버튼의 글자·상태는 **한 곳**에서 나온다(§1 live 와 §5 스냅샷이 갈라지지 않게) */
+function cancelLabel(st){
+  if(st.busy) return '취소하는 중…';
+  if(st.arm)  return '정말 취소할까요?';
+  return '분석 취소';
+}
+/* 중립 종착 블록을 쓸 조건 — statusText 와 terminalHTML 이 **같은 판단**을 봐야
+   둘이 같은 문장을 두 번 말하지 않는다 */
+function isNeutralTerminal(j,st){
+  return (st.cancelledHere||D.af==='C') && D.af!=='A' && j.stage==='취소됨';
+}
+function statusText(st,j){
+  if(st.busy) return '분석을 취소하는 중입니다. 잠시만 기다려 주세요.';
+  if(st.arm)  return '한 번 더 누르면 분석을 취소합니다. 지금까지 받은 영상·장면·AI 분석이 버려지고, 다시 분석하면 처음부터 1~3분 걸립니다.';
+  if(st.err)  return '';
+  /* 종착 — 중립 블록이 이미 같은 말을 **보이게** 하고 있으면 중복해서 읽히지 않게 비운다.
+     결정 ②-A(빨간 실패 블록)에서는 이 줄이 유일하게 "내가 취소한 것" 을 말한다. */
+  if(!isActive(j.status) && st.cancelledHere && !isNeutralTerminal(j,st)) return '분석을 취소했습니다.';
+  return '';
+}
+function cancelBtnHTML(st,cls){
+  const lab=cancelLabel(st);
+  return '<div class="cxrow"><button type="button" class="btn '+(cls||'gh')+'" data-act="cancel"'+
+    (st.busy?' disabled':'')+'>'+esc(lab)+'</button></div>';
+}
+function liveHTML(st,j){
+  const t=statusText(st,j);
+  return '<p class="live'+(st.arm?' arm':'')+'" role="status">'+esc(t)+'</p>';
+}
+/* 종착 블록 — 결정 ② 가 모양을 고른다 */
+function terminalHTML(j,st){
+  if(isNeutralTerminal(j,st)){
+    return '<div class="neutral"><b>분석을 취소했습니다.</b><br>'+
+      '같은 링크로 다시 분석하거나, 직접 입력으로 이어 적을 수 있습니다.</div>'+
+      '<div class="btnrow"><button type="button" class="btn pri" data-act="retry">다시 분석</button>'+
+      '<button type="button" class="btn gh" data-act="manual">직접 입력으로</button></div>';
+  }
+  return '<div class="alert">'+esc(j.error||'분석하지 못했습니다')+'</div>'+
+    '<div class="btnrow"><button type="button" class="btn pri" data-act="retry">다시 시도</button>'+
+    '<button type="button" class="btn gh" data-act="manual">직접 입력으로</button></div>'+
+    '<div class="hint">비공개 계정의 릴은 프로필 &gt; <b>Instagram 인증</b>에 쿠키를 올려야 받을 수 있습니다.</div>';
+}
+/* IngestProgress 가 그리는 영역 전체. opts.noCancel = 현재 앱(비교용) */
+function progressHTML(j,st,opts){
+  opts=opts||{};
+  let h='<div class="lnk"><span class="k">링크</span><span class="v">'+esc(j.url)+'</span></div>'+metaHTML(j);
+  /* 종착에도 status 줄을 **같은 자리**에 둔다 — 취소 완료를 알리는 유일한 통로다 */
+  if(!isActive(j.status) && j.status!=='DONE'){ return h+liveHTML(st,j)+terminalHTML(j,st); }
+  const p=pctOf(j.progress,j.status);
+  h+='<div class="sl">'+(isActive(j.status)?'<span class="sp" aria-hidden="true"></span>':'')+
+     '<span class="st">'+esc(j.stage||LABEL[j.status])+'</span><span class="pc">'+p+'%</span></div>'+
+     '<div class="bar"><i style="width:'+p+'%"></i></div>'+stepperHTML(j);
+  if(opts.pollErr) h+='<div class="pollerr">상태를 확인하지 못했습니다(서버 응답 없음). 분석은 서버에서 계속됩니다.</div>';
+  if(st.err) h+='<div class="alert">'+esc(st.err)+'. 분석은 서버에서 계속됩니다.</div>';
+  if(!opts.noCancel){
+    h+=liveHTML(st,j);
+    if(isActive(j.status)) h+=cancelBtnHTML(st,opts.btnClass);
+  }
+  h+='<div class="hint">보통 1~3분 걸립니다. <b>이 화면을 닫아도 분석은 계속</b>되고, 레시피 목록 위 배너로 돌아올 수 있습니다.</div>';
+  return h;
+}
+function sheetHTML(j,st,opts){
+  return '<div class="bk" aria-hidden="true"><div class="sb"><span>9:41</span><span>LTE 84%</span></div>'+
+      '<div class="t">레시피</div><div class="s">총 32개</div></div>'+
+    '<div class="sheet"><div class="grip"></div>'+
+    '<div class="shead"><div class="ti"><h3>레시피 등록</h3>'+
+      '<div class="sub">링크를 AI가 분석해 채웁니다</div></div>'+
+      '<button type="button" class="xbtn" aria-label="닫기" tabindex="-1">✕</button></div>'+
+    '<div class="seg"><span class="on">URL 링크</span><span>바코드</span><span>직접 입력</span></div>'+
+    '<div class="pbody">'+progressHTML(j,st,opts)+'</div></div>';
+}
+/* 배너(IngestBanner) — 같은 원장에서 파생 */
+function bannerHTML(j,withCancel,st){
+  const act=isActive(j.status), fail=j.status==='FAILED', p=pctOf(j.progress,j.status);
+  const l1= fail? (j.error||LABEL.FAILED) : (j.stage||LABEL[j.status]);
+  let h='<div class="bnwrap"><div class="bn'+(fail?' fail':'')+'"><div class="top">'+
+    (act?'<span class="sp" aria-hidden="true"></span>':'')+
+    '<button type="button" class="bt" aria-label="분석 진행 화면 열기" tabindex="-1">'+
+      '<span class="l1">'+esc(l1)+'</span><span class="l2">'+esc(j.meta&&j.meta.title?j.meta.title:j.url)+'</span>'+
+    '</button>'+
+    (act?'<span class="pc">'+p+'%</span>'
+        :'<button type="button" class="x" aria-label="배너 닫기" tabindex="-1">✕</button>')+
+    '</div>'+(act?'<div class="bar" style="margin-top:10px"><i style="width:'+p+'%"></i></div>':'');
+  if(withCancel&&act) h+='<div class="cx2"><button type="button" tabindex="-1">'+esc(cancelLabel(st))+'</button></div>';
+  if(j.status==='DONE') h+='<div class="done"><span>분석이 끝났습니다 — 레시피 보기</span></div>';
+  return h+'</div></div>';
+}
+
+/* ── 동작 ─────────────────────────────────────────────────────────────── */
+function disarm(){ CLI.arm=false; if(armTimer){ clearTimeout(armTimer); armTimer=null; } }
+function onCancelTap(){
+  taps++;
+  if(D.cf==='A' && !CLI.arm && !CLI.busy){
+    CLI.arm=true;
+    if(armTimer) clearTimeout(armTimer);
+    armTimer=setTimeout(function(){ CLI.arm=false; armTimer=null; paint('expire'); },4000);  // ConfirmButton ARM_MS
+    paint('arm');
+    return;
+  }
+  doCancel();
+}
+async function doCancel(){
+  if(guard||CLI.busy) return;                  // ← useRef 가드 + busy. 연타가 여기서 멎는다
+  guard=true; CLI.busy=true; CLI.err=null; disarm(); paint('busy');
+  try{
+    if(D.srv==='fail'){
+      await sleep(500);
+      logReq('DELETE','/api/recipes/ingest/'+CLI.job.id,'500 분석을 취소하지 못했습니다','d');
+      throw new Error('분석을 취소하지 못했습니다');
+    }
+    await sleep(Number(D.srv)||600);
+    const r=srvCancel(CLI.job.id);
+    if(r.status===200){ CLI.cancelledHere=true; CLI.job=srvGet(); }   // IngestPanel: reload() → GET 이 정본
+  }catch(e){ CLI.err=e.message; }
+  finally{ CLI.busy=false; guard=false; paint('settle'); }
+}
+
+/* ── 그리기 ───────────────────────────────────────────────────────────── */
+const SNAPS=[
+  {k:'평상 (idle)',       j:function(){return newJob();},               st:{}},
+  {k:'확인 (armed)',      j:function(){return newJob();},               st:{arm:true}},
+  {k:'취소 중 (pending)', j:function(){return newJob();},               st:{busy:true}},
+  {k:'취소 완료',         j:function(){return cancelledJob();},         st:{cancelledHere:true}},
+  {k:'취소 실패',         j:function(){return newJob();},               st:{err:'분석을 취소하지 못했습니다'}}
+];
+function cancelledJob(){ return Object.assign(newJob(),{status:'FAILED',stage:'취소됨',error:'취소했습니다.'}); }
+function stOf(o){ return {arm:!!o.arm, busy:!!o.busy, err:o.err||null, cancelledHere:!!o.cancelledHere}; }
+
+function applyFrame(el){
+  el.style.setProperty('--w', D.w+'px');
+  el.style.setProperty('--h', D.h+'px');
+  el.classList.toggle('dk', D.phdark);
+}
+function paint(reason){
+  /* 현재(비교용) */
+  const cur=$('#ph-cur');
+  cur.innerHTML=sheetHTML(newJob(), stOf({}), {noCancel:true, pollErr:false});
+  $$('button',cur).forEach(function(b){ b.tabIndex=-1; b.setAttribute('aria-disabled','true'); });
+  applyFrame(cur);
+
+  /* 제안(live) */
+  const live=$('#ph-live');
+  const keep=document.activeElement && live.contains(document.activeElement)
+    ? document.activeElement.getAttribute('data-act') : null;
+  live.innerHTML=sheetHTML(CLI.job, stOf(CLI), {pollErr:pollErr});
+  applyFrame(live);
+  $$('.xbtn, .bt, .x',live).forEach(function(b){ b.tabIndex=-1; });
+
+  /* 포커스 — 누른 버튼이 사라졌을 때만 옮긴다 */
+  let want=null;
+  if(reason==='settle' && !isActive(CLI.job.status)) want='retry';
+  else if(keep) want=keep;
+  if(want){
+    const t=live.querySelector('[data-act="'+want+'"]')||live.querySelector('[data-act]');
+    if(t && reason!=='mount') t.focus({preventScroll:true});
+  }
+
+  /* 배너 두 개 — 같은 원장에서 파생 */
+  ['#ph-bn-a','#ph-bn-b'].forEach(function(sel,i){
+    const el=$(sel); el.innerHTML=bannerHTML(CLI.job, i===1, stOf(CLI)); applyFrame(el);
+  });
+
+  /* §5 상태 스냅샷 */
+  const wrap=$('#snaps');
+  wrap.innerHTML=SNAPS.map(function(s){
+    return '<div class="card"><h3 class="ch">'+esc(s.k)+'</h3>'+
+      '<div class="ph short" data-static></div></div>';
+  }).join('');
+  $$('#snaps .ph').forEach(function(el,i){
+    const s=SNAPS[i];
+    el.innerHTML='<div class="sheet">'+progressHTML(s.j(), stOf(s.st), {})+'</div>';
+    applyFrame(el); el.style.setProperty('--h','auto');
+    $$('button',el).forEach(function(b){ b.tabIndex=-1; });
+  });
+
+  /* §5-1 색 비교 */
+  [['#sw-a','gh'],['#sw-b','dg']].forEach(function(pair){
+    const el=$(pair[0]);
+    el.innerHTML='<div class="sheet">'+
+      [{},{arm:true},{busy:true}].map(function(o){
+        return cancelBtnHTML(stOf(o), pair[1]);
+      }).join('')+'</div>';
+    applyFrame(el); el.style.setProperty('--h','auto');
+    $$('button',el).forEach(function(b){ b.tabIndex=-1; });
+  });
+
+  renderLog();
+}
+function renderLog(){
+  const box=$('#srvlog');
+  if(!SRV.log.length){ box.innerHTML='<span class="i3">아직 요청이 없습니다.</span>'; return; }
+  box.innerHTML=SRV.log.map(function(e){
+    return '<div><b>#'+e.n+' '+e.m+'</b> '+esc(e.p)+'<br>&nbsp;&nbsp;→ <span class="'+e.k+'">'+esc(e.r)+'</span></div>';
+  }).join('');
+  box.scrollTop=box.scrollHeight;
+}
+
+/* ── §6 시연 ──────────────────────────────────────────────────────────── */
+function countDeletes(){ return SRV.log.filter(function(e){return e.m==='DELETE';}).length; }
+function idem(msg){ $('#pr-idem').innerHTML=msg; }
+async function demoBurst(){
+  const before=countDeletes(), t0=taps;
+  for(let i=0;i<5;i++) onCancelTap();
+  await sleep(50);
+  if(D.cf==='A'){                              // 무장 상태에서 다시 5연타
+    for(let i=0;i<5;i++) onCancelTap();
+  }
+  await sleep(Number(D.srv)||600); await sleep(400);
+  idem('<b>탭 10회</b>(무장 5 + 실행 5) → <b>DELETE '+(countDeletes()-before)+'건</b>'+
+    (countDeletes()-before===1?' <span class="ok">✓ 연타 방지</span>':' <span class="no">✗</span>')+
+    '\n잡 상태: <b>'+SRV.job.status+' / '+(SRV.job.stage||'-')+'</b>  ·  누적 탭 '+(taps-t0)+'회');
+}
+async function demoTwice(){
+  const before=countDeletes();
+  await forceCancel(); await sleep(150); await forceCancel();
+  idem('<b>취소를 두 번 완주</b> → DELETE <b>'+(countDeletes()-before)+'건</b>\n'+
+    '두 번째 응답: <span class="ok">변화 없음(멱등)</span>  ·  잡 상태 <b>'+SRV.job.status+
+    ' / '+(SRV.job.stage||'-')+'</b> — 되돌아가지 않았다');
+}
+async function demoAfterDone(){
+  SRV.job=Object.assign({},SRV.job,{status:'DONE',stage:null,progress:100,recipeId:'rcp_91f',error:null});
+  CLI.job=srvGet(); CLI.cancelledHere=false; paint('mount');
+  const before=countDeletes();
+  await forceCancel();
+  idem('<b>이미 끝난 잡(DONE)에 취소</b> → DELETE '+(countDeletes()-before)+'건, '+
+    '응답 <span class="ok">변화 없음</span>\n잡 상태 <b>'+SRV.job.status+'</b> — '+
+    '종착 상태는 되돌아가지 않는다(<code>status in ACTIVE</code> 조건부 updateMany)');
+}
+async function forceCancel(){
+  disarm(); const save=D.cf; D.cf='B';         // 확인 단계를 건너뛰고 실행 경로만 본다
+  onCancelTap(); await sleep((Number(D.srv)||600)+500); D.cf=save; paint('settle');
+}
+
+/* ── §7 측정 ──────────────────────────────────────────────────────────── */
+function measure(){
+  const host=$('#offs'); host.innerHTML='';
+  const widths=[360,390,412];
+  let over=0, small=0, rows=[], minH=999;
+  widths.forEach(function(w){
+    SNAPS.forEach(function(s){
+      const f=document.createElement('div');
+      f.className='ph short'+(D.phdark?' dk':'');
+      f.style.setProperty('--w',w+'px'); f.style.width=w+'px';
+      f.innerHTML='<div class="sheet">'+progressHTML(s.j(), stOf(s.st), {})+'</div>';
+      host.appendChild(f);
+      const sh=f.querySelector('.sheet');
+      const ov=Math.max(0, sh.scrollWidth-sh.clientWidth);
+      const bad=$$('button',f).filter(function(b){ return b.getBoundingClientRect().height < 43.5; });
+      $$('button',f).forEach(function(b){ minH=Math.min(minH, Math.round(b.getBoundingClientRect().height)); });
+      if(ov>0) over++;
+      if(bad.length) small+=bad.length;
+      rows.push(w+'px · '+s.k+' — 이탈 '+(ov>0?('<span class="no">'+ov+'px</span>'):'<span class="ok">0</span>')+
+        ' · 44px 미달 '+(bad.length?('<span class="no">'+bad.length+'개</span>'):'<span class="ok">0</span>'));
+    });
+  });
+  /* 스크롤 1곳 + 780px 에서 취소 버튼이 보이는지 — 실제 높이 프레임에서 */
+  const live=$('#ph-live');
+  const scrollers=$$('*',live).filter(function(el){
+    const cs=getComputedStyle(el);
+    return (cs.overflowY==='auto'||cs.overflowY==='scroll') && el.scrollHeight>el.clientHeight+1;
+  });
+  const btn=live.querySelector('[data-act="cancel"]')||live.querySelector('[data-act]');
+  let seen='해당 없음';
+  if(btn){
+    const r=btn.getBoundingClientRect(), fr=live.getBoundingClientRect();
+    const bottom=Math.round(r.bottom-fr.top);
+    seen=(bottom<=D.h? '<span class="ok">보인다</span>':'<span class="no">잘린다</span>')+
+      ' (버튼 아래끝 '+bottom+'px / 프레임 '+D.h+'px'+(scrollers.length?' · 시트 스크롤로 닿는다':'')+')';
+  }
+  /* §1-1 의 「자리」 주장을 여기서 **잰다** — 현재 자리 vs 안내문 아래(맨 끝).
+     주소창이 보이는 780px 의 시트 가용 높이(88%)를 기준선으로 쓴다. */
+  /* 시트는 **바닥에 붙고 88dvh 로 잘린다.** 잘리면 시트는 내용의 위쪽부터 보여 주므로,
+     버튼이 스크롤 없이 보이는 조건은 「시트 내용 원점에서 버튼 아래끝까지 ≤ 가용 높이」다.
+     그래서 시트 머리(grip·제목·세그먼트)까지 포함해 재야 한다 — progressHTML 만 재면
+     130px 쯤이 빠져 숫자가 낙관적으로 나온다. */
+  const vis=Math.round(780*0.88);
+  function place(w,hard,bottom){
+    host.innerHTML='';
+    const f=document.createElement('div'); f.className='ph'+(D.phdark?' dk':'');
+    f.style.setProperty('--w',w+'px'); f.style.width=w+'px'; f.style.setProperty('--h','780px');
+    const j=newJob(), st=stOf(hard?{err:'분석을 취소하지 못했습니다'}:{});
+    f.innerHTML=sheetHTML(j,st,{pollErr:!!hard});
+    host.appendChild(f);
+    const sh=f.querySelector('.sheet');
+    if(bottom){ const b=sh.querySelector('.cxrow'), hn=sh.querySelector('.hint'); if(b&&hn) hn.after(b); }
+    const btn=sh.querySelector('[data-act="cancel"]');
+    const v=btn? Math.round(btn.getBoundingClientRect().bottom-sh.getBoundingClientRect().top+sh.scrollTop) : 0;
+    const content=sh.scrollHeight;
+    host.innerHTML='';
+    return {v:v, content:content};
+  }
+  const pl=[[360,false],[360,true],[412,true]].map(function(c){
+    const a=place(c[0],c[1],false), b=place(c[0],c[1],true);
+    const f=function(v){ return v<=vis? ('<span class="ok">보인다 · 여유 '+(vis-v)+'px</span>')
+                                      : ('<span class="no">스크롤 필요 · '+(v-vis)+'px 아래</span>'); };
+    return c[0]+'px '+(c[1]?'+오류 안내 2개':'기본') +' (시트 내용 '+a.content+'px)\n'+
+      '   현재 자리 '+a.v+'px → '+f(a.v)+'\n   맨 끝     '+b.v+'px → '+f(b.v);
+  });
+  $('#pr-measure').innerHTML=
+    '<b>15조합 (3폭 × 5상태)</b>  가로 이탈 '+(over?('<span class="no">'+over+'조합</span>'):'<span class="ok">0</span>')+
+    '  ·  44px 미달 버튼 '+(small?('<span class="no">'+small+'개</span>'):'<span class="ok">0</span>')+
+    '  ·  가장 낮은 버튼 <b>'+minH+'px</b>\n'+
+    '세로 스크롤 영역 <b>'+scrollers.length+'곳</b> '+
+      (scrollers.length<=1?'<span class="ok">✓ 1곳 이하(시트)</span>':'<span class="no">✗</span>')+
+    '  ·  현재 '+D.h+'px 에서 취소 버튼: '+seen+'\n\n'+
+    '<b>자리 비교</b> (주소창 표시 780px · 시트 가용 '+vis+'px 기준)\n'+pl.join('\n')+'\n\n'+
+    '<b>폭·상태별</b>\n'+rows.join('\n');
+  host.innerHTML='';
+}
+
+/* ── §8 명암비 — 토큰 값에서 계산 ─────────────────────────────────────── */
+const TOK={
+  light:{surface:'#ffffff',surface2:'#eef0ea',ink:'#1e2420',ink2:'#434942',ink3:'#656e65',
+         accent:'#c8471f',accentSoft:'#fbe9e3',bad:'#b3261e',badSoft:'#f9e3e1',line:'#dde2d9'},
+  dark: {surface:'#1d2320',surface2:'#262d29',ink:'#ecefe9',ink2:'#aeb6ac',ink3:'#8e968d',
+         accent:'#f06a45',accentSoft:'#3a241e',bad:'#f28b82',badSoft:'#3d1f1d',line:'#333b36'}
+};
+function lum(hex){
+  const v=[1,3,5].map(function(i){ return parseInt(hex.substr(i,2),16)/255; })
+    .map(function(c){ return c<=0.03928? c/12.92 : Math.pow((c+0.055)/1.055,2.4); });
+  return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2];
+}
+function ratio(a,b){ const x=lum(a),y=lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
+function blend(fg,bg,a){
+  const p=function(h,i){ return parseInt(h.substr(i,2),16); };
+  const mix=function(i){ return Math.round(p(fg,i)*a+p(bg,i)*(1-a)); };
+  const hx=function(n){ return ('0'+n.toString(16)).slice(-2); };
+  return '#'+hx(mix(1))+hx(mix(3))+hx(mix(5));
+}
+function contrastTable(){
+  const rows=[
+    ['취소 버튼 글자 (ghost · 평상/무장)','ink / surface', function(t){return ratio(t.ink,t.surface);},4.5],
+    ['status 줄 (평상 안내)','ink2 / surface2', function(t){return ratio(t.ink2,t.surface2);},4.5],
+    ['status 줄 (무장 — 무엇을 잃는지)','ink / accent-soft', function(t){return ratio(t.ink,t.accentSoft);},4.5],
+    ['취소 완료 중립 블록 (결정 ②-B/C)','ink2 / surface2', function(t){return ratio(t.ink2,t.surface2);},4.5],
+    ['실패·취소 실패 경고 블록','bad / bad-soft', function(t){return ratio(t.bad,t.badSoft);},4.5],
+    ['안내문 「보통 1~3분」','ink3 / surface', function(t){return ratio(t.ink3,t.surface);},4.5],
+    ['기각안 danger 글자','bad / surface', function(t){return ratio(t.bad,t.surface);},4.5],
+    ['버튼 테두리 (비텍스트)','line / surface', function(t){return ratio(t.line,t.surface);},0,
+     '1.4.11 은 <b>경계선만으로 식별되는</b> 컴포넌트에 적용된다 — 이 버튼은 15.8:1 라벨로 식별된다. 앱 전체 ghost 버튼의 기존 성질이고 이번 변경이 만든 것이 아니다.'],
+    ['취소 중 버튼 글자 (disabled · 40%)','ink 40% / surface', function(t){return ratio(blend(t.ink,t.surface,0.4),t.surface);},0,
+     '비활성 요소라 1.4.3 대상이 아니다 — <b>그래서 읽어야 하는 정보를 여기 싣지 않고</b> status 줄에 둔다(8-2).']
+  ];
+  $('#tbl-contrast tbody').innerHTML=rows.map(function(r){
+    const L=r[2](TOK.light), Dk=r[2](TOK.dark), need=r[3];
+    const okL=L>=need, okD=Dk>=need;
+    const verdict= need===0
+      ? '<span class="i3">'+(r[4]||'참고')+'</span>'
+      : (okL&&okD? '<span class="ok">통과 ('+need.toFixed(1)+':1 기준)</span>'
+                 : '<span class="no">미달</span>');
+    return '<tr><th scope="row">'+r[0]+'</th><td><code>'+r[1]+'</code></td>'+
+      '<td class="n">'+L.toFixed(2)+':1</td><td class="n">'+Dk.toFixed(2)+':1</td>'+
+      '<td>'+verdict+'</td></tr>';
+  }).join('');
+}
+
+/* ── 컨트롤 ───────────────────────────────────────────────────────────── */
+$$('input[name=w]').forEach(function(r){ r.addEventListener('change',function(){ D.w=+r.value; paint('mount'); measure(); }); });
+$$('input[name=h]').forEach(function(r){ r.addEventListener('change',function(){ D.h=+r.value; paint('mount'); measure(); }); });
+$$('input[name=cf]').forEach(function(r){ r.addEventListener('change',function(){ D.cf=r.value; disarm(); paint('mount'); }); });
+$$('input[name=af]').forEach(function(r){ r.addEventListener('change',function(){ D.af=r.value; paint('mount'); }); });
+$$('input[name=bn]').forEach(function(r){ r.addEventListener('change',function(){ D.bn=r.value; paint('mount'); }); });
+$$('input[name=srv]').forEach(function(r){ r.addEventListener('change',function(){ D.srv=(r.value==='fail'?'fail':+r.value); }); });
+$('#pgdark').addEventListener('change',function(e){
+  document.documentElement.setAttribute('data-theme', e.target.checked?'dark':'light');
+});
+$('#phdark').addEventListener('change',function(e){ D.phdark=e.target.checked; paint('mount'); measure(); });
+$('#btn-reset').addEventListener('click',function(){
+  SRV.job=newJob(); CLI.job=Object.assign({},SRV.job);
+  CLI.err=null; CLI.cancelledHere=false; CLI.busy=false; disarm(); pollErr=false;
+  paint('mount'); idem('처음 상태로 되돌렸습니다.');
+});
+$('#btn-done').addEventListener('click',function(){
+  SRV.job=Object.assign({},SRV.job,{status:'DONE',stage:null,progress:100,recipeId:'rcp_91f',error:null});
+  CLI.job=srvGet(); paint('mount');
+});
+$('#t-burst').addEventListener('click',function(){ void demoBurst(); });
+$('#t-twice').addEventListener('click',function(){ void demoTwice(); });
+$('#t-after').addEventListener('click',function(){ void demoAfterDone(); });
+$('#t-clear').addEventListener('click',function(){ SRV.log=[]; reqN=0; renderLog(); idem('기록을 지웠습니다.'); });
+$('#btn-measure').addEventListener('click',measure);
+
+/* 라이브 프레임의 클릭 — 위임이라 다시 그려도 살아 있다 */
+$('#ph-live').addEventListener('click',function(e){
+  const b=e.target.closest? e.target.closest('[data-act]') : null;
+  if(!b) return;
+  const act=b.getAttribute('data-act');
+  if(act==='cancel') onCancelTap();
+  else if(act==='retry'){
+    SRV.job=newJob(); CLI.job=Object.assign({},SRV.job);
+    CLI.err=null; CLI.cancelledHere=false; disarm();
+    logReq('POST','/api/recipes/ingest','201 새 잡 (같은 링크)','g');
+    paint('mount');
+  } else if(act==='manual'){
+    idem('직접 입력 탭으로 전환 — 메타 제목 「'+(CLI.job.meta?CLI.job.meta.title:'')+'」을 들고 갑니다.');
+  }
+});
+
+contrastTable();
+paint('mount');
+measure();
+})();
+</script>
+</body>
+</html>

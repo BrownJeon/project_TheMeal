@@ -1,0 +1,492 @@
+{
+  "schema_version": 1,
+  "generator": "theadmin/structure-updater",
+  "generator_version": 1,
+  "owner": "theadmin-structure-worker",
+  "project": "TheMeal",
+  "generated_at": "2026-11-09T00:19:40.503Z",
+  "source": "cron",
+  "adapter": {
+    "screens": "next",
+    "api": "next"
+  },
+  "completeness": {
+    "screens": "complete",
+    "api": "complete",
+    "notes": []
+  },
+  "pages": [
+    {
+      "path": "/",
+      "canonical": "/",
+      "file": "src/app/page.tsx"
+    },
+    {
+      "path": "/analysis",
+      "canonical": "/analysis",
+      "file": "src/app/(app)/analysis/page.tsx"
+    },
+    {
+      "path": "/calendar",
+      "canonical": "/calendar",
+      "file": "src/app/(app)/calendar/page.tsx"
+    },
+    {
+      "path": "/fridge",
+      "canonical": "/fridge",
+      "file": "src/app/(app)/fridge/page.tsx"
+    },
+    {
+      "path": "/fridge/history",
+      "canonical": "/fridge/history",
+      "file": "src/app/(app)/fridge/history/page.tsx"
+    },
+    {
+      "path": "/fridge/shopping/[id]",
+      "canonical": "/fridge/shopping/*",
+      "file": "src/app/(app)/fridge/shopping/[id]/page.tsx"
+    },
+    {
+      "path": "/home",
+      "canonical": "/home",
+      "file": "src/app/(app)/home/page.tsx"
+    },
+    {
+      "path": "/invite",
+      "canonical": "/invite",
+      "file": "src/app/(auth)/invite/page.tsx"
+    },
+    {
+      "path": "/login",
+      "canonical": "/login",
+      "file": "src/app/(auth)/login/page.tsx"
+    },
+    {
+      "path": "/profile",
+      "canonical": "/profile",
+      "file": "src/app/(app)/profile/page.tsx"
+    },
+    {
+      "path": "/recipes",
+      "canonical": "/recipes",
+      "file": "src/app/(app)/recipes/page.tsx"
+    },
+    {
+      "path": "/recipes/[id]",
+      "canonical": "/recipes/*",
+      "file": "src/app/(app)/recipes/[id]/page.tsx"
+    },
+    {
+      "path": "/recipes/[id]/share",
+      "canonical": "/recipes/*/share",
+      "file": "src/app/(app)/recipes/[id]/share/page.tsx"
+    },
+    {
+      "path": "/recommend",
+      "canonical": "/recommend",
+      "file": "src/app/(app)/recommend/page.tsx"
+    },
+    {
+      "path": "/recommend/fridge",
+      "canonical": "/recommend/fridge",
+      "file": "src/app/(app)/recommend/fridge/page.tsx"
+    },
+    {
+      "path": "/recommend/plan",
+      "canonical": "/recommend/plan",
+      "file": "src/app/(app)/recommend/plan/page.tsx"
+    },
+    {
+      "path": "/recommend/today",
+      "canonical": "/recommend/today",
+      "file": "src/app/(app)/recommend/today/page.tsx"
+    }
+  ],
+  "handlerGroups": [
+    {
+      "group": "/api/analysis",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/analysis",
+          "canonical": "/api/analysis",
+          "file": "src/app/api/analysis/route.ts"
+        },
+        {
+          "path": "/api/analysis/nutrient-report",
+          "canonical": "/api/analysis/nutrient-report",
+          "file": "src/app/api/analysis/nutrient-report/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/auth",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/auth/app-exchange",
+          "canonical": "/api/auth/app-exchange",
+          "file": "src/app/api/auth/app-exchange/route.ts"
+        },
+        {
+          "path": "/api/auth/complete",
+          "canonical": "/api/auth/complete",
+          "file": "src/app/api/auth/complete/route.ts"
+        },
+        {
+          "path": "/api/auth/google",
+          "canonical": "/api/auth/google",
+          "file": "src/app/api/auth/google/route.ts"
+        },
+        {
+          "path": "/api/auth/google/callback",
+          "canonical": "/api/auth/google/callback",
+          "file": "src/app/api/auth/google/callback/route.ts"
+        },
+        {
+          "path": "/api/auth/logout",
+          "canonical": "/api/auth/logout",
+          "file": "src/app/api/auth/logout/route.ts"
+        },
+        {
+          "path": "/api/auth/me",
+          "canonical": "/api/auth/me",
+          "file": "src/app/api/auth/me/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/barcode",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/barcode/lookup",
+          "canonical": "/api/barcode/lookup",
+          "file": "src/app/api/barcode/lookup/route.ts"
+        },
+        {
+          "path": "/api/barcode/register",
+          "canonical": "/api/barcode/register",
+          "file": "src/app/api/barcode/register/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/files",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/files/recipes/[id]/thumb",
+          "canonical": "/api/files/recipes/*/thumb",
+          "file": "src/app/api/files/recipes/[id]/thumb/route.ts"
+        },
+        {
+          "path": "/api/files/recipes/[id]/video",
+          "canonical": "/api/files/recipes/*/video",
+          "file": "src/app/api/files/recipes/[id]/video/route.ts"
+        },
+        {
+          "path": "/api/files/share/[id]",
+          "canonical": "/api/files/share/*",
+          "file": "src/app/api/files/share/[id]/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/health",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/health",
+          "canonical": "/api/health",
+          "file": "src/app/api/health/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/inventory",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/inventory",
+          "canonical": "/api/inventory",
+          "file": "src/app/api/inventory/route.ts"
+        },
+        {
+          "path": "/api/inventory/[id]",
+          "canonical": "/api/inventory/*",
+          "file": "src/app/api/inventory/[id]/route.ts"
+        },
+        {
+          "path": "/api/inventory/[id]/consume",
+          "canonical": "/api/inventory/*/consume",
+          "file": "src/app/api/inventory/[id]/consume/route.ts"
+        },
+        {
+          "path": "/api/inventory/[id]/discard",
+          "canonical": "/api/inventory/*/discard",
+          "file": "src/app/api/inventory/[id]/discard/route.ts"
+        },
+        {
+          "path": "/api/inventory/deduct",
+          "canonical": "/api/inventory/deduct",
+          "file": "src/app/api/inventory/deduct/route.ts"
+        },
+        {
+          "path": "/api/inventory/events",
+          "canonical": "/api/inventory/events",
+          "file": "src/app/api/inventory/events/route.ts"
+        },
+        {
+          "path": "/api/inventory/events/[id]/revert",
+          "canonical": "/api/inventory/events/*/revert",
+          "file": "src/app/api/inventory/events/[id]/revert/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/meals",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/meals",
+          "canonical": "/api/meals",
+          "file": "src/app/api/meals/route.ts"
+        },
+        {
+          "path": "/api/meals/[id]",
+          "canonical": "/api/meals/*",
+          "file": "src/app/api/meals/[id]/route.ts"
+        },
+        {
+          "path": "/api/meals/[id]/photo",
+          "canonical": "/api/meals/*/photo",
+          "file": "src/app/api/meals/[id]/photo/route.ts"
+        },
+        {
+          "path": "/api/meals/[id]/rating",
+          "canonical": "/api/meals/*/rating",
+          "file": "src/app/api/meals/[id]/rating/route.ts"
+        },
+        {
+          "path": "/api/meals/photo",
+          "canonical": "/api/meals/photo",
+          "file": "src/app/api/meals/photo/route.ts"
+        },
+        {
+          "path": "/api/meals/plans",
+          "canonical": "/api/meals/plans",
+          "file": "src/app/api/meals/plans/route.ts"
+        },
+        {
+          "path": "/api/meals/plans/[id]",
+          "canonical": "/api/meals/plans/*",
+          "file": "src/app/api/meals/plans/[id]/route.ts"
+        },
+        {
+          "path": "/api/meals/plans/bulk",
+          "canonical": "/api/meals/plans/bulk",
+          "file": "src/app/api/meals/plans/bulk/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/nutrition",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/nutrition/label",
+          "canonical": "/api/nutrition/label",
+          "file": "src/app/api/nutrition/label/route.ts"
+        },
+        {
+          "path": "/api/nutrition/lookup",
+          "canonical": "/api/nutrition/lookup",
+          "file": "src/app/api/nutrition/lookup/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/profile",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/profile",
+          "canonical": "/api/profile",
+          "file": "src/app/api/profile/route.ts"
+        },
+        {
+          "path": "/api/profile/avatar",
+          "canonical": "/api/profile/avatar",
+          "file": "src/app/api/profile/avatar/route.ts"
+        },
+        {
+          "path": "/api/profile/body-logs",
+          "canonical": "/api/profile/body-logs",
+          "file": "src/app/api/profile/body-logs/route.ts"
+        },
+        {
+          "path": "/api/profile/target",
+          "canonical": "/api/profile/target",
+          "file": "src/app/api/profile/target/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/recipes",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/recipes",
+          "canonical": "/api/recipes",
+          "file": "src/app/api/recipes/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]",
+          "canonical": "/api/recipes/*",
+          "file": "src/app/api/recipes/[id]/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]/cost",
+          "canonical": "/api/recipes/*/cost",
+          "file": "src/app/api/recipes/[id]/cost/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]/favorite",
+          "canonical": "/api/recipes/*/favorite",
+          "file": "src/app/api/recipes/[id]/favorite/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]/photo",
+          "canonical": "/api/recipes/*/photo",
+          "file": "src/app/api/recipes/[id]/photo/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]/rating",
+          "canonical": "/api/recipes/*/rating",
+          "file": "src/app/api/recipes/[id]/rating/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]/share-card",
+          "canonical": "/api/recipes/*/share-card",
+          "file": "src/app/api/recipes/[id]/share-card/route.ts"
+        },
+        {
+          "path": "/api/recipes/[id]/video",
+          "canonical": "/api/recipes/*/video",
+          "file": "src/app/api/recipes/[id]/video/route.ts"
+        },
+        {
+          "path": "/api/recipes/from-card",
+          "canonical": "/api/recipes/from-card",
+          "file": "src/app/api/recipes/from-card/route.ts"
+        },
+        {
+          "path": "/api/recipes/ingest",
+          "canonical": "/api/recipes/ingest",
+          "file": "src/app/api/recipes/ingest/route.ts"
+        },
+        {
+          "path": "/api/recipes/ingest/[id]",
+          "canonical": "/api/recipes/ingest/*",
+          "file": "src/app/api/recipes/ingest/[id]/route.ts"
+        },
+        {
+          "path": "/api/recipes/video-search",
+          "canonical": "/api/recipes/video-search",
+          "file": "src/app/api/recipes/video-search/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/recommend",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/recommend/fridge",
+          "canonical": "/api/recommend/fridge",
+          "file": "src/app/api/recommend/fridge/route.ts"
+        },
+        {
+          "path": "/api/recommend/plan",
+          "canonical": "/api/recommend/plan",
+          "file": "src/app/api/recommend/plan/route.ts"
+        },
+        {
+          "path": "/api/recommend/today",
+          "canonical": "/api/recommend/today",
+          "file": "src/app/api/recommend/today/route.ts"
+        },
+        {
+          "path": "/api/recommend/warmup",
+          "canonical": "/api/recommend/warmup",
+          "file": "src/app/api/recommend/warmup/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/settings",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/settings/instagram-cookie",
+          "canonical": "/api/settings/instagram-cookie",
+          "file": "src/app/api/settings/instagram-cookie/route.ts"
+        },
+        {
+          "path": "/api/settings/mail",
+          "canonical": "/api/settings/mail",
+          "file": "src/app/api/settings/mail/route.ts"
+        },
+        {
+          "path": "/api/settings/mail/test",
+          "canonical": "/api/settings/mail/test",
+          "file": "src/app/api/settings/mail/test/route.ts"
+        }
+      ]
+    },
+    {
+      "group": "/api/shopping",
+      "kind": "api",
+      "paths": [
+        {
+          "path": "/api/shopping",
+          "canonical": "/api/shopping",
+          "file": "src/app/api/shopping/route.ts"
+        },
+        {
+          "path": "/api/shopping/[id]",
+          "canonical": "/api/shopping/*",
+          "file": "src/app/api/shopping/[id]/route.ts"
+        },
+        {
+          "path": "/api/shopping/[id]/complete",
+          "canonical": "/api/shopping/*/complete",
+          "file": "src/app/api/shopping/[id]/complete/route.ts"
+        },
+        {
+          "path": "/api/shopping/[id]/items",
+          "canonical": "/api/shopping/*/items",
+          "file": "src/app/api/shopping/[id]/items/route.ts"
+        },
+        {
+          "path": "/api/shopping/[id]/items/[itemId]",
+          "canonical": "/api/shopping/*/items/*",
+          "file": "src/app/api/shopping/[id]/items/[itemId]/route.ts"
+        },
+        {
+          "path": "/api/shopping/[id]/substitutes",
+          "canonical": "/api/shopping/*/substitutes",
+          "file": "src/app/api/shopping/[id]/substitutes/route.ts"
+        }
+      ]
+    }
+  ],
+  "normalizationConflicts": [],
+  "counts": {
+    "pages": 17,
+    "handlers": 60,
+    "groups": 13
+  },
+  "content_digest": "f7262223fb34709aa138623639565cd6d2f2ffeda54bf4d3c9525e1b87b058e7"
+}

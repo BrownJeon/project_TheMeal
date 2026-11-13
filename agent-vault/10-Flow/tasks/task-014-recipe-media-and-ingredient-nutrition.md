@@ -2,7 +2,7 @@
 task_id: task-014
 title: "레시피 사진·영상 업로드 + 식재료별 영양 검색·합산"
 status: done
-waiting: user_decision
+waiting: user_verification   # 결정 0건 (2건 모두 종결) · 남은 것은 사용자 실기기 확인 항목뿐
 roles_involved: [leader, designer, developer, reviewer, qa]
 related_tasks:
   - task-005-phase2-recipes
@@ -16,11 +16,11 @@ tags:
 aliases:
   - 재료영양
 created: 2026-09-14
-updated: 2026-10-30
+updated: 2026-10-31
 demo_gate:
   required: true
   level: "full"
-  status: "drafting"
+  status: "waived"
   version: 0
   repo_path: ""
   artifact_url: ""
@@ -30,9 +30,9 @@ demo_gate:
   approved_by: ""
   approved_at: ""
   approval_quote: ""
-  waived_by: ""
-  waived_at: ""
-  waiver_quote: ""
+  waived_by: "user"
+  waived_at: "2026-10-31T08:05:34+09:00"
+  waiver_quote: "데모 생략"
   active: false
 ---
 
@@ -746,6 +746,7 @@ developer 가 이미 인지·보고한 범위 밖 항목의 재확인이며 신�
 | 버전 | 상태 | 저장소 파일 | Artifact | 사용자 결정 | 일시 |
 |---|---|---|---|---|---|
 | - | 작성중 | - | - | judge: full (DM-kw-full) | 10-30 19:15 |
+| - | 생략 | - | - | "데모 생략" | 10-31 08:05 |
 
 ## Leader 판단 — 잔여 QA 통합·미결 처리 (2026-10-30)
 
@@ -911,6 +912,9 @@ QA 가 *"미러 `node_modules/next` 는 16.3.2 인데 package.json 은 16.3.8"* 
   **도구가 정당하게 거부**했다(*"데모 생략을 명시한 사용자 원문이어야 합니다"*).
   **대리 승인·문구 조작을 하지 않았다** → 생략 여부는 사용자 결정 사항으로 남긴다.
   훅은 `warn` 단계이고 이 세션은 화면 파일을 수정하지 않아 막힌 것은 없다.
+  ✅ **2026-10-31 종결** — 사용자 발화 *"데모 생략"* 으로 `check.mjs waive` 실행,
+  `demo_gate.status: waived`(08:05:34) · `check.mjs check` → `DEMO_GATE_PASSED`.
+  **도구가 거부했던 그 자리를 사용자 원문으로 통과시켰다** — 우회하지 않았다.
 - **codex C2 를 호출하지 않았다.** C2 의 전제는 *"Reviewer PASS 직후 **변경사항** 검토"* 인데
   **이번 세션의 코드 변경이 0건**이다(6주 전 배포된 diff 가 대상이 된다). Codex 스위치는 `on`,
   `remaining_limit_pct` 는 `null`(stale, 2026-09-27). 열린 쟁점은 코드가 아니라 **디자인 토큰
@@ -998,7 +1002,9 @@ task-014 가 만든 게 아니라 **앱 처음부터 있던 것**입니다(아�
      인상이 조금 또렷해집니다. 작업 1건으로 끝납니다
    - 그대로 둔다 — 지금 불편하지 않으시면 선택지입니다
    - task-014 화면만 고친다 — **권하지 않습니다.** 나머지 83개 파일과 색이 달라져 더 어색해집니다
-2. **데모 검토 절차를 소급할까요?**
+2. ~~**데모 검토 절차를 소급할까요?**~~ → **결정됨(2026-10-31): 생략.**
+   사용자 *"데모 생략"* → `check.mjs waive` 로 `demo_gate.status: waived` 기록(08:05:34),
+   `check.mjs check` 가 `DEMO_GATE_PASSED` 를 낸다. 아래는 기록 보존용 원문이다.
    자동 판정기가 이 작업에 "데모를 먼저 만들라"고 했는데, **판정기 오류**입니다 — 제가 쓴
    "신규 화면 **없음**"에서 "신규 화면"만 읽고 '없음'을 못 읽었습니다(판정기가 스스로 인정).
    해당 화면은 9월에 이미 배포됐습니다. 제가 **대신 생략 처리하지 않았습니다**(도구가

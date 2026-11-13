@@ -1,0 +1,1587 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="demo-version" content="task-020-v1">
+<meta name="demo-token-source" content="src/app/globals.css@sha256:dae8dd78f1e2">
+<title>task-020 조리 단계 순서 변경 — 데모 v1</title>
+<style>
+/* ──────────────────────────────────────────────────────────────────────────────
+   색을 두 겹으로 쓴다 (task-019 데모와 같은 구조)
+
+   ① `--pg-*`  = 이 검토 문서(설명·표·결정 패널)의 색. 데스크톱에서도 읽혀야 하므로
+                 앱 토큰과 섞지 않는다.
+   ② 앱 토큰    = `.ph`(폰 프레임) 안에만 걸린다. 값은 `src/app/globals.css` 의
+                 **현재 값을 그대로 복사**했다(2026-10-31, sha256 앞 12자 dae8dd78f1e2).
+                 `--ink2`·`--ink3`·`--warn`(라이트)·`--ink3`(다크) 는 task-018 승인
+                 데모를 반영한 값이다 — 기준 데모 `themeal-demo.html` 에는 옛 값이
+                 남아 갈라져 있으므로 **그 파일에서 색을 가져오면 안 된다.**
+
+   원격 폰트는 데모 게이트가 금지한다. 서체는 이번 검토 대상이 아니라 시스템 한글
+   폰트로 대체한다(기준 데모의 IBM Plex Sans KR·Sunflower 는 그대로다).
+   ───────────────────────────────────────────────────────────────────────────── */
+:root{
+  --pg:#f6f7f4; --pg-s:#ffffff; --pg-s2:#eef0ea;
+  --pg-ink:#1e2420; --pg-ink2:#434942; --pg-ink3:#656e65; --pg-line:#dde2d9;
+  --pg-accent:#c8471f; --pg-accent-soft:#fbe9e3;
+  --pg-ok:#3e6b3a; --pg-no:#b3261e; --pg-warn:#8f630d; --pg-warn-soft:#fbf0d6;
+  --sans:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}}
+:root[data-theme="dark"]{
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--pg); color:var(--pg-ink); font-family:var(--sans);
+  font-size:15px; line-height:1.6; -webkit-font-smoothing:antialiased; padding:0 0 72px}
+.wrap{max-width:1240px; margin:0 auto; min-width:0;
+  padding:22px 16px calc(22px + env(safe-area-inset-bottom))}
+h1,h2,h3,h4{margin:0; text-wrap:balance; line-height:1.3}
+h1{font-size:25px; font-weight:700; letter-spacing:-.01em}
+h2{font-size:19px; font-weight:700; margin:36px 0 4px}
+h3{font-size:16px; font-weight:700; margin:20px 0 4px}
+h3.ch{font-size:13.5px; font-weight:700; margin:14px 0 2px}
+h3.ch:first-child{margin-top:0}
+p{margin:8px 0}
+ul,ol{margin:8px 0; padding-left:21px}
+li{margin:3px 0}
+code{font-family:var(--mono); font-size:.86em; background:var(--pg-s2);
+  padding:1px 5px; border-radius:5px; overflow-wrap:anywhere}
+a{color:var(--pg-accent)}
+:focus-visible{outline:2px solid var(--pg-accent); outline-offset:2px; border-radius:4px}
+hr{border:0; border-top:1px solid var(--pg-line); margin:30px 0}
+.lead{color:var(--pg-ink2); font-size:14.5px}
+.kicker{font-size:11.5px; font-weight:700; letter-spacing:.09em; color:var(--pg-ink3);
+  text-transform:uppercase; margin:0 0 3px}
+.i2{color:var(--pg-ink2)} .i3{color:var(--pg-ink3)}
+.tn{font-variant-numeric:tabular-nums}
+.ok{color:var(--pg-ok)} .no{color:var(--pg-no)} .wn{color:var(--pg-warn)}
+
+.card{background:var(--pg-s); border:1px solid var(--pg-line); border-radius:14px;
+  padding:16px; min-width:0}
+.card.flat{background:var(--pg-s2); border-color:transparent}
+.grid{display:grid; gap:14px; min-width:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+.grid.wide{grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr))}
+.row{display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-width:0}
+.note{background:var(--pg-s2); border-radius:10px; padding:11px 13px;
+  font-size:13.5px; color:var(--pg-ink2)}
+.note b{color:var(--pg-ink)}
+.warnbox{background:var(--pg-warn-soft); color:var(--pg-warn); border:1px solid var(--pg-warn);
+  border-radius:10px; padding:11px 13px; font-size:13.5px}
+.warnbox b{color:inherit}
+.okb{background:var(--pg-s); border:1px solid var(--pg-ok); border-left-width:4px;
+  border-radius:10px; padding:11px 13px; font-size:13.5px; color:var(--pg-ink2)}
+.okb b{color:var(--pg-ink)}
+.nob{background:var(--pg-s); border:1px solid var(--pg-no); border-left-width:4px;
+  border-radius:10px; padding:11px 13px; font-size:13.5px; color:var(--pg-ink2)}
+.nob b{color:var(--pg-ink)}
+.tag{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.05em;
+  padding:1px 7px; border-radius:999px; border:1px solid var(--pg-line);
+  color:var(--pg-ink3); white-space:nowrap}
+.tag.a{border-color:var(--pg-accent); color:var(--pg-accent)}
+.tag.o{border-color:var(--pg-ok); color:var(--pg-ok)}
+.tag.w{border-color:var(--pg-warn); color:var(--pg-warn)}
+
+/* ── 표 ────────────────────────────────────────────────────────────────── */
+.tw{overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--pg-line);
+  border-radius:12px; background:var(--pg-s); min-width:0; margin:10px 0}
+table{border-collapse:collapse; width:100%; font-size:13px; min-width:560px}
+caption{text-align:left; padding:11px 13px 0; font-size:12.5px; color:var(--pg-ink2)}
+th,td{padding:8px 11px; text-align:left; border-bottom:1px solid var(--pg-line); vertical-align:top}
+thead th{font-size:11.5px; letter-spacing:.03em; color:var(--pg-ink3); font-weight:700;
+  background:var(--pg-s2); white-space:nowrap}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+td.n,th.n{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+
+/* ── 상단 고정 컨트롤 ──────────────────────────────────────────────────── */
+.sticky{position:sticky; top:0; z-index:20; background:var(--pg);
+  padding:9px 0; margin:0 0 6px; border-bottom:1px solid var(--pg-line)}
+.ctl{display:flex; flex-wrap:wrap; gap:7px 14px; align-items:center;
+  font-size:12.5px; color:var(--pg-ink2); min-width:0}
+.ctl label{display:inline-flex; align-items:center; gap:5px; min-height:32px; white-space:nowrap}
+.ctl .hd{font-weight:700; color:var(--pg-ink)}
+
+/* ── 결정 패널 ─────────────────────────────────────────────────────────── */
+fieldset{border:1px solid var(--pg-line); border-radius:14px; padding:14px 16px 16px;
+  margin:12px 0 0; min-width:0; background:var(--pg-s)}
+legend{font-size:12px; font-weight:700; letter-spacing:.05em; color:var(--pg-ink3);
+  padding:0 7px; text-transform:uppercase}
+.opt{display:block; border:1px solid var(--pg-line); border-radius:12px;
+  padding:11px 13px; margin-top:9px; min-width:0; cursor:pointer}
+.opt:has(input:checked){border-color:var(--pg-accent); background:var(--pg-accent-soft)}
+.opt .t{display:flex; gap:8px; align-items:baseline; font-weight:700; font-size:14px;
+  min-width:0; flex-wrap:wrap}
+.opt .d{font-size:13px; color:var(--pg-ink2); margin-top:4px}
+.opt input{margin:0 2px 0 0; accent-color:var(--pg-accent)}
+.opt ul{margin:5px 0 0; font-size:12.5px; color:var(--pg-ink2)}
+
+/* ── 문서용 버튼 ───────────────────────────────────────────────────────── */
+.dbtn{min-height:44px; padding:0 14px; border-radius:11px; border:1px solid var(--pg-line);
+  background:var(--pg-s); color:var(--pg-ink); font:inherit; font-size:13px;
+  font-weight:600; cursor:pointer; min-width:0}
+.dbtn:hover{background:var(--pg-s2)}
+.dbtn.pri{background:var(--pg-accent); border-color:var(--pg-accent); color:#fff}
+.dbtn:disabled{opacity:.45; cursor:default}
+
+/* ── 측정 결과판 ───────────────────────────────────────────────────────── */
+.probe{font-family:var(--mono); font-size:11.5px; line-height:1.75; white-space:pre-wrap;
+  background:var(--pg-s2); border-radius:11px; padding:12px 13px; margin:10px 0;
+  min-width:0; overflow-wrap:anywhere; color:var(--pg-ink2)}
+.probe b{color:var(--pg-ink)}
+.probe .ok{color:var(--pg-ok); font-weight:700}
+.probe .no{color:var(--pg-no); font-weight:700}
+.offs{position:absolute; left:-99999px; top:0; width:360px}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   폰 프레임 — 여기서부터 **앱 토큰**이다(globals.css 현재 값 복사).
+   `--w` 는 상단 라디오가 바꾼다. 인라인 style 로 폭을 박지 않는다
+   ([[mobile-viewport-checklist]]: 미디어쿼리에서 못 덮는다).
+
+   테두리를 `border` 가 아니라 `box-shadow` 링으로 둔 이유: border 는 box-sizing
+   때문에 **안쪽 폭을 2px 깎는다.** 그러면 360px 프레임의 행 가용폭이 328 이 아니라
+   326 이 되어 task 이력서 §5 의 폭 예산과 숫자가 어긋난다. 링은 레이아웃에 영향이 없다.
+   ══════════════════════════════════════════════════════════════════════════ */
+.ph{
+  --ground:#f6f7f4; --surface:#ffffff; --surface2:#eef0ea;
+  --ink:#1e2420; --ink2:#434942; --ink3:#656e65; --line:#dde2d9;
+  --accent:#c8471f; --accent-soft:#fbe9e3; --on-accent:#ffffff;
+  --good:#3e6b3a; --good-soft:#e4efe2; --warn:#8f630d; --warn-soft:#fbf0d6;
+  --bad:#b3261e; --bad-soft:#f9e3e1;
+  --radius:14px; --lift-sh:0 2px 10px rgba(30,36,32,.16);
+
+  width:100%; max-width:var(--w,390px); margin:0 auto; min-width:0;
+  height:892px; position:relative; display:flex; flex-direction:column;
+  background:var(--ground); color:var(--ink); border:0;
+  box-shadow:0 0 0 1px var(--pg-line); border-radius:20px; overflow:hidden;
+  font-size:14px; line-height:1.5;
+}
+.ph.short{height:auto}
+.ph.dk{
+  --ground:#141816; --surface:#1d2320; --surface2:#262d29;
+  --ink:#ecefe9; --ink2:#aeb6ac; --ink3:#8e968d; --line:#333b36;
+  --accent:#f06a45; --accent-soft:#3a241e; --on-accent:#1a0e0a;
+  --good:#7fb27a; --good-soft:#223121; --warn:#e0a93a; --warn-soft:#3a2f14;
+  --bad:#f28b82; --bad-soft:#3d1f1d;
+  --lift-sh:0 2px 12px rgba(0,0,0,.5);
+}
+.ph :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+.ph .sb{height:28px; flex:none; display:flex; justify-content:space-between; align-items:center;
+  padding:0 18px; font-size:11.5px; color:var(--ink3); background:var(--ground)}
+/* 접히는 선 — 폰 상단에서 780px. 주소창이 보이는 상태의 실제 표시영역이다. */
+.ph .fold{position:absolute; left:0; right:0; top:780px; border-top:1px dashed var(--ink3);
+  opacity:.6; pointer-events:none; z-index:6}
+.ph .fold::after{content:"주소창 표시 시 여기까지 (≈780px)"; position:absolute; right:6px;
+  top:-15px; font-size:9.5px; color:var(--ink3); background:var(--ground);
+  padding:0 4px; border-radius:4px; white-space:nowrap}
+.ph.nofold .fold{display:none}
+/* 시트 뒤의 상세 화면 — 문맥만 보여 준다(어두운 막) */
+.ph .bk{flex:none; height:74px; min-width:0; position:relative; overflow:hidden;
+  background:var(--ground); padding:10px 16px}
+.ph .bk .t{font-size:15px; font-weight:700; color:var(--ink)}
+.ph .bk .s{font-size:12px; color:var(--ink3); margin-top:2px}
+.ph .bk::after{content:""; position:absolute; inset:0; background:rgba(20,24,22,.45)}
+/* 화면당 세로 스크롤 **1곳** — 이 요소뿐이다(시트 패널). */
+.ph .pnl{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  background:var(--surface); border-radius:22px 22px 0 0; min-width:0;
+  padding:8px 16px calc(24px + env(safe-area-inset-bottom))}
+.ph.short .pnl{border-radius:14px; padding:14px 16px}
+.ph .grip{width:40px; height:4px; border-radius:2px; background:var(--line); margin:4px auto 12px}
+.ph .pnl h3{font-size:17px; font-weight:600; margin-bottom:4px; min-width:0}
+.ph .fld{display:flex; flex-direction:column; gap:6px; margin-top:14px; min-width:0}
+/* 폼 컨트롤이 붙지 않은 자리에는 label 요소를 쓰지 않는다 — 가리키는 컨트롤이 없는
+   label 은 스크린리더에서 떠 있는 글자가 된다. 보이는 모양만 같게 둔다. */
+.ph .fld > .flab{font-size:12.5px; color:var(--ink2); font-weight:500}
+.ph .ro{height:46px; border:1px solid var(--line); border-radius:12px; padding:0 14px;
+  background:var(--surface2); color:var(--ink2); display:flex; align-items:center;
+  min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ph .hint{font-size:11.5px; color:var(--ink3); margin:0; word-break:keep-all}
+/* role="status" 줄 — **항상 존재하고 글자만 바뀐다**(새로 그리면 스크린리더가 못 읽는다) */
+.ph .live{font-size:12px; color:var(--ink2); background:var(--surface2); border-radius:9px;
+  padding:8px 10px; margin:2px 0 4px; min-width:0; word-break:keep-all;
+  font-variant-numeric:tabular-nums}
+.ph .live.act{background:var(--accent-soft); color:var(--ink)}
+.ph .btn{min-height:48px; width:100%; display:inline-flex; align-items:center;
+  justify-content:center; gap:6px; border-radius:12px; font-size:15px; font-weight:600;
+  font-family:inherit; cursor:pointer; padding:8px 14px; border:1px solid transparent;
+  min-width:0; text-align:center; line-height:1.3}
+.ph .btn.pri{background:var(--accent); color:var(--on-accent)}
+.ph .btn.gh{background:var(--surface); color:var(--ink); border-color:var(--line)}
+.ph .btnrow{display:flex; gap:10px; margin-top:18px; min-width:0}
+.ph .btnrow > *{flex:1; min-width:0}
+.ph .xs{font-size:11px; color:var(--ink3); line-height:1.6}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   조리 단계 줄 — 이 작업의 전부가 여기 있다.
+
+   🔴 44px 은 **요소 자신의 높이**다. `::before`·음수 inset 확장을 쓰지 않는다.
+      (`IngredientRows.tsx:23-28` — 행 46 · 간격 8 이라 사방 10px 확장을 걸면 이웃과
+       정확히 겹치고, DOM 상 뒤 요소가 hit-test 를 이긴다. 순서 변경은 확인 창이 없어
+       삭제보다 나쁘다: 엉뚱한 줄이 조용히 움직인다.)
+      → §5 에서 `elementFromPoint` 로 실제 겹침이 0 임을 재서 보여 준다.
+
+   폭 예산(시트 패딩 16+16 제외):
+     평상 행  손잡이32 + 6 + 6 + ✕36                = 고정 80
+     들린 행  손잡이32 + 6 + 6 + ↑36 + 2 + ↓36      = 고정 118   (✕ 숨김)
+     현재 앱  번호16  + 6 + 6 + ✕36                = 고정 64
+   ══════════════════════════════════════════════════════════════════════════ */
+.ph .stlist{display:flex; flex-direction:column; gap:8px; min-width:0}
+.ph .stitem{min-width:0; border-radius:12px}
+.ph .stitem.on{background:var(--accent-soft); box-shadow:var(--lift-sh)}
+.ph .strow{display:flex; align-items:center; gap:6px; min-width:0}
+
+/* 번호 + 손잡이를 한 버튼으로 (§4-2 — 번호를 버리면 AI 편집의 "2단계"를 못 찾는다) */
+.ph .hd{flex:none; width:32px; height:44px; padding:0; border-radius:9px;
+  border:1px solid var(--line); background:var(--surface2); color:var(--ink2);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px; font-family:inherit; cursor:pointer; overflow:hidden}
+.ph .hd .nm{font-size:13px; font-weight:600; line-height:1; font-variant-numeric:tabular-nums}
+/* 잡는 느낌의 표식 — 3×2 점. currentColor 라 상태색을 그대로 따라간다. */
+.ph .hd .gp{display:block; width:11px; height:5px;
+  background-image:radial-gradient(currentColor 40%, transparent 46%);
+  background-size:3.7px 2.7px; opacity:.95}
+.ph .hd.on{background:var(--accent); border-color:var(--accent); color:var(--on-accent)}
+/* W-2 에서만: 들린 행이 아닌 손잡이가 "여기로 옮기기" 목표가 된다.
+   글자색을 --accent 로 두면 accent-soft 위에서 4.08:1 로 AA 미달이라 --ink 로 쓴다
+   (13.45:1). 색 의미는 점선 테두리(accent, 4.80:1)가 진다. */
+.ph .hd.tg{background:var(--accent-soft); border:1.5px dashed var(--accent); color:var(--ink)}
+.ph .hd.tg .lb{font-size:11px; font-weight:700; line-height:1; letter-spacing:-.03em}
+.ph .hd.tg .nm{font-size:11.5px; font-weight:500}
+
+.ph .sti{flex:1; min-width:0; height:46px; border-radius:12px; border:1px solid var(--line);
+  background:var(--surface); color:var(--ink); padding:0 12px; font:inherit; font-size:14px}
+.ph .sti::placeholder{color:var(--ink3)}
+.ph .sti:focus{border-color:var(--accent); outline:none}
+
+.ph .mvg{flex:none; display:flex; gap:2px}
+.ph .mv{flex:none; width:36px; height:44px; padding:0; border-radius:10px;
+  border:1px solid var(--line); background:var(--surface); color:var(--ink2);
+  display:grid; place-items:center; font-size:17px; line-height:1;
+  font-family:inherit; cursor:pointer}
+/* 맨 위 ↑ · 맨 아래 ↓ 는 **사라지지 않고 꺼진다**(§4-1 — 사라지면 버튼 위치가 행마다
+   달라져 연타 중에 ↓ 를 누르던 손가락이 ✕ 를 누른다).
+   opacity 로 흐리게 하지 않는다 — 그러면 명암비가 무너진다. ink3/surface2 = 4.60:1. */
+.ph .mv.off{background:var(--surface2); border-color:transparent; color:var(--ink3); cursor:default}
+.ph .del{flex:none; width:36px; height:44px; padding:0; border:0; background:none;
+  color:var(--ink3); display:grid; place-items:center; font-size:16px;
+  font-family:inherit; cursor:pointer; border-radius:10px}
+/* 현재 앱의 번호 칸 — 비교용 */
+.ph .cno{flex:none; width:16px; text-align:center; font-size:13px; color:var(--ink3);
+  font-variant-numeric:tabular-nums}
+/* + 단계 추가 — 현재 앱은 약 30px 이라 44px 에 미달한다. 데모는 44px 로 둔다. */
+.ph .addst{min-height:44px; display:inline-flex; align-items:center; align-self:flex-start;
+  padding:0 2px; background:none; border:0; color:var(--accent); font:inherit;
+  font-size:13px; font-weight:600; cursor:pointer}
+/* 결정 ②(선택) — 들린 행 아래 한 줄. 행 위 버튼들과의 수직 간격 8px 을 지킨다. */
+.ph .scrow{display:flex; gap:6px; margin-top:8px; padding-left:38px; min-width:0}
+.ph .sc-btn{flex:1; min-height:44px; min-width:0; border-radius:10px;
+  border:1px solid var(--accent); background:var(--surface); color:var(--accent);
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer}
+.ph .sc-btn.off{border-color:transparent; background:var(--surface2); color:var(--ink3); cursor:default}
+/* 해부 프레임의 줄 설명 */
+.ph .anl{font-size:11px; color:var(--ink3); margin:0 0 4px; font-weight:600}
+.ph .anl b{color:var(--ink2)}
+.ph .anb{margin-top:14px; min-width:0}
+.ph .anb:first-of-type{margin-top:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="kicker">task-020 · 데모 v1 · 승인 전 · 수준 delta (judge JV-ui_change)</p>
+<h1>조리 단계 순서 변경 — 이동 모드</h1>
+<p class="lead">
+  레시피 수정 시트에서 <b>조리 단계의 순서</b>를 문장을 다시 타이핑하지 않고 바꾼다.
+  번호를 누르면 그 줄이 <b>들리고</b>, 위로·아래로 옮긴다. 이 데모는 흉내가 아니라
+  <b>실제로 동작한다</b> — 배열 하나가 원장이고 번호·버튼 상태·안내 문장이 전부 거기서
+  <b>파생</b>된다(<code>§7 지문 검사</code>가 12조합에서 그것을 센다).
+</p>
+
+<div class="warnbox" style="margin-top:12px">
+  <b>지금 결정하실 것</b> —
+  <b>① 조작 방식</b>: <b>W-1</b>(↑↓ 반복) vs <b>W-2</b>(↑↓ + 들린 상태에서 다른 번호를 탭하면 그 자리로).
+  <b>② (선택) 들린 행 아래 「맨 위로 · 맨 끝으로」 한 줄을 둘지</b> — 범위에 없던 항목이라
+  기본은 <b>두지 않음</b>입니다. <span class="i3">(§2 · §9 패널에서 고르면 아래 폰 화면이 실제로 바뀝니다)</span>
+</div>
+
+<div class="sticky">
+  <div class="ctl" role="group" aria-label="데모 표시 설정">
+    <span class="hd">화면 폭</span>
+    <label><input type="radio" name="w" value="360"> 360px</label>
+    <label><input type="radio" name="w" value="390" checked> 390px <span class="i3">(앱 WebView · 대표)</span></label>
+    <label><input type="radio" name="w" value="412"> 412px <span class="i3">(S25+)</span></label>
+    <span aria-hidden="true" class="i3">|</span>
+    <label><input type="checkbox" id="pgdark"> 검토 문서 다크</label>
+    <label><input type="checkbox" id="phdark"> 폰 화면 다크</label>
+    <label><input type="checkbox" id="foldon" checked> 접히는 선</label>
+  </div>
+</div>
+
+<!-- ══════════════ §0 합격 조건 ══════════════ -->
+<h2 id="s0">0. 데모 합격 조건 12개 — 어디서 보는가</h2>
+<div class="tw">
+  <table>
+    <caption>task 이력서 §8 의 조건과 이 문서의 대응 위치. 「상태」는 작성자(designer) 자체 확인이다.</caption>
+    <thead><tr><th scope="col" class="n">#</th><th scope="col">조건</th><th scope="col">위치</th><th scope="col">상태</th></tr></thead>
+    <tbody>
+      <tr><th class="n" scope="row">1</th><td>W-1 · W-2 두 안을 같은 데모에서 전환해 비교</td><td><a href="#s2">§2 결정 패널</a> → <a href="#s3">§3 폰 프레임</a></td><td class="ok">동작</td></tr>
+      <tr><th class="n" scope="row">2</th><td>단계 <b>8개 이상</b>으로 시작</td><td><a href="#s3">§3</a> — <b>9단계</b></td><td class="ok">9개</td></tr>
+      <tr><th class="n" scope="row">3</th><td>7번 → 1번 탭 횟수를 두 안에 대해 화면에 표시</td><td><a href="#s2">§2-2 비용표</a> (파생) + <b>시연</b> 버튼의 실제 집계</td><td class="ok">표시</td></tr>
+      <tr><th class="n" scope="row">4</th><td>번호가 움직인 직후 다시 매겨진다</td><td><a href="#s3">§3</a> 동작 · <a href="#s7">§7</a> 「들린 행 위치」열</td><td class="ok">파생</td></tr>
+      <tr><th class="n" scope="row">5</th><td>맨 위 ↑ · 맨 아래 ↓ 가 <b>disabled 로 남는다</b></td><td><a href="#s3">§3</a> 상태 버튼 · <a href="#s7">§7</a> 「꺼진 버튼」열</td><td class="ok">1개씩</td></tr>
+      <tr><th class="n" scope="row">6</th><td>이동 중 그 행의 ✕ 가 숨는다</td><td><a href="#s7">§7</a> 「✕」열 9→8</td><td class="ok">검사</td></tr>
+      <tr><th class="n" scope="row">7</th><td>입력한 글자가 이동 후에도 그대로 따라간다</td><td><a href="#s3">§3</a> <code>조건 7 시연</code> · <a href="#s7">§7</a> 조합 6</td><td class="ok">검사</td></tr>
+      <tr><th class="n" scope="row">8</th><td><code>role="status"</code> 안내 문장이 실제로 바뀐다</td><td><a href="#s8">§8 안내문 기록</a> — DOM 에서 다시 읽어 적는다</td><td class="ok">기록</td></tr>
+      <tr><th class="n" scope="row">9</th><td>360 · 390 · 412 — 이탈 0 · 44px 미달 0 · 스크롤 1곳</td><td><a href="#s6">§6 3폭 자기진단</a></td><td class="ok">실측</td></tr>
+      <tr><th class="n" scope="row">10</th><td><b>인접 행 버튼 수직 겹침 0</b> 을 데모 안에서 측정</td><td><a href="#s5">§5 히트영역 측정</a> — <code>elementFromPoint</code></td><td class="ok">실측</td></tr>
+      <tr><th class="n" scope="row">11</th><td>드래그를 얹을 자리가 남아 있음을 한 줄로</td><td><a href="#s9">§9-2</a></td><td class="ok">명시</td></tr>
+      <tr><th class="n" scope="row">12</th><td>50단계에 가까운 목록에서 어느 안이 먼저 무너지는지</td><td><a href="#s4">§4 긴 목록</a> — 측정 포함</td><td class="ok">평가</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ══════════════ §1 현재 vs 제안 ══════════════ -->
+<h2 id="s1">1. 지금은 순서를 바꿀 방법이 없다 — 무엇이 더해지는가</h2>
+<p>
+  왼쪽이 <b>지금 앱</b>(<code>RecipeFormSheet.tsx:789-823</code>)이다. 번호는 <b>글자</b>일 뿐이라
+  누를 수 없고, 순서를 바꾸려면 <b>문장을 지우고 다시 타이핑</b>해야 한다.
+  오른쪽은 세 종류의 줄을 같은 코드로 그린 <b>해부도</b>다 — 더해지는 것은
+  <b>번호를 누를 수 있게 만든 32px 버튼</b> 하나와, 들렸을 때만 나타나는 <b>↑↓</b> 뿐이다.
+</p>
+
+<div class="grid wide" style="margin-top:12px">
+  <div class="card">
+    <h3 class="ch">현재 — 레시피 수정 시트 (조리 단계)</h3>
+    <p class="i3" style="font-size:12.5px;margin:4px 0 10px">
+      번호 16px + 입력칸 + ✕ 36px. 고정폭 합 <b class="tn">64px</b>.
+      <b>입력칸은 실제로 고쳐집니다</b> — 지금 순서를 바꾸는 유일한 방법이
+      <b>지우고 다시 타이핑</b>하는 것이라는 뜻입니다. 번호·✕ 는 누를 수 없습니다(정적).
+    </p>
+    <!-- 비교용 정적 프레임이다 — 누를 수 있는 것이 하나도 없어야 한다.
+         죽은 버튼을 포커스 순서에 남기면 키보드 사용자가 아무 일도 안 하는 버튼을 밟는다. -->
+    <div class="ph" id="curph" aria-label="현재 화면">
+      <div class="sb"><span>9:41</span><span>LTE 84%</span></div>
+      <div class="bk"><div class="t">두부 간장조림</div><div class="s">레시피 상세</div></div>
+      <div class="pnl">
+        <div class="grip"></div>
+        <h3>레시피 수정</h3>
+        <div class="fld"><span class="flab">레시피 이름</span><div class="ro">두부 간장조림</div></div>
+        <div class="fld"><span class="flab">조리 단계</span>
+          <p class="hint">순서를 바꿀 방법이 없다 — 문장을 지우고 다시 타이핑해야 한다.</p>
+          <div class="stlist" id="curlist"></div>
+          <span class="addst">+ 단계 추가</span>
+        </div>
+        <div class="btnrow"><span class="btn gh">취소</span><span class="btn pri">저장</span></div>
+      </div>
+      <div class="fold" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="ch">제안 — 줄 해부 <span class="tag a">같은 렌더 함수</span></h3>
+    <p class="i3" style="font-size:12.5px;margin:4px 0 10px">
+      아래 세 줄은 §3 의 폰 화면과 <b>같은 함수</b>가 그린다(모양만 베껴 그린 그림이 아니다).
+      그래서 폭 라디오를 옮기면 세 줄의 입력칸이 같이 줄어든다.
+    </p>
+    <div class="ph short" id="anatph" aria-label="줄 해부도">
+      <div class="pnl" id="anatpnl"></div>
+    </div>
+    <div class="probe" id="pr-anat">측정 대기 중…</div>
+  </div>
+</div>
+
+<div class="note" style="margin-top:12px">
+  <b>상시 비용은 입력칸 16px 뿐이다</b>(현재 264 → 평상 248, 360px 기준).
+  좁아지는 <b>210px</b> 는 <b>한 행에만, 이동하는 동안만</b> 생긴다 —
+  ↑↓ 를 모든 행에 상시 노출하면 194px(약 12자)가 되어
+  <i>"중불에서 3분간 볶다가 간장을 넣는다"</i> 같은 평범한 문장이 밀린다. 그래서 기각했다.
+</div>
+
+<!-- ══════════════ §2 결정 ① ══════════════ -->
+<h2 id="s2">2. 결정 필요 ① — 조작 방식 W-1 vs W-2</h2>
+
+<fieldset>
+  <legend>결정 ① · 고르면 §3 폰 화면이 바뀐다</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="mode" value="w1"> W-1 — ↑↓ 반복만
+      <span class="tag">가장 단순</span></span>
+    <span class="d">들린 행의 ↑↓ 를 한 칸씩 반복해서 누른다. 다른 행은 전혀 변하지 않는다.</span>
+    <ul>
+      <li>한 요소에 뜻이 하나다 — <b>오해할 자리가 없다</b></li>
+      <li>들린 행을 바꾸려면 <b>다른 손잡이를 바로 누르면 된다</b>(1탭)</li>
+      <li>7번 → 1번 <b class="tn">7탭</b>(들기 1 + ↑ 6) · 50단계 최악 <b class="tn">50탭</b></li>
+    </ul>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="mode" value="w2" checked> W-2 — ↑↓ + 목표 번호 탭
+      <span class="tag a">Leader 권고</span></span>
+    <span class="d">들린 상태에서 <b>다른 행의 번호를 누르면 그 자리로</b> 간다. ↑↓ 도 그대로 남는다.</span>
+    <ul>
+      <li>7번 → 1번 <b class="tn">2탭</b> · 50단계도 <b class="tn">2탭</b> — 단일 포인터라 WCAG 2.5.1·2.5.7 을 지킨다</li>
+      <li><b class="wn">위험</b>: 들리면 다른 8개 번호가 전부 <b>「여기」 점선 상자</b>로 바뀐다 —
+        뜻이 둘(<i>번호</i>/<i>여기로</i>)인 한 요소다</li>
+      <li><b class="wn">위험</b>: 들린 행을 <b>바꾸려면 2탭</b>(끝내기 → 들기). 다른 손잡이는 이미 "여기로"라서
+        바로 누르면 <b>옮겨져 버린다</b></li>
+    </ul>
+  </label>
+</fieldset>
+
+<h3 id="s22">2-1. 탭 비용 — 지금 화면에서 계산한 값</h3>
+<p class="i2" style="font-size:13.5px">
+  아래 표는 <b>지금 §3 화면의 배열</b>에서 계산한다(고정 숫자가 아니다). 긴 목록으로 바꾸면 같이 바뀐다.
+  <b>시연</b> 버튼은 사용자의 탭과 <b>같은 처리기</b>를 한 번에 하나씩 호출해 실제 횟수를 센다.
+</p>
+<div id="pr-cost"><div class="probe">측정 대기 중…</div></div>
+<div class="row" style="margin-top:4px">
+  <button type="button" class="dbtn pri" id="b-replay">시연 — 7번을 1번으로 (현재 방식)</button>
+  <button type="button" class="dbtn" id="b-replay-both">두 안 연속 시연</button>
+  <span class="i3" style="font-size:12.5px">시연 중에는 폰 화면이 한 탭씩 움직입니다.</span>
+</div>
+
+<div class="warnbox" style="margin-top:12px">
+  <b>이력서 §4-3 의 「6탭 / 2탭」은 세는 기준이 다릅니다</b> — W-1 의 6 은 <b>↑ 누름만</b>,
+  W-2 의 2 는 <b>들기 + 목표 탭</b>입니다. 같은 기준(들기 포함)으로 세면
+  <b>7 대 2</b> 입니다. 위 표는 <b>두 기준을 모두</b> 적습니다. 어느 쪽으로 기록할지는
+  Leader·사용자 판단입니다.
+</div>
+
+<!-- ══════════════ §3 실동작 ══════════════ -->
+<h2 id="s3">3. 폰 화면 — 실제로 동작한다</h2>
+<p class="i2" style="font-size:13.5px">
+  번호를 눌러 보세요. 손잡이를 다시 누르거나 <b>시트의 빈 곳</b>을 누르면 이동 모드가 끝납니다.
+  입력칸에 글자를 넣고 옮겨도 <b>글자가 따라옵니다</b>.
+</p>
+<div class="row" style="margin:10px 0">
+  <button type="button" class="dbtn" id="b-reset">처음으로 (9단계)</button>
+  <button type="button" class="dbtn" id="b-lift1">1번 들기</button>
+  <button type="button" class="dbtn" id="b-lift5">5번 들기</button>
+  <button type="button" class="dbtn" id="b-liftlast">마지막 들기</button>
+  <button type="button" class="dbtn" id="b-typemove">조건 7 시연 — 7번에 글자 넣고 위로</button>
+  <button type="button" class="dbtn" id="b-long">긴 목록 50단계</button>
+</div>
+
+<div class="grid wide">
+  <div class="card" style="padding:14px">
+    <div class="ph" id="liveph" aria-label="제안 화면 — 이동 모드">
+      <div class="sb"><span>9:41</span><span>LTE 84%</span></div>
+      <div class="bk"><div class="t">두부 간장조림</div><div class="s">레시피 상세</div></div>
+      <div class="pnl" id="livepnl">
+        <div class="grip"></div>
+        <h3>레시피 수정</h3>
+        <div class="fld"><span class="flab">레시피 이름</span><div class="ro">두부 간장조림</div></div>
+        <div class="fld"><span class="flab">재료</span><div class="ro">두부 1모 · 간장 2큰술 · 대파 1대 · 그 외 4가지</div></div>
+        <div class="fld"><span class="flab" id="lb-steps">조리 단계</span>
+          <p class="hint" id="st-hint">번호를 누르면 그 단계를 들어 위·아래로 옮깁니다.</p>
+          <p class="live" id="st-live" role="status" aria-live="polite">이동할 단계의 번호를 누르세요.</p>
+          <div class="stlist" id="stlist" role="group" aria-labelledby="lb-steps"></div>
+          <button type="button" class="addst" data-act="add">+ 단계 추가</button>
+        </div>
+        <div class="btnrow"><button type="button" class="btn gh" data-act="cancel">취소</button><button type="button" class="btn pri" data-act="save">저장</button></div>
+        <p class="xs" style="margin-top:10px">영양 수치는 추정값입니다 — 재료를 고치면 다시 계산합니다.</p>
+      </div>
+      <div class="fold" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3 class="ch">지금 상태 — 배열에서 파생된 값</h3>
+    <div class="probe" id="pr-state">측정 대기 중…</div>
+    <h3 class="ch">§4-1 사양 대조</h3>
+    <ul style="font-size:13px;color:var(--pg-ink2)">
+      <li><b>한 번에 한 행</b>만 들린다 — 다른 행을 들면 앞의 행은 내려온다</li>
+      <li>들린 행의 <b>✕ 는 숨는다</b> — ↑↓ 자리를 내주고, 연타하는 자리에 삭제를 남기지 않는다</li>
+      <li>맨 위 ↑ · 맨 아래 ↓ 는 <b>꺼진 채 남는다</b> — 사라지면 버튼 위치가 행마다 달라진다</li>
+      <li>입력 중에 손잡이를 눌러도 <b>값을 잃지 않는다</b> — 원장이 배열 하나뿐이다</li>
+      <li>끝내기: 손잡이 다시 탭 · <b>다른 행 손잡이 탭</b>(W-1) · <b>시트 빈 곳 탭</b></li>
+    </ul>
+    <div class="nob" style="margin-top:10px">
+      <b>W-2 에서 사양 한 줄이 충돌합니다</b> — §4-1 ④ 는 <i>"다른 행의 손잡이 탭 → 이동 모드 종료"</i>
+      라고 적었지만, W-2 에서 다른 행의 손잡이는 이미 <b>「여기로 옮기기」</b> 입니다.
+      그래서 W-2 는 그 종료 경로가 <b>없습니다</b>(손잡이 다시 탭 · 빈 곳 탭 두 가지만).
+      <b>W-1 에서는 사양대로</b> 다른 손잡이를 누르면 그 행으로 넘어갑니다.
+      <span class="i3">— 사양을 고치지 않고 그대로 보고합니다.</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ §4 긴 목록 ══════════════ -->
+<h2 id="s4">4. 50단계에서 어느 안이 먼저 무너지는가 <span class="tag">조건 12</span></h2>
+<p>
+  상한은 <code>STEPS_MAX_COUNT = 50</code> 이다(<code>dto.ts:47</code>). 위
+  <b>「긴 목록 50단계」</b> 버튼을 누르면 §3 화면이 50단계가 되고 아래 값이 다시 계산된다.
+</p>
+<div class="probe" id="pr-long">「긴 목록 50단계」를 누르면 측정합니다.</div>
+<div class="grid" style="margin-top:4px">
+  <div class="card flat">
+    <h3 class="ch">W-1 이 무너지는 방식 — <b>탭 수</b></h3>
+    <p style="font-size:13px;margin:4px 0 0">
+      50번을 1번으로 옮기려면 <b class="tn">↑ 49번</b>이다. 0.3초에 한 번씩 눌러도 15초,
+      중간에 한 번 빗나가면 어디까지 왔는지 세고 있던 것이 무너진다.
+      <b>조작 자체는 끝까지 안전하다</b> — 목표가 화면 밖에 있어도 상관없고, 한 칸씩이라
+      되돌리기도 한 칸이다.
+    </p>
+  </div>
+  <div class="card flat">
+    <h3 class="ch">W-2 가 무너지는 방식 — <b>목표가 화면 밖</b></h3>
+    <p style="font-size:13px;margin:4px 0 0">
+      탭은 2번으로 끝나지만, <b>옮길 자리의 번호가 보여야</b> 누를 수 있다.
+      한 화면에 들어오는 줄 수는 위 측정값이고, 50단계에서는 <b>들린 행과 목표 자리가
+      같은 화면에 없다</b>. 그래서 <b>들린 채로 스크롤</b>해야 하고, 그동안 들린 행은
+      화면 밖이라 <b>무엇을 옮기는 중인지 보이지 않는다</b>(안내 문장도 같이 스크롤된다).
+    </p>
+  </div>
+</div>
+<div class="okb" style="margin-top:10px">
+  <b>한 줄 평가</b> — <b>짧은 목록(≤12단계, 한 화면)에서는 W-2 가 명확히 낫고,
+  50단계에서는 둘 다 무너지지만 성격이 다르다</b>: W-1 은 <b>지겨워서</b>, W-2 는
+  <b>길을 잃어서</b>다. 50단계 레시피는 현실적으로 드물고(상한일 뿐), 먼저 무너지는 쪽을
+  하나만 고르라면 <b>W-1</b> 이다 — 13단계만 넘어도 ↑ 12번이 되지만, W-2 는 그때까지
+  2탭을 유지한다. <span class="i3">§9 결정 ②의 「맨 위로·맨 끝으로」 한 줄은 두 안의
+  이 약점을 동시에 덮지만, 범위에 없던 항목이라 기본은 꺼 둔다.</span>
+</div>
+
+<!-- ══════════════ §5 히트영역 ══════════════ -->
+<h2 id="s5">5. 히트영역 실측 — 이 작업의 가장 큰 위험 <span class="tag w">조건 10</span></h2>
+<p>
+  <code>IngredientRows.tsx:23-28</code> 에 이 코드베이스가 이미 당한 결함이 적혀 있다:
+  행 46 · 누르는 요소 44 · 행 간격 8 이라 <b>이웃 버튼과의 실제 거리가 10px 뿐</b>이고,
+  관용 확장(<code>before:-inset-2.5</code>, 사방 10px)을 쓰면 위아래로 정확히 겹쳐
+  <b>DOM 상 뒤 요소가 hit-test 를 이긴다</b> — 위 줄의 ✕ 아래쪽을 눌렀는데 아래 줄이 지워진다.
+  순서 변경은 <b>확인 창이 없어</b> 삭제보다 나쁘다.
+</p>
+<p>
+  그래서 이 설계는 <b>44px 을 요소 자신의 높이</b>로 만든다. 아래는 그것을
+  <code>document.elementFromPoint</code> 로 <b>실제로 재서</b> 보여 준다 — 눈으로는 안 보이는 결함이다.
+</p>
+<div class="row" style="margin:6px 0">
+  <button type="button" class="dbtn" id="b-hit">다시 측정</button>
+  <span class="i3" style="font-size:12.5px">폭·방식·들린 행을 바꾼 뒤 다시 누르면 그 상태로 다시 잽니다.</span>
+</div>
+<div class="probe" id="pr-hit">측정 대기 중…</div>
+<p class="i3" style="font-size:12.5px">
+  ① <b>자기 점유</b> — 각 버튼의 위·아래 끝 1px 안쪽 점에서 <code>elementFromPoint</code> 가
+  자기 자신(또는 자기 자손)을 돌려주는지. 이웃이 확장으로 덮고 있으면 여기서 깨진다.
+  ② <b>수직 겹침</b> — 가로로 겹치는 버튼 쌍 중 세로 범위까지 겹치는 쌍의 수(0 이어야 한다).
+  ③ <b>틈새 점검</b> — 인접 버튼 사이 간격의 가운데 점을 눌렀을 때 어느 버튼도 집히지 않는지.
+  ④ <b><code>::before</code> 확장</b> — 절대 위치 <code>::before</code> 를 가진 줄 버튼의 수(0 이어야 한다).
+</p>
+
+<!-- ══════════════ §6 3폭 ══════════════ -->
+<h2 id="s6">6. 360 · 390 · 412 자기진단 <span class="tag">조건 9</span></h2>
+<p class="i2" style="font-size:13.5px">
+  상단 폭 라디오를 옮기면 아래 값이 갱신된다. <b>프레임 밖 이탈</b>은 가로 레일 안쪽
+  요소를 제외하고 세고, <b>44px 미달</b>은 <code>::before</code> 확장을 가산해 센다
+  ([[mobile-viewport-checklist]] 규칙).
+</p>
+<div class="probe" id="pr-diag">측정 대기 중…</div>
+<div class="note">
+  이 측정은 <b>이 문서가 열린 창의 실제 폭</b>으로 돈다. 창이 좁아 프레임이 설정 폭보다
+  작게 나오면 「프레임 폭」이 설정값과 달라지고, 그때 값은 믿을 수 없다 — 창을
+  <b>900px 이상</b>으로 두고 보시면 된다.
+</div>
+
+<!-- ══════════════ §7 지문 검사 ══════════════ -->
+<h2 id="s7">7. 조합 지문 검사 — 상태 6 × 안 2 = 12조합 <span class="tag o">자체 검증</span></h2>
+<p>
+  <b>이 검사를 먼저 돌렸다.</b> task-019 데모에서 두 번 낸 결함이 모두
+  <b>「문자열·수치는 맞는데 DOM 에 그 요소가 없다」</b> 였기 때문이다. 그래서 수치를 적기
+  전에, 12조합 각각에서 <b>핵심 요소를 실제로 세어</b> 손으로 적은 기대값과 맞는지 본다.
+  목록은 <b>§3 과 같은 렌더 함수</b>로 화면 밖 컨테이너에 그려서 센다.
+</p>
+<div class="row" style="margin:6px 0">
+  <button type="button" class="dbtn" id="b-fp">다시 검사</button>
+  <span class="i3" style="font-size:12.5px">기대값은 코드가 만든 값이 아니라 <b>손으로 적은 숫자</b>입니다.</span>
+</div>
+<div id="fp-out"></div>
+<p class="i3" style="font-size:12.5px">
+  이 검사는 <b>요소의 존재와 개수</b>만 본다. 크기·위치·겹침은 §5·§6 이 <b>실제 화면</b>에서
+  재고, 안내 문장이 <b>DOM 에서 실제로 바뀌는지</b>는 §8 이 본다 — 세 가지가 서로를 메운다.
+</p>
+
+<!-- ══════════════ §8 접근성 ══════════════ -->
+<h2 id="s8">8. 접근성 — 버튼식이 WCAG 2.5.7 의 「끌지 않는 대안」이다</h2>
+<div class="grid wide">
+  <div class="card">
+    <h3 class="ch">안내문 기록 <span class="tag o">조건 8</span></h3>
+    <p class="i3" style="font-size:12.5px;margin:4px 0 8px">
+      §3 을 조작하면 아래에 쌓인다. 이 값은 변수가 아니라
+      <code>#st-live</code> <b>노드에서 다시 읽은 글자</b>다 —
+      "문장은 만들었는데 화면에 없다"를 막는다.
+    </p>
+    <div class="probe" id="pr-log">아직 조작이 없습니다.</div>
+    <p class="i3" style="font-size:12px">
+      <code>role="status"</code> 줄은 <b>새로 그리지 않는다</b>(글자만 바꾼다) — 노드를
+      갈아끼우면 스크린리더가 변화를 못 읽는다. 목록만 전량 다시 그린다.
+    </p>
+  </div>
+  <div class="card">
+    <h3 class="ch">명암비 — task-018 이 반영한 현재 토큰 값으로 계산</h3>
+    <div class="probe" id="pr-con">측정 대기 중…</div>
+    <p class="i3" style="font-size:12px">
+      <b>들린 손잡이를 <code>accent</code> 채움 + 흰 글자로 둔 이유</b>: 글자를
+      <code>accent</code>, 배경을 <code>accent-soft</code> 로 두면 라이트에서 <b>4.08:1</b> 로
+      AA(4.5) 미달이다. 채움으로 뒤집으면 4.80:1 이고 "들렸다"는 신호도 더 분명해진다.
+      <br><b>꺼진 ↑↓ 에 <code>opacity</code> 를 쓰지 않은 이유</b>: 흐려지면 명암비가 같이
+      무너진다. <code>ink3</code> + <code>surface2</code>(4.60:1)로 색을 바꿔 끈다.
+    </p>
+  </div>
+</div>
+<div class="tw">
+  <table>
+    <caption>task 이력서 §7 접근성 요건과 이 데모의 대응.</caption>
+    <thead><tr><th scope="col">요건</th><th scope="col">이 데모에서</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">단일 포인터로 완결 (2.5.1 · 2.5.7)</th><td>탭만으로 끝난다. 경로 제스처·끌기 <b>0</b></td></tr>
+      <tr><th scope="row">손잡이 <code>aria-label</code></th><td><code>조리 3단계 순서 이동</code> / 들린 뒤 <code>… 이동 중 — 눌러서 이동 끝내기</code> / W-2 목표 <code>조리 3단계 자리로 옮기기</code></td></tr>
+      <tr><th scope="row">들린 상태 <code>aria-pressed</code></th><td>손잡이에 <code>aria-pressed</code>. <b>목표 버튼에는 붙이지 않는다</b> — 토글이 아니라 한 번 쓰는 동작이다</td></tr>
+      <tr><th scope="row">이동 결과를 소리로</th><td><code>role="status" aria-live="polite"</code> 한 줄 — <i>"7단계가 6단계로 올라갔습니다."</i></td></tr>
+      <tr><th scope="row">터치 타겟 44px</th><td>손잡이 32×<b>44</b> · ↑↓ 36×<b>44</b> · ✕ 36×<b>44</b> — 모두 <b>요소 자신의 높이</b>(§5 실측)</td></tr>
+      <tr><th scope="row">꺼진 버튼이 보인다</th><td><code>disabled</code> + <code>ink3/surface2</code> 4.60:1 — 숨기지 않는다</td></tr>
+      <tr><th scope="row">명암비 (task-018 값)</th><td>왼쪽 계산판 — 라이트·다크 전부 AA 이상</td></tr>
+      <tr><th scope="row">키보드</th><td>버튼이라 <code>Tab</code>·<code>Enter</code>·<code>Space</code> 로 그대로 동작하고 포커스 링이 보인다</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ══════════════ §9 결정 ② · 범위 ══════════════ -->
+<h2 id="s9">9. 결정 필요 ②(선택) · 범위 · 드래그 자리</h2>
+
+<fieldset>
+  <legend>결정 ② · 범위에 없던 항목 — 기본은 「두지 않음」</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="sc" value="off" checked> 두지 않는다
+      <span class="tag a">1차 권고</span></span>
+    <span class="d">사양(§4)대로 ↑↓(+W-2 목표 탭)만 둔다. 지금 결정할 것이 하나로 줄어든다.</span>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="sc" value="on"> 들린 행 아래 한 줄
+      <span class="tag w">세로 공간 +52px</span></span>
+    <span class="d">들린 행 아래에 <b>「맨 위로 · 맨 끝으로」</b> 두 버튼을 한 줄로 둔다.
+      <b>들렸을 때만</b> 생기므로 평상시 비용은 0 이고, 50단계에서 두 안의 약점을 동시에 덮는다.</span>
+    <ul>
+      <li>한 줄에 더 넣는 것은 <b>불가</b>다 — ↑↓ 옆에 두 버튼을 더 끼우면 입력칸이 138px(약 9자)가 된다</li>
+      <li>그래서 <b>아래 한 줄</b>이고, 들린 행이 46 → 98px 로 커진다(그 아래 줄이 밀린다)</li>
+      <li>§5 측정의 <b>최소 수직 간격이 10 → 9px</b> 로 줄어든다(겹침은 여전히 0)</li>
+    </ul>
+  </label>
+</fieldset>
+
+<h3 id="s92">9-2. 드래그를 얹을 자리 <span class="tag o">조건 11</span></h3>
+<div class="okb">
+  <b>드래그는 손잡이 하나(<code>.hd</code>)에만 <code>touch-action:none</code> + Pointer Events 를
+  얹으면 되고, 행 전체·입력칸·시트 스크롤은 건드리지 않는다</b> — 그리고 지금 만든 ↑↓ 가
+  그대로 WCAG 2.5.7 의 「끌지 않는 대안」이 되므로, 2차에서 드래그를 넣어도 <b>버튼을 다시
+  만들 일이 없다</b>. 드래그 구현·라이브러리 도입은 <b>이 작업의 범위 밖</b>이고
+  <code>/신규도입</code>(ADP) 부터다.
+</div>
+
+<h3>9-3. 범위 밖으로 둔 것 · 설계 판단</h3>
+<ul style="font-size:13.5px;color:var(--pg-ink2)">
+  <li><b>행 사이의 「여기에 넣기」 삽입 슬롯</b>은 <b>기각</b>했다 — 목표를 가장 분명하게
+    말하는 방식이지만, 행 사이에 44px 짜리 누르는 요소가 새로 생겨 §5 의 겹침 위험을
+    <b>정확히 그 자리에</b> 만든다(행 간격이 8px 뿐이다).</li>
+  <li><b>W-2 의 목표 탭은 「끼워 넣기」다 「맞바꾸기」가 아니다</b> — 7번을 들고 1번을 누르면
+    7번이 1번 자리로 들어가고 나머지가 한 칸씩 내려간다. 맞바꾸기로 하면
+    <b>누르지도 않은 1번 줄이 7번 자리로 날아간다</b>. 뜻을 바꾸고 싶으면 한 줄 수정이다.</li>
+  <li><b>재료 줄 순서 변경 · 상세(읽기 전용) 화면 · AI 편집(task-019)</b> — 범위 밖(§9).
+    데모에도 넣지 않았다.</li>
+  <li><b>저장 계약은 손대지 않는다</b> — 배열 순서만 바꿔 기존 수정 요청으로 보내면
+    서버 <code>parseSteps</code> 가 번호를 다시 매긴다. 스키마·API 변경 0.</li>
+  <li><b>+ 단계 추가</b> 버튼을 44px 로 그렸다 — 현재 앱은 약 30px 로 44px 에 미달한다.
+    이번 범위에 붙여 고칠 수 있는 한 줄이지만 <b>사양에 없던 것</b>이라 보고한다.</li>
+</ul>
+
+<h3>9-4. 적용할 토큰 이름 (구현 가이드용)</h3>
+<p class="i2" style="font-size:13.5px">
+  색은 전부 <code>globals.css</code> 의 토큰 <b>이름</b>으로만 쓴다 — 이 데모에 박힌 값은
+  스냅샷이고, <b><code>globals.css</code> 는 고치지 않는다</b>:
+  <code>--surface</code> · <code>--surface2</code> · <code>--ink</code> · <code>--ink2</code> ·
+  <code>--ink3</code> · <code>--line</code> · <code>--accent</code> · <code>--accent-soft</code> ·
+  <code>--on-accent</code> · <code>--radius</code>.
+  Tailwind 쪽 이름은 <code>bg-surface2</code> · <code>text-ink2</code> · <code>border-line</code> ·
+  <code>bg-accent</code> · <code>text-on-accent</code> · <code>bg-accent-soft</code> 다.
+</p>
+
+<div id="offstage" class="offs" aria-hidden="true"></div>
+
+</div><!-- /.wrap -->
+
+<script>
+/* ══════════════════════════════════════════════════════════════════════════
+   0. 원장 — **배열 하나**다.
+
+   번호·버튼 상태·안내 문장·탭 비용은 전부 여기서 파생한다. 증분 패치를 하지 않는다
+   ([[derived-state-not-incremental]]: 증분 갱신은 되돌리는 경로를 빠뜨린다).
+   상태가 바뀌면 목록을 **전량 다시 그린다**.
+   ══════════════════════════════════════════════════════════════════════════ */
+var STEPS0 = [
+  '두부를 도톰하게 썰어 키친타월로 물기를 뺀다',
+  '팬에 기름을 넉넉히 두르고 중불로 달군다',
+  '두부를 올려 양면을 노릇하게 지진다',
+  '대파와 청양고추를 어슷하게 썬다',
+  '간장·설탕·다진마늘·고춧가루를 섞어 양념장을 만든다',
+  '지진 두부 위에 양념장을 골고루 끼얹는다',
+  '물 반 컵을 붓고 중불에서 3분간 조린다',
+  '대파와 고추를 올리고 1분 더 끓인다',
+  '불을 끄고 참기름을 두르고 통깨를 뿌린다'
+];
+
+var ST = {
+  mode: 'w2',       /* 'w1' | 'w2' */
+  steps: [],        /* [{id, text}] — 유일한 원장 */
+  lifted: null,     /* 들린 행의 id (한 번에 하나) */
+  shortcut: false,  /* 결정 ② */
+  taps: 0,          /* 사용자가 이번 방식에서 누른 이동 조작 수 */
+  rec: {},          /* 시연으로 실제 집계한 탭 수 */
+  log: [],          /* #st-live 노드에서 다시 읽은 안내문 */
+  replaying: false
+};
+
+function mkSteps(n){
+  var out = [], i;
+  n = n || STEPS0.length;
+  for (i = 0; i < n; i++) out.push({ id: 's' + (i + 1), text: STEPS0[i % STEPS0.length] });
+  return out;
+}
+function idxOf(steps, id){
+  for (var i = 0; i < steps.length; i++) if (steps[i].id === id) return i;
+  return -1;
+}
+/** 순수 함수 — 배열을 새로 만들어 돌려준다. 끼워 넣기(맞바꾸기 아님). */
+function moved(steps, id, to){
+  var arr = steps.slice(), from = idxOf(arr, id), it;
+  if (from < 0) return arr;
+  it = arr.splice(from, 1)[0];
+  if (to < 0) to = 0;
+  if (to > arr.length) to = arr.length;
+  arr.splice(to, 0, it);
+  return arr;
+}
+function esc(s){
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. 안내 문장 — 순수 함수. §7 이 손으로 적은 기대값과 대조한다.
+   ══════════════════════════════════════════════════════════════════════════ */
+var MSG_IDLE = '이동할 단계의 번호를 누르세요.';
+function msgLift(pos, mode){
+  return pos + '단계를 들었습니다. ' +
+    (mode === 'w2' ? '위로·아래로 또는 옮길 자리의 번호를 누르세요.' : '위로·아래로를 누르세요.');
+}
+function msgMove(from, to){
+  return from + '단계가 ' + to + '단계로 ' + (to < from ? '올라갔습니다.' : '내려갔습니다.');
+}
+function msgDrop(pos){ return '이동을 마쳤습니다. 지금 ' + pos + '단계입니다.'; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. 렌더 — §3 폰 화면 · §1 해부도 · §7 지문 검사가 **모두 이 함수**를 쓴다.
+      `s.frozen` 이면 버튼 대신 같은 class 의 span 을 낸다(해부도용 — 죽은 버튼을
+      포커스 순서에 넣지 않기 위해서다). 모양·폭은 class 가 결정하므로 동일하다.
+   ══════════════════════════════════════════════════════════════════════════ */
+function ctl(s, tag, cls, attrs, inner){
+  if (s.frozen) return '<span class="' + cls + '">' + inner + '</span>';
+  return '<button type="button" class="' + cls + '" ' + attrs + '>' + inner + '</button>';
+}
+function handleHTML(s, it, i, n){
+  var p = i + 1,
+      on = (s.lifted === it.id),
+      tg = (s.mode === 'w2' && s.lifted != null && !on),
+      cls = 'hd' + (on ? ' on' : '') + (tg ? ' tg' : ''),
+      lab = on ? ('조리 ' + p + '단계 이동 중 — 눌러서 이동 끝내기')
+           : tg ? ('조리 ' + p + '단계 자리로 옮기기')
+                : ('조리 ' + p + '단계 순서 이동'),
+      inner = tg
+        ? '<span class="lb">여기</span><span class="nm">' + p + '</span>'
+        : '<span class="nm">' + p + '</span><span class="gp" aria-hidden="true"></span>',
+      attrs = 'data-act="' + (tg ? 'drop' : 'lift') + '" data-id="' + it.id + '" data-pos="' + i + '"'
+            + (tg ? '' : ' aria-pressed="' + (on ? 'true' : 'false') + '"')
+            + ' aria-label="' + lab + '"';
+  return ctl(s, 'button', cls, attrs, inner);
+}
+function mvHTML(s, it, i, n){
+  var p = i + 1, top = (i === 0), bot = (i === n - 1);
+  return '<div class="mvg">'
+    + ctl(s, 'button', 'mv' + (top ? ' off' : ''),
+        'data-act="up" data-id="' + it.id + '"' + (top ? ' disabled' : '')
+        + ' aria-label="조리 ' + p + '단계를 위로"', '<span aria-hidden="true">&#8593;</span>')
+    + ctl(s, 'button', 'mv' + (bot ? ' off' : ''),
+        'data-act="down" data-id="' + it.id + '"' + (bot ? ' disabled' : '')
+        + ' aria-label="조리 ' + p + '단계를 아래로"', '<span aria-hidden="true">&#8595;</span>')
+    + '</div>';
+}
+function delHTML(s, it, i){
+  return ctl(s, 'button', 'del',
+    'data-act="del" data-id="' + it.id + '" aria-label="조리 ' + (i + 1) + '단계 삭제"',
+    '<span aria-hidden="true">&#10005;</span>');
+}
+function scHTML(s, it, i, n){
+  var p = i + 1, top = (i === 0), bot = (i === n - 1);
+  return '<div class="scrow">'
+    + ctl(s, 'button', 'sc-btn' + (top ? ' off' : ''),
+        'data-act="top" data-id="' + it.id + '"' + (top ? ' disabled' : '')
+        + ' aria-label="조리 ' + p + '단계를 맨 위로"', '맨 위로')
+    + ctl(s, 'button', 'sc-btn' + (bot ? ' off' : ''),
+        'data-act="bottom" data-id="' + it.id + '"' + (bot ? ' disabled' : '')
+        + ' aria-label="조리 ' + p + '단계를 맨 끝으로"', '맨 끝으로')
+    + '</div>';
+}
+function inputHTML(s, it, i){
+  return '<input class="sti" type="text" data-id="' + it.id + '"'
+    + ' value="' + esc(it.text) + '"'
+    + ' aria-label="조리 ' + (i + 1) + '단계"'
+    + ' placeholder="' + (i === 0 ? '두부를 도톰하게 썰어 데친다' : '다음 단계') + '">';
+}
+/** 제안 — 이동 모드 줄 하나 */
+function itemHTML(s, it, i, n){
+  var on = (s.lifted === it.id);
+  return '<div class="stitem' + (on ? ' on' : '') + '" data-id="' + it.id + '">'
+    + '<div class="strow">'
+    +   handleHTML(s, it, i, n)
+    +   inputHTML(s, it, i)
+    +   (on ? mvHTML(s, it, i, n) : delHTML(s, it, i))
+    + '</div>'
+    + ((on && s.shortcut) ? scHTML(s, it, i, n) : '')
+    + '</div>';
+}
+/** 현재 앱 — 번호는 글자다(누를 수 없다) */
+function curItemHTML(s, it, i){
+  return '<div class="stitem"><div class="strow">'
+    + '<span class="cno" aria-hidden="true">' + (i + 1) + '</span>'
+    + inputHTML(s, it, i)
+    + delHTML(s, it, i)
+    + '</div></div>';
+}
+function listHTML(s){
+  var out = '', n = s.steps.length, i;
+  for (i = 0; i < n; i++) out += itemHTML(s, s.steps[i], i, n);
+  return out;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. 화면 반영
+   ══════════════════════════════════════════════════════════════════════════ */
+var $ = function (id){ return document.getElementById(id); };
+function pick(name){
+  var n = document.getElementsByName(name), i;
+  for (i = 0; i < n.length; i++) if (n[i].checked) return n[i].value;
+  return null;
+}
+function note(text){
+  /* role="status" 노드는 **갈아끼우지 않는다** — 글자만 바꾼다. */
+  var el = $('st-live');
+  el.textContent = text;
+  el.className = 'live' + (ST.lifted != null ? ' act' : '');
+  /* 변수가 아니라 **노드에서 다시 읽어** 기록한다(조건 8). */
+  ST.log.unshift(el.textContent);
+  if (ST.log.length > 6) ST.log.length = 6;
+  renderLog();
+}
+function renderLog(){
+  var out = $('pr-log'), i, s = '';
+  if (!ST.log.length){ out.textContent = '아직 조작이 없습니다.'; return; }
+  for (i = 0; i < ST.log.length; i++){
+    s += (i === 0 ? '<b>지금</b>  ' : '      ') + esc(ST.log[i]) + '\n';
+  }
+  out.innerHTML = s + '<span class="i3">(#st-live 노드의 textContent 를 그때그때 다시 읽은 값)</span>';
+}
+function renderList(){
+  $('stlist').innerHTML = listHTML(ST);
+}
+function renderCur(){
+  /* frozen — 비교용 정적 프레임이라 버튼이 아니라 같은 class 의 span 이 나간다 */
+  var s = { frozen: true, mode: 'w1', lifted: null, steps: mkSteps(9) }, out = '', i;
+  for (i = 0; i < s.steps.length; i++) out += curItemHTML(s, s.steps[i], i);
+  $('curlist').innerHTML = out;
+}
+/** 해부도 — 세 줄을 **같은 함수**로 그린다. 정적이라 frozen. */
+function renderAnat(){
+  var three = mkSteps(3), s, out = '';
+  out += '<div class="anb"><p class="anl">현재 앱 — 번호는 <b>글자</b>다 (고정폭 합 64px)</p>';
+  s = { frozen: true, mode: 'w1', lifted: null, steps: three };
+  out += '<div class="stlist">' + curItemHTML(s, { id: 'a1', text: '두부를 도톰하게 썰어 물기를 뺀다' }, 0) + '</div></div>';
+
+  out += '<div class="anb"><p class="anl">제안 · <b>평상 행</b> — 번호+손잡이 32px (고정폭 합 80px)</p>';
+  s = { frozen: true, mode: ST.mode, lifted: null, steps: three, shortcut: false };
+  out += '<div class="stlist">' + itemHTML(s, { id: 'a2', text: '두부를 도톰하게 썰어 물기를 뺀다' }, 1, 3) + '</div></div>';
+
+  out += '<div class="anb"><p class="anl">제안 · <b>들린 행</b> — ✕ 숨기고 ↑↓ (고정폭 합 118px)</p>';
+  s = { frozen: true, mode: ST.mode, lifted: 'a3', steps: three, shortcut: ST.shortcut };
+  out += '<div class="stlist">' + itemHTML(s, { id: 'a3', text: '두부를 도톰하게 썰어 물기를 뺀다' }, 1, 3) + '</div></div>';
+
+  if (ST.mode === 'w2'){
+    out += '<div class="anb"><p class="anl">제안 · W-2 <b>목표 자리</b> — 들린 동안 다른 번호가 「여기」로 바뀐다</p>';
+    s = { frozen: true, mode: 'w2', lifted: 'zz', steps: three, shortcut: false };
+    out += '<div class="stlist">' + itemHTML(s, { id: 'a4', text: '팬에 기름을 두르고 중불로 달군다' }, 2, 3) + '</div></div>';
+  }
+  $('anatpnl').innerHTML = out;
+}
+function renderState(){
+  var n = ST.steps.length, li = ST.lifted != null ? idxOf(ST.steps, ST.lifted) : -1, i, order = [];
+  for (i = 0; i < Math.min(n, 12); i++) order.push(ST.steps[i].id.slice(1));
+  $('pr-state').innerHTML =
+      '<b>방식</b>        ' + (ST.mode === 'w1' ? 'W-1 (↑↓ 반복만)' : 'W-2 (↑↓ + 목표 번호 탭)') + '\n'
+    + '<b>단계 수</b>     ' + n + '개\n'
+    + '<b>들린 행</b>     ' + (li < 0 ? '없음' : (li + 1) + '번 (id ' + ST.lifted + ')') + '\n'
+    + '<b>배열 순서</b>   ' + order.join(' · ') + (n > 12 ? ' … (처음 12개)' : '') + '\n'
+    + '<span class="i3">(원래 번호 기준 — 1·2·3… 이 아니면 순서가 바뀐 것이다)</span>\n'
+    + '<b>내가 누른 이동 조작</b> ' + ST.taps + '회\n'
+    + '<b>맨 위로·맨 끝으로 줄</b> ' + (ST.shortcut ? '있음 (결정 ② = 둔다)' : '없음 (기본)');
+}
+/* 한글 글자는 모노스페이스에서도 폭이 제각각이라 공백으로 칸을 맞추면 어긋난다
+   (1차 작성에서 실제로 어긋났다). 그래서 진짜 표로 그린다. */
+function renderCost(){
+  var n = ST.steps.length,
+      p7 = Math.min(7, n),              /* '7번' — 단계가 7개 미만이면 마지막 */
+      r = ST.rec, rows = '', s;
+  function line(mode, from, lift, movelab, moveN){
+    return '<tr><th scope="row">' + mode + '</th><td>' + from + '번 → 1번</td>'
+      + '<td class="n">' + lift + '</td><td class="n">' + movelab + ' ' + moveN + '</td>'
+      + '<td class="n"><b>' + (lift + moveN) + '</b></td></tr>';
+  }
+  rows += line('W-1', p7, 1, '↑', p7 - 1);
+  rows += line('W-2', p7, 1, '번호', 1);
+  if (n !== p7){
+    rows += line('W-1', n, 1, '↑', n - 1);
+    rows += line('W-2', n, 1, '번호', 1);
+  }
+  if (ST.shortcut){
+    rows += '<tr><th scope="row">W-1 · W-2</th><td>' + n + '번 → 1번 <span class="i3">(결정 ② 「맨 위로」)</span></td>'
+      + '<td class="n">1</td><td class="n">맨위로 1</td><td class="n"><b>2</b></td></tr>';
+  }
+  s = '<div class="tw"><table><caption><b>지금 §3 화면의 배열(' + n + '단계)에서 계산한 값</b>이다 — 고정 숫자가 아니다.</caption>'
+    + '<thead><tr><th scope="col">안</th><th scope="col">무엇을</th><th scope="col" class="n">들기</th>'
+    + '<th scope="col" class="n">이동 조작</th><th scope="col" class="n">합계 탭</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody></table></div>'
+    + '<div class="tw"><table><caption>들린 행을 <b>다른 행으로 바꿀 때</b> — W-2 의 숨은 비용이다.</caption>'
+    + '<thead><tr><th scope="col">안</th><th scope="col">방법</th><th scope="col" class="n">탭</th></tr></thead><tbody>'
+    + '<tr><th scope="row">W-1</th><td>다른 손잡이를 바로 누른다</td><td class="n"><b>1</b></td></tr>'
+    + '<tr><th scope="row">W-2</th><td>끝내기 → 들기 <span class="i3">(다른 손잡이는 이미 「여기로」라서 바로 누르면 옮겨진다)</span></td><td class="n"><b>2</b></td></tr>'
+    + '</tbody></table></div>'
+    + '<div class="probe"><b>시연으로 실제 집계한 값</b>  '
+    + (r.w1 == null && r.w2 == null ? '<span class="i3">아직 없음 — 아래 「시연」 버튼</span>' : '')
+    + '\n  W-1  ' + (r.w1 == null ? '—' : '<b>' + r.w1 + '탭</b>') + '      W-2  ' + (r.w2 == null ? '—' : '<b>' + r.w2 + '탭</b>')
+    + '\n<span class="i3">(사용자의 탭과 같은 처리기를 한 번에 하나씩 호출해서 센 값)</span></div>';
+  $('pr-cost').innerHTML = s;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. 조작 — 사용자의 탭과 시연이 **같은 함수**를 지난다.
+   ══════════════════════════════════════════════════════════════════════════ */
+function act(kind, id, pos){
+  var n = ST.steps.length, from, to, mv;
+  if (kind === 'lift'){
+    ST.taps++;
+    if (ST.lifted === id){ drop(id); return; }
+    ST.lifted = id;
+    renderList(); note(msgLift(idxOf(ST.steps, id) + 1, ST.mode));
+  } else if (kind === 'drop'){            /* W-2 — 목표 자리 탭 */
+    ST.taps++;
+    from = idxOf(ST.steps, ST.lifted);
+    to = pos;
+    if (from < 0 || to === from){ renderList(); return; }
+    ST.steps = moved(ST.steps, ST.lifted, to);
+    renderList(); note(msgMove(from + 1, idxOf(ST.steps, ST.lifted) + 1));
+  } else if (kind === 'up' || kind === 'down'){
+    ST.taps++;
+    from = idxOf(ST.steps, id);
+    to = from + (kind === 'up' ? -1 : 1);
+    if (to < 0 || to > n - 1) return;
+    ST.steps = moved(ST.steps, id, to);
+    renderList(); note(msgMove(from + 1, to + 1));
+  } else if (kind === 'top' || kind === 'bottom'){
+    ST.taps++;
+    from = idxOf(ST.steps, id);
+    to = (kind === 'top') ? 0 : n - 1;
+    if (to === from) return;
+    ST.steps = moved(ST.steps, id, to);
+    renderList(); note(msgMove(from + 1, to + 1));
+  } else if (kind === 'del'){
+    ST.steps = ST.steps.filter(function (x){ return x.id !== id; });
+    if (!ST.steps.length) ST.steps = [{ id: 'n1', text: '' }];
+    if (ST.lifted === id) ST.lifted = null;
+    renderList(); note(ST.lifted == null ? MSG_IDLE : msgLift(idxOf(ST.steps, ST.lifted) + 1, ST.mode));
+  } else if (kind === 'add'){
+    ST.steps = ST.steps.concat([{ id: 'n' + (ST.steps.length + 1) + '-' + Date.now(), text: '' }]);
+    renderList(); note(ST.lifted == null ? MSG_IDLE : msgLift(idxOf(ST.steps, ST.lifted) + 1, ST.mode));
+  }
+  after();
+}
+function drop(id){
+  var p = idxOf(ST.steps, id) + 1;
+  ST.lifted = null;
+  renderList(); note(msgDrop(p)); after();
+}
+function clearLift(){
+  if (ST.lifted == null) return;
+  drop(ST.lifted);
+}
+function after(){ renderState(); renderCost(); hitProbe(); diag(); renderLong(); }
+
+$('livepnl').addEventListener('click', function (e){
+  var b = e.target.closest('button[data-act]'), k;
+  if (b){
+    if (b.disabled) return;
+    k = b.getAttribute('data-act');
+    if (k === 'cancel'){ clearLift(); return; }
+    if (k === 'save'){
+      note('순서는 배열 그대로 저장 요청에 실립니다 — 서버가 번호를 다시 매깁니다.');
+      return;
+    }
+    act(k, b.getAttribute('data-id'),
+        b.hasAttribute('data-pos') ? parseInt(b.getAttribute('data-pos'), 10) : null);
+    return;
+  }
+  /* 시트의 빈 곳 탭 → 이동 모드 종료 (§4-1 ④). 입력칸·버튼은 건드리지 않는다. */
+  if (!e.target.closest('input, button')) clearLift();
+});
+/* 입력은 원장만 고치고 **다시 그리지 않는다** — 그려 버리면 포커스와 캐럿이 날아간다.
+   값은 배열에 있으므로 다음 렌더에서 그대로 따라온다(조건 7). */
+$('livepnl').addEventListener('input', function (e){
+  var el = e.target;
+  if (!el.classList || !el.classList.contains('sti')) return;
+  var i = idxOf(ST.steps, el.getAttribute('data-id'));
+  if (i >= 0) ST.steps[i].text = el.value;
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. 측정 ① — 히트영역 (조건 10)
+   ══════════════════════════════════════════════════════════════════════════ */
+/** 스크롤 영역에 잘리지 않고 온전히 보이는가 */
+function insideScroller(el, r){
+  var p, oy, pr;
+  for (p = el.parentElement; p; p = p.parentElement){
+    oy = getComputedStyle(p).overflowY;
+    if (oy === 'auto' || oy === 'scroll'){
+      pr = p.getBoundingClientRect();
+      if (r.top < pr.top - 0.5 || r.bottom > pr.bottom + 0.5) return false;
+      break;
+    }
+    if (p === document.body) break;
+  }
+  return true;
+}
+function hitProbe(){
+  var out = $('pr-hit'),
+      all = Array.prototype.slice.call(document.querySelectorAll('#liveph .stitem button')),
+      own = 0, ownBad = [], expanded = [], overlap = [], minGap = Infinity, gapBad = [],
+      i, j, b, r, cx, pts, k, el, ri, rj, gap, cs, mid, hit, pairs = 0, adj = 0, btns = [], vh;
+
+  /* 🔴 `elementFromPoint` 는 **창 안의, 실제로 보이는** 좌표만 받는다. 두 가지를 걸러야 한다:
+       ① 이 문단이 화면 밖이면 전부 null 이 나와 "겹침 있음"처럼 보인다.
+       ② 시트 스크롤 영역에 **잘린** 줄(마지막 줄)은 버튼의 아래쪽이 패널 밖이라,
+          그 점을 찍으면 패널 밖의 문서 요소가 집힌다 — 1차 측정에서 실제로 9번 줄
+          두 점이 그렇게 나왔다(설계 결함이 아니라 측정 결함이었다).
+     그래서 창 + 스크롤 영역 **둘 다**의 안쪽에 온전히 들어온 버튼만 센다. */
+  vh = window.innerHeight || document.documentElement.clientHeight;
+  for (i = 0; i < all.length; i++){
+    r = all[i].getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (r.top < 2 || r.bottom > vh - 2) continue;
+    if (!insideScroller(all[i], r)) continue;
+    btns.push(all[i]);
+  }
+  if (btns.length < 4){
+    out.innerHTML = '<b>측정하지 않았습니다</b> — §3 폰 화면이 창 밖에 있습니다 ('
+      + btns.length + '/' + all.length + ' 버튼만 창 안).\n'
+      + '<span class="i3">폰 화면이 보이게 스크롤하면 자동으로 다시 재고, 「다시 측정」으로도 됩니다.\n'
+      + 'elementFromPoint 는 창 안의 좌표만 받기 때문에, 보이지 않는 상태의 값은 거짓입니다.</span>';
+    return;
+  }
+
+  for (i = 0; i < btns.length; i++){
+    b = btns[i]; r = b.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    cx = Math.round(r.left + r.width / 2);
+    pts = [Math.round(r.top) + 1, Math.round(r.bottom) - 1];
+    for (k = 0; k < pts.length; k++){
+      el = document.elementFromPoint(cx, pts[k]);
+      if (el && (el === b || b.contains(el))) own++;
+      else if (ownBad.length < 4){
+        ownBad.push((b.getAttribute('aria-label') || b.className) + ' @' + (k ? '아래' : '위') + '끝 → '
+          + (el ? (el.getAttribute('aria-label') || el.className || el.tagName) : 'null'));
+      }
+    }
+    cs = getComputedStyle(b, '::before');
+    if (cs && cs.content !== 'none' && cs.content !== '' && cs.position === 'absolute'){
+      expanded.push(b.getAttribute('aria-label') || b.className);
+    }
+  }
+  for (i = 0; i < btns.length; i++){
+    for (j = i + 1; j < btns.length; j++){
+      ri = btns[i].getBoundingClientRect(); rj = btns[j].getBoundingClientRect();
+      if (!(ri.right > rj.left + 0.5 && rj.right > ri.left + 0.5)) continue;  /* 가로로 안 겹치면 무관 */
+      if (rj.top >= ri.bottom - 0.01) gap = rj.top - ri.bottom;
+      else if (ri.top >= rj.bottom - 0.01) gap = ri.top - rj.bottom;
+      else { overlap.push((btns[i].getAttribute('aria-label') || '?') + ' ↔ ' + (btns[j].getAttribute('aria-label') || '?')); continue; }
+      pairs++;
+      if (gap < minGap) minGap = gap;
+      /* 🔴 **인접한 쌍만** 본다. 1차 측정에서 1번과 3번 손잡이(간격 64px)처럼 멀리 떨어진
+         쌍까지 넣었더니, 그 사이 가운데에 당연히 2번 손잡이가 있어서 "집힌다"고 나왔다 —
+         설계 결함이 아니라 측정 결함이었다. 줄 간격이 54px 이므로 16px 이하는
+         구조적으로 바로 위아래 쌍뿐이다. */
+      if (gap > 16) continue;
+      adj++;
+      /* 틈새 가운데를 눌렀을 때 어느 버튼도 집히면 안 된다 */
+      mid = (rj.top >= ri.bottom) ? (ri.bottom + gap / 2) : (rj.bottom + gap / 2);
+      hit = document.elementFromPoint(Math.round(Math.max(ri.left, rj.left) + 2), Math.round(mid));
+      if (hit && hit.closest && hit.closest('.stitem button') && gapBad.length < 3){
+        gapBad.push('간격 ' + gap.toFixed(1) + 'px 가운데에서 '
+          + (hit.closest('.stitem button').getAttribute('aria-label') || '버튼') + ' 이 집힌다');
+      }
+    }
+  }
+  var m = function (bad, okTxt){ return bad.length ? '<span class="no">✘ ' + bad.join(' / ') + '</span>' : '<span class="ok">✔ ' + okTxt + '</span>'; };
+  out.innerHTML =
+      '<b>검사 대상</b>          #liveph 의 줄 버튼 ' + btns.length + '개'
+        + ' <span class="i3">(창·시트 안에 온전히 보이는 것만 / 전체 ' + all.length + '개)</span>\n'
+    + '<b>상태</b>              방식 ' + ST.mode.toUpperCase() + ' · 들린 행 '
+        + (ST.lifted == null ? '없음' : (idxOf(ST.steps, ST.lifted) + 1) + '번')
+        + (ST.shortcut ? ' · 맨위로 줄 있음' : '') + '\n'
+    + '<b>① 자기 점유</b>        ' + own + '/' + (btns.length * 2) + ' 점 '
+        + m(ownBad, '모든 버튼이 자기 상·하단을 스스로 받는다') + '\n'
+    + '<b>② 수직 겹침</b>        ' + overlap.length + '개 ' + m(overlap, '가로로 겹치는 ' + pairs + '쌍 중 세로 겹침 0') + '\n'
+    + '<b>③ 틈새 점검</b>        인접 ' + adj + '쌍 ' + m(gapBad, '틈새 가운데에서 집히는 버튼 없음') + '\n'
+    + '<b>④ ::before 확장</b>    ' + expanded.length + '개 ' + m(expanded, '줄 버튼에 절대위치 ::before 없음') + '\n'
+    + '<b>최소 수직 간격</b>     ' + (minGap === Infinity ? '—' : minGap.toFixed(1) + 'px')
+        + '  <span class="i3">(행 46 · 버튼 44 · 행 간격 8 → 1+8+1 = 10px 이 설계값)</span>';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. 측정 ② — 3폭 자기진단 (조건 9) · 폭 예산 (§1) · 긴 목록 (§4) · 명암비
+   ══════════════════════════════════════════════════════════════════════════ */
+function diag(){
+  var de = document.documentElement, W = de.clientWidth,
+      nodes = document.querySelectorAll('.ph *'), over = 0, samples = [],
+      i, el, r, host, hr, railed, p, ox;
+
+  for (i = 0; i < nodes.length; i++){
+    el = nodes[i]; r = el.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    railed = false;
+    for (p = el.parentElement; p; p = p.parentElement){
+      ox = getComputedStyle(p).overflowX;
+      if (ox === 'auto' || ox === 'scroll'){ railed = true; break; }
+      if (p.classList && p.classList.contains('ph')) break;
+    }
+    if (railed) continue;
+    host = el.closest('.ph'); if (!host) continue;
+    hr = host.getBoundingClientRect();
+    if (r.right > hr.right + 0.5 || r.left < hr.left - 0.5){
+      over++;
+      if (samples.length < 3) samples.push((el.className || el.tagName) + ' ' + Math.round(r.width) + 'px');
+    }
+  }
+  /* 44px 미달 — ::before 확장을 가산한다(이 설계는 확장을 안 쓰므로 가산분이 0 이어야 한다) */
+  var small = 0, smallS = [], tap = document.querySelectorAll('.ph button, .ph input'), t, tr, hgt, bb;
+  for (i = 0; i < tap.length; i++){
+    t = tap[i]; tr = t.getBoundingClientRect();
+    if (!tr.height) continue;
+    hgt = tr.height; bb = getComputedStyle(t, '::before');
+    if (bb && bb.position === 'absolute' && bb.content !== 'none' && bb.content !== ''){
+      hgt += Math.abs(parseFloat(bb.top) || 0) + Math.abs(parseFloat(bb.bottom) || 0);
+    }
+    if (hgt < 43.5){ small++; if (smallS.length < 3) smallS.push((t.className || t.tagName) + ' ' + Math.round(hgt) + 'px'); }
+  }
+  /* 세로 스크롤 영역 — 프레임마다 1곳이어야 한다 */
+  var frames = document.querySelectorAll('.ph'), scrollTxt = [], f, inner, c, cnt, oy, maxScroll = 0;
+  for (i = 0; i < frames.length; i++){
+    f = frames[i]; inner = f.querySelectorAll('*'); cnt = 0;
+    for (c = 0; c < inner.length; c++){
+      oy = getComputedStyle(inner[c]).overflowY;
+      if (oy === 'auto' || oy === 'scroll') cnt++;
+    }
+    if (cnt > maxScroll) maxScroll = cnt;
+    scrollTxt.push((f.id || 'ph') + ' ' + cnt + '곳');
+  }
+  /* 손잡이 글자가 32px 안에 들어가는지 — 「여기」 2글자가 넘치면 여기서 잡힌다 */
+  var hds = document.querySelectorAll('.ph .hd'), clip = 0, clipS = [], h, kid, kr, hrr;
+  for (i = 0; i < hds.length; i++){
+    h = hds[i]; hrr = h.getBoundingClientRect();
+    if (h.scrollWidth > h.clientWidth + 0.5){ clip++; if (clipS.length < 2) clipS.push(h.className + ' ' + h.scrollWidth + '>' + h.clientWidth); continue; }
+    for (c = 0; c < h.children.length; c++){
+      kid = h.children[c]; kr = kid.getBoundingClientRect();
+      if (kr.width > hrr.width + 0.5){ clip++; if (clipS.length < 2) clipS.push((kid.className || 'span') + ' ' + Math.round(kr.width) + 'px > 32px'); }
+    }
+  }
+  var pw = $('liveph').getBoundingClientRect().width,
+      set = parseInt(pick('w') || '390', 10),
+      okmark = function (good, txt){ return good ? '<span class="ok">✔ ' + txt + '</span>' : '<span class="no">✘ ' + txt + '</span>'; };
+  $('pr-diag').innerHTML =
+      '<b>창 폭</b>            ' + W + 'px  ·  <b>프레임 폭</b> ' + Math.round(pw) + 'px (설정 ' + set + 'px) '
+        + (Math.abs(pw - set) < 1.5 ? '' : '<span class="no">← 창이 좁아 축소됨, 아래 값 신뢰 불가</span>') + '\n'
+    + '<b>페이지 가로 스크롤</b> scrollWidth ' + de.scrollWidth + ' / clientWidth ' + W + '  → '
+        + okmark(de.scrollWidth <= W + 0.5, de.scrollWidth <= W + 0.5 ? '없음' : '있음') + '\n'
+    + '<b>프레임 밖 이탈</b>     ' + over + '개 ' + (over ? '<span class="no">✘ ' + samples.join(' , ') + '</span>' : '<span class="ok">✔</span>') + '\n'
+    + '<b>44px 미달 타겟</b>     ' + small + '개 ' + (small ? '<span class="no">✘ ' + smallS.join(' , ') + '</span>' : '<span class="ok">✔</span>') + '\n'
+    + '<b>세로 스크롤 영역</b>   ' + scrollTxt.join(' · ') + '  ' + okmark(maxScroll <= 1, '프레임마다 최대 ' + maxScroll + '곳') + '\n'
+    + '<b>손잡이 글자 넘침</b>   ' + clip + '개 ' + (clip ? '<span class="no">✘ ' + clipS.join(' , ') + '</span>' : '<span class="ok">✔ 32px 안에 들어간다</span>');
+}
+
+function measureAnat(){
+  var cur = 0, nor = 0, lift = 0, blocks = $('anatph').querySelectorAll('.anb'), i, inp;
+  for (i = 0; i < blocks.length; i++){
+    inp = blocks[i].querySelector('.sti');
+    if (!inp) continue;
+    if (blocks[i].querySelector('.cno')) cur = inp.getBoundingClientRect().width;
+    else if (blocks[i].querySelector('.stitem.on')) lift = inp.getBoundingClientRect().width;
+    else if (!nor) nor = inp.getBoundingClientRect().width;
+  }
+  var set = parseInt(pick('w') || '390', 10), avail = set - 32,
+      r = function (v){ return Math.round(v * 10) / 10; },
+      chk = function (got, want){
+        return r(got) + 'px ' + (Math.abs(got - want) < 1.5 ? '<span class="ok">✔ 예산 ' + want + '</span>' : '<span class="no">✘ 예산 ' + want + '</span>');
+      };
+  $('pr-anat').innerHTML =
+      '<b>폭 ' + set + 'px</b> · 시트 패딩 16+16 → 행 가용 <b>' + avail + 'px</b>\n'
+    + '  현재 앱 입력칸   ' + chk(cur, avail - 64) + '   <span class="i3">고정 64</span>\n'
+    + '  평상 행 입력칸   ' + chk(nor, avail - 80) + '   <span class="i3">고정 80 (손잡이32+6+6+✕36)</span>\n'
+    + '  들린 행 입력칸   ' + chk(lift, avail - 118) + '   <span class="i3">고정 118 (↑36+2+↓36, ✕ 숨김)</span>\n'
+    + '<span class="i3">측정값이다 — 위 표의 숫자는 이 프레임에서 실제로 잰 것이다.</span>';
+}
+
+function renderLong(){
+  var out = $('pr-long'), n = ST.steps.length;
+  if (n < 20){ out.innerHTML = '「긴 목록 50단계」를 누르면 50단계로 바꿔 측정합니다. <span class="i3">(지금 ' + n + '단계)</span>'; return; }
+  var pnl = $('livepnl'), pr = pnl.getBoundingClientRect(),
+      items = $('stlist').querySelectorAll('.stitem'), vis = 0, i, r, first = null, rowH = 0;
+  for (i = 0; i < items.length; i++){
+    r = items[i].getBoundingClientRect();
+    if (!first) first = r;
+    if (r.top >= pr.top - 0.5 && r.bottom <= pr.bottom + 0.5) vis++;
+  }
+  if (items.length > 1){
+    rowH = items[1].getBoundingClientRect().top - items[0].getBoundingClientRect().top;
+  }
+  /* 🔴 "1번이 지금 보이는가" 는 **스크롤 위치에 따라 달라지는** 값이라 근거로 쓸 수 없다
+     (1차 측정에서 목록 맨 위에 있을 때 "보인다"가 나와 §4 의 주장과 어긋나 보였다).
+     쓸 수 있는 값은 **용량**이다 — 한 화면에 몇 줄이 들어가는가, 그래서 들린 행과
+     목표 자리를 **같이 둘 수 있는가**. 이것은 스크롤과 무관하다. */
+  var cap = rowH > 0 ? Math.floor(pr.height / rowH) : 0,
+      fits = function (span){
+        return span <= cap
+          ? '<span class="ok">가능 (' + span + '줄 ≤ 용량 ' + cap + ')</span>'
+          : '<span class="no">불가 (' + span + '줄 > 용량 ' + cap + ')</span>';
+      };
+  out.innerHTML =
+      '<b>지금 ' + n + '단계</b> · 줄 높이+간격 <b>' + Math.round(rowH) + 'px</b> · 시트 표시영역 <b>' + Math.round(pr.height) + 'px</b>\n'
+    + '<b>한 화면 용량</b>            ' + cap + '줄  <span class="i3">(지금 스크롤 위치에서 온전히 보이는 줄은 ' + vis + '개)</span>\n'
+    + '<b>들린 행과 목표 자리를 한 화면에</b>\n'
+    + '   7번 → 1번     ' + fits(7) + '\n'
+    + '   ' + n + '번 → 1번    ' + fits(n) + '\n'
+    + '<b>' + n + '번 → 1번 비용</b>   W-1 <b>' + n + '탭</b> (들기1 + ↑' + (n - 1) + ')   ·   W-2 <b>2탭</b>'
+        + (n <= cap ? '' : ' <b>+ 들린 채로 스크롤</b>') + '\n'
+    + '<span class="i3">스크롤하면 들린 행과 안내 문장이 같이 화면 밖으로 나간다 — 그것이 W-2 가 무너지는 방식이다.\n'
+    + 'W-1 은 목표가 화면 밖이어도 상관없다(한 칸씩 올라가며 따라간다) — 대신 ' + n + '탭이다.</span>';
+}
+
+function contrast(){
+  var L = function (h){
+        var c = [1, 3, 5].map(function (i){ return parseInt(h.substr(i, 2), 16) / 255; })
+          .map(function (v){ return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      },
+      R = function (a, b){ var x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); },
+      rows = [
+        ['평상 손잡이 번호', 'ink2 / surface2', '#434942', '#eef0ea', '#aeb6ac', '#262d29'],
+        ['들린 손잡이 번호', 'on-accent / accent', '#ffffff', '#c8471f', '#1a0e0a', '#f06a45'],
+        ['W-2 목표 「여기」', 'ink / accent-soft', '#1e2420', '#fbe9e3', '#ecefe9', '#3a241e'],
+        ['↑↓ 글리프', 'ink2 / surface', '#434942', '#ffffff', '#aeb6ac', '#1d2320'],
+        ['꺼진 ↑↓ 글리프', 'ink3 / surface2', '#656e65', '#eef0ea', '#8e968d', '#262d29'],
+        ['✕ 삭제', 'ink3 / surface', '#656e65', '#ffffff', '#8e968d', '#1d2320'],
+        ['점선 테두리 (비텍스트 3:1)', 'accent / surface', '#c8471f', '#ffffff', '#f06a45', '#1d2320'],
+        ['기각한 조합', 'accent / accent-soft', '#c8471f', '#fbe9e3', '#f06a45', '#3a241e']
+      ],
+      /* 한글은 모노스페이스에서도 2칸을 먹어 글자 수로 정렬하면 어긋난다 —
+         숫자를 앞에 두고 이름을 뒤에 붙인다. */
+      s = '<b>라이트  다크</b>\n', i, lr, dr, bad;
+  for (i = 0; i < rows.length; i++){
+    lr = R(rows[i][2], rows[i][3]); dr = R(rows[i][4], rows[i][5]);
+    bad = (lr < 4.5 || dr < 4.5);
+    s += '  ' + lr.toFixed(2) + '  ' + dr.toFixed(2) + '  '
+      + (bad ? '<span class="no">✘ AA 미달</span>' : '<span class="ok">✔ AA</span>')
+      + '  <b>' + rows[i][0] + '</b> <span class="i3">' + rows[i][1] + '</span>\n';
+  }
+  /* 안내 문장 생산자 4개 중 §7 이 못 덮는 하나(이동 끝내기)를 여기서 본다 */
+  s += '\n<b>msgDrop 점검</b>  ' + esc(msgDrop(3)) + '  '
+    + (msgDrop(3) === MSG_EXPECT.drop3 ? '<span class="ok">✔ 손으로 적은 기대와 같다</span>'
+       : '<span class="no">✘ 기대: ' + esc(MSG_EXPECT.drop3) + '</span>') + '\n';
+  $('pr-con').innerHTML = s
+    + '\n<span class="i3">맨 아래 줄이 라이트 4.08 로 미달이라 들린 손잡이를 「채움 + 흰 글자」로 뒤집었다.\n'
+    + '같은 조합은 기준 데모의 <code>.chip.accent</code>·<code>.badge.accent</code> 에도 있다 — 이번 범위 밖이라 보고만 한다.</span>';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7. 지문 검사 — 12조합 (상태 6 × 안 2). **기대값은 손으로 적는다.**
+
+   task-019 데모에서 두 번 낸 결함이 모두 "문자열·수치는 맞는데 DOM 에 그 요소가
+   없다" 였다. 그래서 수치를 적기 전에 요소를 센다.
+   ══════════════════════════════════════════════════════════════════════════ */
+var TYPED = '간장을 한 큰술 더 넣는다';
+function fpStates(mode){
+  var base = mkSteps(9), typed, s7;
+  /* '이동 직후' — 7번(s7)을 한 칸 위로 */
+  var afterMove = moved(base, 's7', 5);
+  /* '글자 입력 후 이동' — s7 의 글자를 바꾼 뒤 같은 이동 */
+  typed = base.map(function (x){ return x.id === 's7' ? { id: x.id, text: TYPED } : x; });
+  var afterTyped = moved(typed, 's7', 5);
+  return [
+    { name: '평상 (들린 행 없음)',   s: { mode: mode, lifted: null,  steps: base,        shortcut: false },
+      exp: { hd: 9, up: 0, dn: 0, dis: 0, del: 9, tg: 0, onIdx: -1, msg: MSG_IDLE } },
+    { name: '1행 들림 (↑ 꺼짐)',     s: { mode: mode, lifted: 's1',  steps: base,        shortcut: false },
+      exp: { hd: 9, up: 1, dn: 1, dis: 1, del: 8, tg: mode === 'w2' ? 8 : 0, onIdx: 0, msg: msgLift(1, mode) } },
+    { name: '중간행 들림 (4번)',      s: { mode: mode, lifted: 's4',  steps: base,        shortcut: false },
+      exp: { hd: 9, up: 1, dn: 1, dis: 0, del: 8, tg: mode === 'w2' ? 8 : 0, onIdx: 3, msg: msgLift(4, mode) } },
+    { name: '마지막행 들림 (↓ 꺼짐)', s: { mode: mode, lifted: 's9',  steps: base,        shortcut: false },
+      exp: { hd: 9, up: 1, dn: 1, dis: 1, del: 8, tg: mode === 'w2' ? 8 : 0, onIdx: 8, msg: msgLift(9, mode) } },
+    { name: '이동 직후 (7→6)',        s: { mode: mode, lifted: 's7',  steps: afterMove,   shortcut: false },
+      exp: { hd: 9, up: 1, dn: 1, dis: 0, del: 8, tg: mode === 'w2' ? 8 : 0, onIdx: 5, msg: msgMove(7, 6) } },
+    { name: '글자 입력 후 이동',       s: { mode: mode, lifted: 's7',  steps: afterTyped,  shortcut: false },
+      exp: { hd: 9, up: 1, dn: 1, dis: 0, del: 8, tg: mode === 'w2' ? 8 : 0, onIdx: 5, msg: msgMove(7, 6), text: TYPED } }
+  ];
+}
+/* 손으로 적은 기대 문장 — 코드가 만든 값과 **독립**이다(둘이 갈라지면 아래 표가 FAIL 한다) */
+var MSG_EXPECT = {
+  idle: '이동할 단계의 번호를 누르세요.',
+  lift1_w1: '1단계를 들었습니다. 위로·아래로를 누르세요.',
+  lift1_w2: '1단계를 들었습니다. 위로·아래로 또는 옮길 자리의 번호를 누르세요.',
+  lift4_w1: '4단계를 들었습니다. 위로·아래로를 누르세요.',
+  lift4_w2: '4단계를 들었습니다. 위로·아래로 또는 옮길 자리의 번호를 누르세요.',
+  lift9_w1: '9단계를 들었습니다. 위로·아래로를 누르세요.',
+  lift9_w2: '9단계를 들었습니다. 위로·아래로 또는 옮길 자리의 번호를 누르세요.',
+  move76: '7단계가 6단계로 올라갔습니다.',
+  drop3: '이동을 마쳤습니다. 지금 3단계입니다.'
+};
+function handMsg(name, mode){
+  if (name.indexOf('평상') === 0) return MSG_EXPECT.idle;
+  if (name.indexOf('1행') === 0) return mode === 'w2' ? MSG_EXPECT.lift1_w2 : MSG_EXPECT.lift1_w1;
+  if (name.indexOf('중간행') === 0) return mode === 'w2' ? MSG_EXPECT.lift4_w2 : MSG_EXPECT.lift4_w1;
+  if (name.indexOf('마지막행') === 0) return mode === 'w2' ? MSG_EXPECT.lift9_w2 : MSG_EXPECT.lift9_w1;
+  return MSG_EXPECT.move76;
+}
+function fingerprint(){
+  var stage = $('offstage'), modes = ['w1', 'w2'], out = '', pass = 0, fail = 0, rows = '', mi, li, list, c, g, cell;
+
+  function cnt(root, sel){ return root.querySelectorAll(sel).length; }
+  for (mi = 0; mi < modes.length; mi++){
+    list = fpStates(modes[mi]);
+    for (li = 0; li < list.length; li++){
+      c = list[li];
+      stage.innerHTML = '<div class="stlist">' + listHTML(c.s) + '</div>';
+      g = {
+        hd: cnt(stage, '.hd'),
+        up: cnt(stage, 'button[data-act="up"]'),
+        dn: cnt(stage, 'button[data-act="down"]'),
+        dis: cnt(stage, '.mv[disabled]'),
+        del: cnt(stage, '.del'),
+        tg: cnt(stage, '.hd.tg'),
+        onIdx: (function (){
+          var items = stage.querySelectorAll('.stitem'), i;
+          for (i = 0; i < items.length; i++) if (items[i].classList.contains('on')) return i;
+          return -1;
+        })(),
+        num: (function (){
+          var on = stage.querySelector('.stitem.on .hd .nm');
+          return on ? on.textContent : '—';
+        })(),
+        text: (function (){
+          var on = stage.querySelector('.stitem.on .sti');
+          return on ? on.value : '';
+        })()
+      };
+      /* 안내 문장은 **손으로 적은 값**과 코드 함수의 값을 둘 다 본다 */
+      var handed = handMsg(c.name, modes[mi]),
+          coded = c.exp.msg,
+          msgOk = (handed === coded),
+          numOk = (g.onIdx < 0) ? (g.num === '—') : (g.num === String(g.onIdx + 1)),
+          textOk = c.exp.text ? (g.text === c.exp.text) : true,
+          ok = (g.hd === c.exp.hd && g.up === c.exp.up && g.dn === c.exp.dn && g.dis === c.exp.dis
+             && g.del === c.exp.del && g.tg === c.exp.tg && g.onIdx === c.exp.onIdx
+             && msgOk && numOk && textOk);
+      if (ok) pass++; else fail++;
+      cell = function (got, want){
+        return '<td class="n' + (got === want ? '' : ' no') + '">' + got
+          + (got === want ? '' : ' <b>≠' + want + '</b>') + '</td>';
+      };
+      rows += '<tr><th scope="row">' + modes[mi].toUpperCase() + ' · ' + esc(c.name) + '</th>'
+        + cell(g.hd, c.exp.hd) + cell(g.up, c.exp.up) + cell(g.dn, c.exp.dn)
+        + cell(g.dis, c.exp.dis) + cell(g.del, c.exp.del) + cell(g.tg, c.exp.tg)
+        + '<td class="n' + (g.onIdx === c.exp.onIdx ? '' : ' no') + '">'
+          + (g.onIdx < 0 ? '—' : (g.onIdx + 1) + '번') + '</td>'
+        + '<td class="n' + (numOk ? '' : ' no') + '">' + g.num + '</td>'
+        + '<td class="' + (textOk ? '' : 'no') + '">' + (c.exp.text ? (textOk ? '따라옴' : '사라짐') : '—') + '</td>'
+        + '<td class="' + (msgOk ? '' : 'no') + '" style="font-size:11.5px">' + esc(coded)
+          + (msgOk ? '' : '<br><b>손으로 적은 기대: ' + esc(handed) + '</b>') + '</td>'
+        + '<td class="' + (ok ? 'ok' : 'no') + '"><b>' + (ok ? 'PASS' : 'FAIL') + '</b></td></tr>';
+    }
+  }
+  stage.innerHTML = '';
+  out = '<div class="tw"><table><caption>12조합 전수 — 「기대」는 손으로 적은 숫자다. 다르면 그 칸이 빨갛게 나온다. '
+      + '<b>' + pass + ' PASS · ' + fail + ' FAIL</b></caption>'
+      + '<thead><tr><th scope="col">조합</th><th scope="col" class="n">손잡이</th><th scope="col" class="n">↑</th>'
+      + '<th scope="col" class="n">↓</th><th scope="col" class="n">꺼진</th><th scope="col" class="n">✕</th>'
+      + '<th scope="col" class="n">여기</th><th scope="col" class="n">들린 행</th><th scope="col" class="n">그 행 번호</th>'
+      + '<th scope="col">입력 글자</th><th scope="col">role=status 문장</th><th scope="col">판정</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table></div>';
+  var live = $('st-live');
+  out += '<div class="probe">'
+    + '<b>role="status" 노드 점검</b>  role=' + (live.getAttribute('role') || '없음')
+    + ' · aria-live=' + (live.getAttribute('aria-live') || '없음')
+    + ' · 노드가 목록 밖에 있는가 ' + (live.closest('#stlist') ? '<span class="no">✘ 안쪽</span>' : '<span class="ok">✔ 밖</span>')
+    + '\n<span class="i3">목록은 전량 다시 그리지만 이 줄은 글자만 바꾼다 — 노드를 갈아끼우면 스크린리더가 변화를 못 읽는다.</span></div>';
+  $('fp-out').innerHTML = out;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   8. 시연 — 사용자의 탭과 **같은 act()** 를 한 번에 하나씩 호출한다.
+   ══════════════════════════════════════════════════════════════════════════ */
+function resetSteps(keepMode){
+  ST.steps = mkSteps(9); ST.lifted = null; ST.taps = 0;
+  renderList();
+  var el = $('st-live'); el.textContent = MSG_IDLE; el.className = 'live';
+  ST.log = []; renderLog();
+  after(); measureAnat(); renderAnat();
+}
+function queue(seq, done){
+  var i = 0;
+  ST.replaying = true;
+  $('b-replay').disabled = true; $('b-replay-both').disabled = true;
+  (function tick(){
+    if (i >= seq.length){
+      ST.replaying = false;
+      $('b-replay').disabled = false; $('b-replay-both').disabled = false;
+      if (done) done();
+      return;
+    }
+    seq[i++]();
+    setTimeout(tick, 280);
+  })();
+}
+/** 7번을 1번으로 — 현재 방식으로. 탭 수는 act() 가 센다. */
+function replaySeq(mode, done){
+  var seq = [], k, s7 = 's7';
+  seq.push(function (){ resetSteps(); ST.mode = mode; syncMode(); });
+  seq.push(function (){ act('lift', s7, null); });
+  if (mode === 'w1'){
+    for (k = 0; k < 6; k++) seq.push(function (){ act('up', s7, null); });
+  } else {
+    seq.push(function (){ act('drop', null, 0); });
+  }
+  seq.push(function (){
+    ST.rec[mode] = ST.taps;
+    renderCost();
+  });
+  queue(seq, done);
+}
+function syncMode(){
+  var n = document.getElementsByName('mode'), i;
+  for (i = 0; i < n.length; i++) n[i].checked = (n[i].value === ST.mode);
+  renderAnat(); renderList(); renderCost(); renderState(); measureAnat(); hitProbe(); diag();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   9. 컨트롤 결선
+   ══════════════════════════════════════════════════════════════════════════ */
+function applyWidth(){
+  var w = (pick('w') || '390') + 'px', n = document.querySelectorAll('.ph'), i;
+  for (i = 0; i < n.length; i++) n[i].style.setProperty('--w', w);
+  measureAnat(); hitProbe(); diag(); renderLong();
+}
+document.addEventListener('change', function (e){
+  var t = e.target;
+  if (t.name === 'w'){ applyWidth(); return; }
+  if (t.name === 'mode'){
+    ST.mode = t.value;
+    /* 방식을 바꾸면 비교가 섞이지 않게 들린 행을 내리고 탭 집계를 다시 시작한다 */
+    ST.lifted = null; ST.taps = 0;
+    renderList();
+    var el = $('st-live'); el.textContent = MSG_IDLE; el.className = 'live';
+    renderAnat(); renderState(); renderCost(); measureAnat(); hitProbe(); diag(); fingerprint();
+    return;
+  }
+  if (t.name === 'sc'){
+    ST.shortcut = (t.value === 'on');
+    renderList(); renderAnat(); renderState(); renderCost(); measureAnat(); hitProbe(); diag();
+    return;
+  }
+  if (t.id === 'pgdark'){
+    document.documentElement.setAttribute('data-theme', t.checked ? 'dark' : 'light');
+    return;
+  }
+  if (t.id === 'phdark'){
+    var f = document.querySelectorAll('.ph'), i;
+    for (i = 0; i < f.length; i++) f[i].classList.toggle('dk', t.checked);
+    contrast();
+    return;
+  }
+  if (t.id === 'foldon'){
+    var g = document.querySelectorAll('.ph'), j;
+    for (j = 0; j < g.length; j++) g[j].classList.toggle('nofold', !t.checked);
+    return;
+  }
+});
+$('b-reset').addEventListener('click', function (){ resetSteps(); });
+$('b-lift1').addEventListener('click', function (){ resetSteps(); act('lift', 's1', null); });
+$('b-lift5').addEventListener('click', function (){ resetSteps(); act('lift', 's5', null); });
+$('b-liftlast').addEventListener('click', function (){ resetSteps(); act('lift', ST.steps[ST.steps.length - 1].id, null); });
+$('b-typemove').addEventListener('click', function (){
+  resetSteps();
+  /* 조건 7 — 입력칸에 글자를 넣고(원장을 고치고) 들어서 올린다 */
+  var i = idxOf(ST.steps, 's7');
+  ST.steps[i].text = TYPED;
+  renderList();
+  act('lift', 's7', null);
+  setTimeout(function (){ act('up', 's7', null); }, 320);
+});
+$('b-long').addEventListener('click', function (){
+  ST.steps = mkSteps(50); ST.lifted = null; ST.taps = 0;
+  renderList();
+  var el = $('st-live'); el.textContent = MSG_IDLE; el.className = 'live';
+  after(); measureAnat();
+});
+$('b-hit').addEventListener('click', function (){ hitProbe(); });
+$('b-fp').addEventListener('click', function (){ fingerprint(); });
+$('b-replay').addEventListener('click', function (){ replaySeq(ST.mode); });
+$('b-replay-both').addEventListener('click', function (){
+  replaySeq('w1', function (){ setTimeout(function (){ replaySeq('w2'); }, 420); });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+   10. 기동 — 지문 검사(§7)를 **먼저** 돌린다. 요소가 있는지 확인한 뒤에
+       크기·폭·겹침을 잰다.
+   ══════════════════════════════════════════════════════════════════════════ */
+ST.steps = mkSteps(9);
+renderList();
+renderLog();
+renderCur();
+renderAnat();
+fingerprint();
+applyWidth();
+renderState();
+renderCost();
+contrast();
+renderLong();
+window.addEventListener('resize', function (){ measureAnat(); hitProbe(); diag(); renderLong(); });
+
+/* §3 폰 화면이 창 안에 들어오면 히트영역을 자동으로 다시 잰다 —
+   화면 밖에서 잰 값은 거짓이기 때문이다(hitProbe 주석). */
+var reTick = null;
+window.addEventListener('scroll', function (){
+  if (reTick) return;
+  reTick = setTimeout(function (){ reTick = null; hitProbe(); renderLong(); }, 220);
+}, { passive: true });
+</script>
+</body>
+</html>

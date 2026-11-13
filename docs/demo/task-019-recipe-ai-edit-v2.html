@@ -1,0 +1,2548 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="demo-version" content="task-019-v2">
+<meta name="demo-token-source" content="src/app/globals.css@sha256:2cf0f2cccfb4">
+<title>task-019 레시피 AI 편집 — 데모 v2</title>
+<style>
+/* ──────────────────────────────────────────────────────────────────────────────
+   두 겹의 색을 쓴다.
+
+   ① `--pg-*`  = 이 검토 페이지(설명·표·결정 패널)의 색. 검토 문서라 데스크톱에서도
+                 읽혀야 하므로 앱 토큰과 섞지 않는다.
+   ② 앱 토큰    = `.ph`(폰 프레임) 안에만 걸린다. 값은 `src/app/globals.css` 의
+                 **현재 값을 그대로 복사**했다(2026-10-30, sha256 앞 12자 2cf0f2cccfb4).
+                 그 파일의 `--ink2`·`--ink3`·`--warn`(라이트)·`--ink3`(다크) 는
+                 task-018 승인 데모를 이미 반영한 값이다 — 기준 데모
+                 `themeal-demo.html` 에는 **옛 값이 남아 갈라져 있다.**
+
+   원격 폰트는 데모 게이트가 금지한다. 기준 데모의 IBM Plex Sans KR·Sunflower 는
+   그대로이고, 이 파일만 시스템 한글 폰트로 대체한다(서체는 이번 검토 대상이 아니다).
+   ────────────────────────────────────────────────────────────────────────── */
+:root{
+  --pg:#f6f7f4; --pg-s:#ffffff; --pg-s2:#eef0ea;
+  --pg-ink:#1e2420; --pg-ink2:#434942; --pg-ink3:#656e65; --pg-line:#dde2d9;
+  --pg-accent:#c8471f; --pg-accent-soft:#fbe9e3;
+  --pg-ok:#3e6b3a; --pg-no:#b3261e; --pg-warn:#8f630d; --pg-warn-soft:#fbf0d6;
+  --sans:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}}
+:root[data-theme="dark"]{
+  --pg:#141816; --pg-s:#1d2320; --pg-s2:#262d29;
+  --pg-ink:#ecefe9; --pg-ink2:#aeb6ac; --pg-ink3:#8e968d; --pg-line:#333b36;
+  --pg-accent:#f06a45; --pg-accent-soft:#3a241e;
+  --pg-ok:#7fb27a; --pg-no:#f28b82; --pg-warn:#e0a93a; --pg-warn-soft:#3a2f14;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--pg); color:var(--pg-ink); font-family:var(--sans);
+  font-size:15px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  padding:0 0 72px;
+}
+.wrap{max-width:1240px; margin:0 auto; min-width:0;
+  padding:22px 16px calc(22px + env(safe-area-inset-bottom))}
+h1,h2,h3,h4{margin:0; text-wrap:balance; line-height:1.3}
+h1{font-size:25px; font-weight:700; letter-spacing:-.01em}
+h2{font-size:19px; font-weight:700; margin:36px 0 4px}
+h3{font-size:16px; font-weight:700; margin:20px 0 4px}
+/* 카드 안 소제목 — 문서 구조는 h3 이어야 한다(H2 다음에 H4 는 단계 건너뛰기).
+   크기만 작게 되돌린다. */
+h3.ch{font-size:13.5px; font-weight:700; margin:14px 0 2px}
+h3.ch:first-child{margin-top:0}
+p{margin:8px 0}
+ul,ol{margin:8px 0; padding-left:21px}
+li{margin:3px 0}
+code{font-family:var(--mono); font-size:.86em; background:var(--pg-s2);
+  padding:1px 5px; border-radius:5px; overflow-wrap:anywhere}
+a{color:var(--pg-accent)}
+:focus-visible{outline:2px solid var(--pg-accent); outline-offset:2px; border-radius:4px}
+hr{border:0; border-top:1px solid var(--pg-line); margin:30px 0}
+s{color:var(--pg-ink3)}
+.lead{color:var(--pg-ink2); font-size:14.5px}
+.kicker{font-size:11.5px; font-weight:700; letter-spacing:.09em; color:var(--pg-ink3);
+  text-transform:uppercase; margin:0 0 3px}
+.i2{color:var(--pg-ink2)} .i3{color:var(--pg-ink3)}
+.tn{font-variant-numeric:tabular-nums}
+.ok{color:var(--pg-ok)} .no{color:var(--pg-no)} .wn{color:var(--pg-warn)}
+
+.card{background:var(--pg-s); border:1px solid var(--pg-line); border-radius:14px;
+  padding:16px; min-width:0}
+.card.flat{background:var(--pg-s2); border-color:transparent}
+.grid{display:grid; gap:14px; min-width:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+.grid.wide{grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr))}
+.row{display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-width:0}
+.note{background:var(--pg-s2); border-radius:10px; padding:11px 13px;
+  font-size:13.5px; color:var(--pg-ink2)}
+.note b{color:var(--pg-ink)}
+.warnbox{background:var(--pg-warn-soft); color:var(--pg-warn); border:1px solid var(--pg-warn);
+  border-radius:10px; padding:11px 13px; font-size:13.5px}
+.warnbox b{color:inherit}
+.okb{background:var(--pg-s); border:1px solid var(--pg-ok); border-left-width:4px;
+  border-radius:10px; padding:11px 13px; font-size:13.5px; color:var(--pg-ink2)}
+.okb b{color:var(--pg-ink)}
+.tag{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.05em;
+  padding:1px 7px; border-radius:999px; border:1px solid var(--pg-line);
+  color:var(--pg-ink3); white-space:nowrap}
+.tag.a{border-color:var(--pg-accent); color:var(--pg-accent)}
+.tag.o{border-color:var(--pg-ok); color:var(--pg-ok)}
+.tag.w{border-color:var(--pg-warn); color:var(--pg-warn)}
+
+/* ── 표 ─────────────────────────────────────────────────────────── */
+.tw{overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--pg-line);
+  border-radius:12px; background:var(--pg-s); min-width:0; margin:10px 0}
+table{border-collapse:collapse; width:100%; font-size:13px; min-width:560px}
+caption{text-align:left; padding:11px 13px 0; font-size:12.5px; color:var(--pg-ink2)}
+th,td{padding:8px 11px; text-align:left; border-bottom:1px solid var(--pg-line);
+  vertical-align:top}
+thead th{font-size:11.5px; letter-spacing:.03em; color:var(--pg-ink3); font-weight:700;
+  background:var(--pg-s2); white-space:nowrap}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+td.n,th.n{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+
+/* ── 상단 고정 컨트롤 ───────────────────────────────────────────── */
+.sticky{position:sticky; top:0; z-index:20; background:var(--pg);
+  padding:9px 0 9px; margin:0 0 6px; border-bottom:1px solid var(--pg-line)}
+.ctl{display:flex; flex-wrap:wrap; gap:7px 14px; align-items:center;
+  font-size:12.5px; color:var(--pg-ink2); min-width:0}
+.ctl label{display:inline-flex; align-items:center; gap:5px; min-height:32px;
+  white-space:nowrap}
+.ctl .hd{font-weight:700; color:var(--pg-ink)}
+
+/* ── 결정 패널 ──────────────────────────────────────────────────── */
+fieldset{border:1px solid var(--pg-line); border-radius:14px; padding:14px 16px 16px;
+  margin:12px 0 0; min-width:0; background:var(--pg-s)}
+legend{font-size:12px; font-weight:700; letter-spacing:.05em; color:var(--pg-ink3);
+  padding:0 7px; text-transform:uppercase}
+.opt{display:block; border:1px solid var(--pg-line); border-radius:12px;
+  padding:11px 13px; margin-top:9px; min-width:0; cursor:pointer}
+.opt:has(input:checked){border-color:var(--pg-accent); background:var(--pg-accent-soft)}
+.opt .t{display:flex; gap:8px; align-items:baseline; font-weight:700; font-size:14px;
+  min-width:0; flex-wrap:wrap}
+.opt .d{font-size:13px; color:var(--pg-ink2); margin-top:4px}
+.opt input{margin:0 2px 0 0; accent-color:var(--pg-accent)}
+.opt ul{margin:5px 0 0; font-size:12.5px; color:var(--pg-ink2)}
+
+/* ══════════════════════════════════════════════════════════════════════
+   폰 프레임 — 여기서부터 **앱 토큰**이다(globals.css 현재 값 복사).
+   `--w` 는 상단 라디오가 바꾼다. 인라인 style 로 폭을 박지 않는다
+   (mobile-viewport-checklist: 미디어쿼리에서 못 덮는다).
+   ══════════════════════════════════════════════════════════════════════ */
+.ph{
+  --ground:#f6f7f4; --surface:#ffffff; --surface2:#eef0ea;
+  --ink:#1e2420; --ink2:#434942; --ink3:#656e65; --line:#dde2d9;
+  --accent:#c8471f; --accent-soft:#fbe9e3; --on-accent:#ffffff;
+  --good:#3e6b3a; --good-soft:#e4efe2; --warn:#8f630d; --warn-soft:#fbf0d6;
+  --bad:#b3261e; --bad-soft:#f9e3e1;
+  --carb:#c97b1e; --protein:#2f6fab; --fat:#c2405a;
+  --radius:14px; --media-ar:4/5;
+
+  width:100%; max-width:var(--w,412px); margin:0 auto; min-width:0;
+  height:892px; position:relative; display:flex; flex-direction:column;
+  background:var(--surface); color:var(--ink); border:1px solid var(--pg-line);
+  border-radius:20px; overflow:hidden; font-size:14px; line-height:1.5;
+}
+.ph.dk{
+  --ground:#141816; --surface:#1d2320; --surface2:#262d29;
+  --ink:#ecefe9; --ink2:#aeb6ac; --ink3:#8e968d; --line:#333b36;
+  --accent:#f06a45; --accent-soft:#3a241e; --on-accent:#1a0e0a;
+  --good:#7fb27a; --good-soft:#223121; --warn:#e0a93a; --warn-soft:#3a2f14;
+  --bad:#f28b82; --bad-soft:#3d1f1d;
+  --carb:#c98426; --protein:#4a86c6; --fat:#d2536e;
+}
+.ph :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+.ph .sb{height:28px; flex:none; display:flex; justify-content:space-between;
+  align-items:center; padding:0 18px; font-size:11.5px; color:var(--ink3);
+  background:var(--surface)}
+/* 접히는 선 — 폰 상단에서 780px. 주소창이 보이는 상태의 실제 표시영역이다. */
+.ph .fold{position:absolute; left:0; right:0; top:780px; border-top:1px dashed var(--ink3);
+  opacity:.6; pointer-events:none; z-index:6}
+.ph .fold::after{content:"주소창 표시 시 여기까지 (≈780px)"; position:absolute; right:6px;
+  top:-15px; font-size:9.5px; color:var(--ink3); background:var(--ground);
+  padding:0 4px; border-radius:4px; white-space:nowrap}
+.ph .bar{height:52px; flex:none; display:flex; align-items:center; gap:4px;
+  padding:0 6px; background:var(--surface)}
+.ph .bar h2{flex:1; min-width:0; font-size:17px; font-weight:700;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ph .ib{width:44px; height:44px; flex:none; border-radius:50%; display:grid;
+  place-items:center; font-size:19px; color:var(--ink2); background:none;
+  border:0; padding:0; cursor:pointer; font-family:inherit}
+/* 화면당 세로 스크롤 **1곳** — 이 요소뿐이다. */
+.ph .sc{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:3px 16px 28px; min-width:0}
+.ph.has-dock .sc{padding-bottom:84px}
+
+/* 앱 공용 UI 어휘 — src/components/common/ui.tsx 와 같은 이름을 쓴다 */
+.ph .sec{margin-top:18px; min-width:0}
+.ph .sh{display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  margin-bottom:8px; min-width:0}
+.ph .sh h3{font-size:15px; font-weight:600; min-width:0; overflow-wrap:anywhere}
+.ph .sh .rt{flex:none; display:flex; gap:4px; align-items:center}
+.ph .c{background:var(--surface); border:1px solid var(--line);
+  border-radius:var(--radius); padding:14px; min-width:0}
+.ph .c.flat{background:var(--surface2); border-color:transparent}
+.ph .bdg{display:inline-flex; align-items:center; height:22px; padding:0 8px;
+  border-radius:6px; font-size:11.5px; font-weight:600; white-space:nowrap}
+.ph .bdg.good{background:var(--good-soft); color:var(--good)}
+.ph .bdg.warn{background:var(--warn-soft); color:var(--warn)}
+.ph .bdg.bad{background:var(--bad-soft); color:var(--bad)}
+.ph .bdg.neu{background:var(--surface2); color:var(--ink2)}
+.ph .bdg.acc{background:var(--accent-soft); color:var(--accent)}
+/* 미리보기에서 **바뀐 줄**만 칠한다 — 전부 칠하면 무엇이 바뀐지 알 수 없다 */
+.ph .ing.chg,.ph .step.chg{background:var(--accent-soft); border-radius:8px;
+  padding-left:6px; padding-right:6px}
+.ph .step.dup{background:var(--bad-soft); border-radius:8px;
+  padding-left:6px; padding-right:6px}
+/* display:flex 로 두면 텍스트 노드와 <b> 가 각각 flex item 이 돼 문장이 토막난다
+   (412px 실측에서 "아래는 / 적용하면 이렇게 된다 / 는 미리보기입니다" 로 갈렸다). */
+.ph .pvb{display:block; min-width:0; margin-top:10px; line-height:1.6;
+  border-left:3px solid var(--accent); background:var(--accent-soft);
+  border-radius:0 10px 10px 0; padding:8px 10px; font-size:11.5px;
+  color:var(--accent); word-break:keep-all}
+.ph .xs{font-size:11px; color:var(--ink3); line-height:1.6}
+.ph .sm{font-size:12px}
+.ph .m2{color:var(--ink2)}
+.ph .hero{aspect-ratio:var(--media-ar); width:100%; border-radius:14px;
+  background:linear-gradient(145deg,#8d5a3b,#5d3a24); color:#fff; display:grid;
+  place-items:center; font-size:14px; text-align:center; padding:12px}
+.ph .hero span{max-width:100%; overflow-wrap:anywhere}
+.ph .nut{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px}
+.ph .nut .cell{min-width:0; border-radius:12px; background:var(--surface2);
+  padding:10px 6px; text-align:center}
+.ph .nut .v{font-size:19px; font-weight:500; line-height:1.15;
+  font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap}
+.ph .nut .v small{font-size:12px; font-weight:400}
+.ph .nut .l{font-size:11px; color:var(--ink3); overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+.ph .btn{min-height:48px; width:100%; display:inline-flex; align-items:center;
+  justify-content:center; gap:6px; border-radius:12px; font-size:15px;
+  font-weight:600; font-family:inherit; cursor:pointer; padding:8px 14px;
+  border:1px solid transparent; min-width:0; text-align:center; line-height:1.3}
+.ph .btn.pri{background:var(--accent); color:var(--on-accent)}
+.ph .btn.gh{background:var(--surface); color:var(--ink); border-color:var(--line)}
+.ph .btn.dgr{background:var(--surface); color:var(--bad); border-color:var(--line)}
+.ph .btn:disabled{opacity:.4; cursor:default}
+.ph .btnrow{display:flex; gap:10px; margin-top:16px; min-width:0}
+.ph .btnrow > *{flex:1; min-width:0}
+.ph .chip{min-height:26px; display:inline-flex; align-items:center; flex:none;
+  padding:0 10px; border-radius:13px; border:1px solid var(--line);
+  background:var(--surface); font-size:12px; font-weight:500; color:var(--ink2);
+  white-space:nowrap; position:relative; font-family:inherit; cursor:pointer}
+/* 보이는 건 26px, 누르는 건 44px — 레이아웃은 건드리지 않는다 */
+.ph .chip::before{content:""; position:absolute; inset:-9px; border-radius:18px}
+.ph .chip.ac{border-color:var(--accent); color:var(--accent)}
+.ph .chip.on{background:var(--accent-soft); border-color:transparent; color:var(--accent)}
+.ph .ing{display:flex; align-items:center; gap:10px; min-height:52px;
+  border-bottom:1px solid var(--line); padding:7px 0; min-width:0}
+.ph .ing:last-child{border-bottom:0}
+.ph .ing .nm{flex:1; min-width:0}
+.ph .ing .nm b{display:block; font-weight:500; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+.ph .ing .qt{flex:none; font-size:12px; color:var(--ink2); white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+.ph .step{display:flex; align-items:flex-start; gap:10px; padding:8px 6px;
+  min-height:44px; min-width:0; border-radius:8px}
+.ph .step .no{width:20px; flex:none; text-align:center; font-size:15px;
+  color:var(--ink3); font-variant-numeric:tabular-nums}
+.ph .step .tx{flex:1; min-width:0; line-height:1.6; word-break:keep-all;
+  overflow-wrap:anywhere}
+.ph .step .at{display:inline-flex; align-items:center; height:18px; padding:0 6px;
+  border-radius:4px; background:var(--surface2); font-size:11px; margin-left:6px;
+  font-variant-numeric:tabular-nums; color:var(--accent); font-weight:500;
+  vertical-align:middle}
+.ph .empty{padding:18px 0; text-align:center; font-size:13px; color:var(--ink3)}
+.ph .loading{padding:26px 0; text-align:center; font-size:13px; color:var(--ink3)}
+.ph .errb{border:1px solid var(--bad-soft); background:var(--bad-soft); color:var(--bad);
+  border-radius:12px; padding:12px 14px; font-size:13px; word-break:keep-all;
+  min-width:0}
+.ph .errb .rty{margin-top:8px; font-weight:700; text-decoration:underline;
+  background:none; border:0; padding:0; color:inherit; font-family:inherit;
+  cursor:pointer; min-height:32px}
+
+/* ── AI 편집 입구·패널 ──────────────────────────────────────────── */
+/* 하단에 뜨는 층(배치 A 의 입력 줄 · 배치 B 의 시트).
+   제안 패널이 들어오면 내용이 프레임보다 길어지므로 **자체 스크롤**을 갖는다 —
+   그 순간 화면의 세로 스크롤이 2곳이 된다. 배치 A 의 실제 비용이라 숨기지 않는다. */
+.ph .dock{position:absolute; left:0; right:0; bottom:0; z-index:5;
+  background:var(--surface); border-top:1px solid var(--line);
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom)); min-width:0;
+  max-height:64%; overflow-y:auto; -webkit-overflow-scrolling:touch}
+.ph .ta{width:100%; min-width:0; min-height:44px; border-radius:12px;
+  border:1px solid var(--line); background:var(--surface2); color:var(--ink);
+  padding:11px 12px; font:inherit; font-size:14px; resize:none; line-height:1.5}
+.ph .ta::placeholder{color:var(--ink3)}
+.ph .cmp{min-width:0}
+.ph .cmp .act{display:flex; gap:8px; align-items:center; margin-top:8px; min-width:0}
+.ph .cmp .act .cnt{flex:1; min-width:0; font-size:11px; color:var(--ink3);
+  font-variant-numeric:tabular-nums}
+.ph .cmp .send{flex:none; width:auto; min-height:44px; padding:0 16px}
+.ph .exq{display:flex; gap:7px; overflow-x:auto; scrollbar-width:none;
+  padding:2px 16px; margin:8px -16px 0; -webkit-overflow-scrolling:touch}
+.ph .exq::-webkit-scrollbar{display:none}
+
+.ph .prop{border:1px solid var(--accent); border-radius:14px; background:var(--surface);
+  padding:0; margin-top:10px; min-width:0; overflow:hidden}
+.ph .prop > .hd{background:var(--accent-soft); padding:11px 13px; min-width:0}
+.ph .prop > .hd .ttl{display:flex; gap:7px; align-items:baseline; flex-wrap:wrap;
+  min-width:0; font-size:13.5px; font-weight:700; color:var(--accent)}
+.ph .prop > .hd .q{margin-top:5px; font-size:12px; color:var(--ink2);
+  word-break:keep-all; overflow-wrap:anywhere}
+.ph .prop > .bd{padding:11px 13px 13px; min-width:0}
+.ph .gh4{display:flex; gap:6px; align-items:baseline; flex-wrap:wrap;
+  font-size:11.5px; font-weight:700; color:var(--ink3); letter-spacing:.03em;
+  margin:12px 0 4px; min-width:0}
+.ph .gh4:first-child{margin-top:0}
+.ph .op{display:flex; gap:10px; align-items:flex-start; min-height:52px;
+  padding:7px 0; border-bottom:1px solid var(--line); min-width:0; cursor:pointer}
+.ph .op:last-of-type{border-bottom:0}
+.ph .op > input{flex:none; width:20px; height:20px; margin:8px 0 0;
+  accent-color:var(--accent)}
+.ph .op .ob{flex:1; min-width:0}
+.ph .op .k{display:inline-block; font-size:10.5px; font-weight:700;
+  padding:1px 6px; border-radius:5px; background:var(--surface2);
+  color:var(--ink2); margin-right:5px; white-space:nowrap; vertical-align:1px}
+.ph .op .tx{font-size:13px; word-break:keep-all; overflow-wrap:anywhere}
+.ph .op .rs{display:block; font-size:11px; color:var(--ink3); margin-top:2px;
+  word-break:keep-all; overflow-wrap:anywhere}
+.ph .op .wr{display:block; font-size:11px; color:var(--warn); margin-top:3px;
+  word-break:keep-all; overflow-wrap:anywhere}
+.ph .op input:not(:checked) ~ .ob{opacity:.45}
+.ph .unres{border-left:3px solid var(--warn); background:var(--warn-soft);
+  border-radius:0 10px 10px 0; padding:9px 11px; margin-top:12px; min-width:0}
+.ph .unres .t{font-size:12px; font-weight:700; color:var(--warn)}
+.ph .unres .q{font-size:12.5px; color:var(--ink); margin-top:3px;
+  word-break:keep-all; overflow-wrap:anywhere}
+.ph .unres .h{font-size:11px; color:var(--ink2); margin-top:3px}
+/* 보정 결과 — 좋아졌을 때의 박스(나빠지면 기존 .errb 를 쓴다) */
+.ph .okb{border:1px solid var(--good); background:var(--good-soft); color:var(--good);
+  border-radius:12px; padding:10px 12px; font-size:12.5px; word-break:keep-all; min-width:0}
+.ph .okb .sm{color:inherit; opacity:.9}
+/* 연산 줄의 대조 배지 — **색만으로 알리지 않는다**(글자가 곧 상태다) */
+.ph .dm{display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px;
+  border-radius:5px; margin-right:5px; white-space:nowrap; vertical-align:1px;
+  border:1px solid currentColor}
+.ph .dm.d-keep{color:var(--ink3)}
+.ph .dm.d-chg{color:var(--accent)}
+.ph .dm.d-add{color:var(--warn)}
+.ph .dm.d-gone{color:var(--bad)}
+.ph .op.d-chg{background:var(--accent-soft); border-radius:8px; padding-left:6px; padding-right:6px}
+.ph .op.d-add{background:var(--warn-soft); border-radius:8px; padding-left:6px; padding-right:6px}
+.ph .op.gone{background:var(--bad-soft); border-radius:8px; padding-left:6px; padding-right:6px;
+  cursor:default}
+.ph .op.gone .tx{text-decoration:line-through; text-decoration-color:var(--ink3)}
+.ph .op.gone .gx{flex:none; width:20px; margin-top:8px; text-align:center; color:var(--bad);
+  font-weight:700}
+/* 보정 입력창 — 제안과 함께 떠 있는다 */
+.ph .cmp.corr{border-top:0}
+.ph .cmph{display:flex; align-items:center; gap:8px; margin-bottom:6px; min-width:0;
+  font-size:12px; color:var(--ink2)}
+.ph .cmph b{flex:1; min-width:0; color:var(--ink); font-size:12.5px}
+.ph .prop .q.cq{color:var(--accent); font-weight:600; margin-top:3px}
+.ph .dock.sheet{max-height:72%; overflow-y:auto; -webkit-overflow-scrolling:touch}
+.ph .live{font-size:12px; color:var(--ink2); background:var(--surface2);
+  border-radius:9px; padding:7px 10px; margin-bottom:10px; min-width:0;
+  word-break:keep-all; font-variant-numeric:tabular-nums}
+.ph .live b{color:var(--ink)}
+.ph .keep{font-size:11.5px; color:var(--ink2); margin-top:10px; word-break:keep-all}
+.ph .ml{display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px;
+  min-width:0; font-size:11.5px}
+.ph .ml .lb{flex:none; color:var(--ink2)}
+.ph .ml .vs{min-width:0; overflow-wrap:anywhere}
+.ph .ml .vs b{font-size:15px; font-variant-numeric:tabular-nums}
+.ph .ml .mk{display:inline-block; width:8px; height:8px; border-radius:2px;
+  margin-right:3px; vertical-align:-1px}
+.ph .ml .g{margin-left:7px; white-space:nowrap; color:var(--ink2)}
+.ph .diff{display:grid; gap:4px; min-width:0}
+.ph .diff .was .vs b,.ph .diff .was{color:var(--ink3)}
+.ph .toast{position:absolute; left:12px; right:12px; bottom:16px; z-index:9;
+  background:var(--ink); color:var(--ground); border-radius:12px;
+  padding:11px 13px; font-size:12.5px; display:flex; gap:10px; align-items:center;
+  min-width:0; box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.ph .toast .g{flex:1; min-width:0; word-break:keep-all; overflow-wrap:anywhere}
+.ph .toast .un{flex:none; min-height:36px; display:inline-flex; align-items:center;
+  font-weight:700; color:var(--accent); background:none; border:0; padding:0 2px;
+  font-family:inherit; font-size:12.5px; cursor:pointer; white-space:nowrap}
+.ph .lkp{border-radius:10px; background:var(--surface2); padding:9px 11px;
+  margin-top:8px; font-size:12px; min-width:0; word-break:keep-all}
+.ph .lkp .hd{display:flex; gap:8px; align-items:center; min-width:0}
+.ph .lkp .hd .g{flex:1; min-width:0}
+.ph .lkp .cx{flex:none; min-height:36px; display:inline-flex; align-items:center;
+  color:var(--accent); font-weight:700; background:none; border:0; padding:0 4px;
+  font-family:inherit; font-size:12px; cursor:pointer}
+.ph .mag{flex:none; width:44px; height:44px; border-radius:10px;
+  border:1px solid var(--line); background:var(--surface); display:grid;
+  place-items:center; font-size:15px; cursor:pointer; font-family:inherit;
+  color:var(--ink2); padding:0}
+
+/* ── 상태 전환 버튼(검토 페이지 쪽) ────────────────────────────── */
+.states{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 0; min-width:0}
+.states button{min-height:36px; padding:0 11px; border-radius:9px;
+  border:1px solid var(--pg-line); background:var(--pg-s); color:var(--pg-ink2);
+  font:inherit; font-size:12.5px; cursor:pointer; white-space:nowrap}
+.states button[aria-pressed="true"]{background:var(--pg-accent-soft);
+  border-color:var(--pg-accent); color:var(--pg-accent); font-weight:700}
+.frames{display:grid; gap:18px; min-width:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+.fcap{font-size:12px; font-weight:700; color:var(--pg-ink2); margin:0 0 6px}
+.probe{font-family:var(--mono); font-size:12px; white-space:pre-wrap;
+  background:var(--pg-s2); border-radius:10px; padding:11px 13px; margin:10px 0 0;
+  min-width:0; overflow-wrap:anywhere; color:var(--pg-ink2)}
+.probe b{color:var(--pg-ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="kicker">task-019 · 데모 v2 · 승인 전 · v1 검토 피드백 반영</p>
+<h1>레시피 상세에서 말로 고치기 — AI 편집</h1>
+<p class="lead">
+  레시피 상세에서 <b>자연어 한 문장</b>으로 재료·조리과정을 고친다. AI 는 <b>바꿀 것을
+  제안만</b> 하고, 사용자가 연산별로 확인해 적용하면 영양이 <b>재료에서 다시 계산</b>돼
+  저장된다. 이 데모는 흉내가 아니라 <b>실제로 동작</b>한다 — 아래 제안 카드의 체크를
+  끄고 켜면 영양 합계가 <b>전량 재계산</b>되고, 그 숫자는 §7 손계산표와 맞는다.
+</p>
+
+<div class="okb" style="margin-top:12px">
+  <b>v1 → v2 에서 달라진 것</b> —
+  <i>"AI 제안 상황에 대하여 사용자가 잘못의도된것을 변경하고자할때의 사항이 필요해.
+  입력창을 유지해서 제안내용에 대해서 수정할 수 있도록 해줘"</i> (2026-10-31)
+  <ul style="margin:6px 0 0">
+    <li><b>입력창이 제안과 함께 남습니다</b> — v1 은 제안이 뜨면 입력창이 사라져서,
+      AI 가 의도를 잘못 읽었을 때 <b>체크를 끄거나(틀린 것을 빼기만) 처음부터 다시 쓰는</b>
+      두 길뿐이었습니다. 이제 그 자리에서 <b>"그게 아니라 이렇게"</b> 를 말할 수 있습니다.</li>
+    <li>보정하면 연산 목록을 <b>통째로 다시</b> 받고, 이전과 대조해
+      <b>유지 · 바뀜 · 새로 생김 · 사라짐</b> 을 표시합니다 — LLM 표류를 숨기지 않습니다.</li>
+    <li><b>켜 둔 체크는 그대로 유지</b>되고, <b>보정 전으로</b> 1단계 되돌릴 수 있습니다.</li>
+    <li><b>배치 결론을 다시 쟀습니다</b>(§2) — 입력창 상주가 요구사항이 되면서
+      v1 에서 A 를 뺀 근거가 무효가 됐습니다. <b>결론이 바뀌었습니다.</b></li>
+  </ul>
+</div>
+<div class="warnbox" style="margin-top:10px">
+  <b>지금 결정하실 것 5건</b> — ① 입구를 어디에 둘지(배치 A·B·C) ② 신규 재료 영양을
+  언제 찾을지(A안·B안) ③ 적용할 때 영양칸을 항상 덮어쓸지 ④ 순서 이동 두 연산을
+  한 쌍으로 묶을지 ⑤ <b>1,075/1,076 드리프트</b>(§7-3, 현행 앱 동작)를 고칠지.
+  각 결정 패널(§2~§5)에서 고르면 <b>아래 폰 화면이 실제로 바뀝니다.</b>
+</div>
+
+<div class="sticky">
+  <div class="ctl" role="group" aria-label="데모 표시 설정">
+    <span class="hd">화면 폭</span>
+    <label><input type="radio" name="w" value="360"> 360px</label>
+    <label><input type="radio" name="w" value="390"> 390px <span class="i3">(앱 WebView)</span></label>
+    <label><input type="radio" name="w" value="412" checked> 412px <span class="i3">(S25+)</span></label>
+    <span aria-hidden="true" class="i3">|</span>
+    <label><input type="checkbox" id="pgdark"> 검토 페이지를 다크로</label>
+    <label><input type="checkbox" id="foldon" checked> 접히는 선 표시</label>
+  </div>
+</div>
+
+<!-- ══════════════ 0. 합격 조건 대조 ══════════════ -->
+<h2 id="s0">0. 데모 합격 조건 12개 — 어디서 보는가</h2>
+<div class="tw">
+  <table>
+    <caption>task 이력서 「데모 합격 조건」 1~8(v1) + 9~12(v2 추가)와 이 문서의 대응 위치.</caption>
+    <thead><tr><th scope="col" class="n">#</th><th scope="col">조건</th><th scope="col">위치</th><th scope="col">상태</th></tr></thead>
+    <tbody>
+      <tr><th class="n" scope="row">1</th><td>360 / 390 / 412 세 폭, 가로 스크롤 0</td><td>상단 폭 라디오 · <a href="#s8">§8 자기진단</a></td><td class="ok">실측</td></tr>
+      <tr><th class="n" scope="row">2</th><td>배치안 최소 2개를 나란히, 접히는 선 영향이 보이게</td><td><a href="#s2">§2</a> — A·B·C 3안 + 실측 표</td><td class="ok">3안</td></tr>
+      <tr><th class="n" scope="row">3</th><td>제안 카드가 실제로 동작 — 연산별 체크 → 영양 전량 재계산</td><td><a href="#s6">§6 폰 프레임</a> · <a href="#s7">§7 손계산표</a></td><td class="ok">동작</td></tr>
+      <tr><th class="n" scope="row">4</th><td>연산 7종 전부가 실제 문구로</td><td><a href="#s6">§6</a> 제안 카드 10개 연산 · <a href="#s9">§9 표</a></td><td class="ok">7/7</td></tr>
+      <tr><th class="n" scope="row">5</th><td><code>unresolved</code> 표시 — 조용히 무시하지 않는다</td><td><a href="#s6">§6</a> 제안 카드 하단 노란 블록</td><td class="ok">있음</td></tr>
+      <tr><th class="n" scope="row">6</th><td><code>영양 미정</code> 신규 재료 + 돋보기 경로(A안)</td><td><a href="#s6">§6</a> <b>들깨가루</b> 줄 · 돋보기 5상태</td><td class="ok">있음</td></tr>
+      <tr><th class="n" scope="row">7</th><td>로딩 · 빈 · 오류 3상태 + 되돌리기</td><td><a href="#s6">§6</a> 상태 버튼 11개</td><td class="ok">있음</td></tr>
+      <tr><th class="n" scope="row">8</th><td>지어낸 문구 0건 — <code>src/</code> 원문·실제 레시피 데이터</td><td><a href="#s11">§11 문구 출처표</a></td><td class="wn">3건 주석</td></tr>
+      <tr><th class="n" scope="row">9</th><td><b>v2</b> 보정이 실제로 동작 — 배지 4종 + 체크 유지</td><td><a href="#s61">§6-1</a> · <a href="#s6">§6</a> 보정 버튼 3개</td><td class="ok">동작</td></tr>
+      <tr><th class="n" scope="row">10</th><td><b>v2</b> 보정 전 복원 1단계</td><td><a href="#s6">§6</a> <code>보정 전으로</code></td><td class="ok">동작</td></tr>
+      <tr><th class="n" scope="row">11</th><td><b>v2</b> 세 배치 재측정 — A 를 다시 올려 비교</td><td><a href="#s2">§2-1 · §2-2</a></td><td class="wn">근거 교체</td></tr>
+      <tr><th class="n" scope="row">12</th><td><b>v2</b> 보정이 <b>더 나빠지는</b> 경우를 보인다</td><td><a href="#s6">§6</a> 보정 ② · <a href="#s61">§6-1</a></td><td class="ok">사라짐 4</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="note">
+  <b>8번만 완전한 0 이 아니다.</b> AI 가 만들어 내는 문자열 3종(새 단계 문장 · 새 재료
+  이름 · 연산 <code>reason</code>)은 <code>src/</code> 에 원문이 있을 수 없다. 그래서
+  <b>같은 레시피(<code>DETAIL.r1</code>)의 자기 어휘만 재조합</b>해 만들고,
+  <a href="#s11">§11</a> 에 어느 단어를 어디서 가져왔는지 한 줄씩 적었다. 그 밖의 모든
+  한국어 문장은 <code>src/</code> 원문 그대로다.
+</div>
+
+<!-- ══════════════ 1. 레이아웃 설계 ══════════════ -->
+<h2 id="s1">1. 레이아웃 설계</h2>
+<p class="lead">
+  <code>page-layout-designer</code> 7항목. 상세는 <b>새 페이지가 아니라 이미 긴 기존
+  화면</b>이므로, 설계의 전부는 "무엇을 어디에 끼워 넣어도 기존 순서 규칙과 접히는
+  선을 흔들지 않는가" 다.
+</p>
+<div class="grid wide">
+  <div class="card">
+    <h3 class="ch">목표</h3>
+    <p class="lead" style="margin-top:2px">
+      "요리하면서 레시피대로 안 했다" 를 <b>기억에서 사라지기 전에</b> 한 문장으로
+      반영한다. 재료 칸 7개·단계 3줄을 손으로 고치는 대신 말로 적고, <b>무엇이
+      바뀌는지 보고 나서</b> 적용한다.
+    </p>
+    <h3 class="ch">주요 위계</h3>
+    <ol style="font-size:13.5px; color:var(--pg-ink2)">
+      <li><b>제안</b> — 무엇을 바꿀지(연산 목록). 가장 크게.</li>
+      <li><b>그 결과</b> — 영양 합계 현재 → 변경 후, 부분합 분모.</li>
+      <li><b>행동</b> — 적용 / 취소 / 적용 후 되돌리기.</li>
+      <li><b>못 알아들은 것</b> — <code>unresolved</code>. 숨기지 않는다.</li>
+      <li><b>진단</b> — 손대지 않은 재료·단계 수, 이름이 바뀐 재료.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h3 class="ch">영역</h3>
+    <ul style="font-size:13.5px; color:var(--pg-ink2)">
+      <li><b>입구</b> — 배치 A·B·C 중 하나(§2).</li>
+      <li><b>입력</b> — 1~3줄 자동 성장 텍스트영역 + 보내기 + 예시 칩 줄.</li>
+      <li><b>제안 패널</b> — 입구와 같은 자리에서 펼친다. 새 화면으로 보내지 않는다
+        (읽던 자리를 잃는다 — <code>seekTo</code> 주석과 같은 판단).</li>
+      <li><b>토스트</b> — 적용 결과 + 되돌리기.</li>
+    </ul>
+    <h3 class="ch">컴포넌트</h3>
+    <ul style="font-size:13.5px; color:var(--pg-ink2)">
+      <li>재사용: <code>Section</code>·<code>SectionHeader</code>·<code>Card</code>·
+        <code>Badge</code>·<code>Btn</code>·<code>ConfirmButton</code>·
+        <code>Toast</code>·<code>LoadingBlock</code>·<code>EmptyBlock</code>·
+        <code>ErrorBlock</code>·<code>Sheet</code>(배치 B 만)</li>
+      <li>신규 4개: <code>AiEditEntry</code>·<code>AiEditComposer</code>·
+        <code>AiEditProposal</code>·<code>AiOpRow</code></li>
+      <li><b>영양 블록은 새로 만들지 않는다</b> — <code>IngredientSumCard</code> 의
+        줄 구성·문구를 그대로 쓴다(총량/1인분 두 줄 · 부분합 배지 · 못 센 재료 두 갈래).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 class="ch">상태</h3>
+    <ul style="font-size:13.5px; color:var(--pg-ink2)">
+      <li>입구만 / 입력 열림(빈 입력) / 글자 수 상한 / 보내는 중 / 제안 있음 /
+        <b>제안 0건</b> / 적용 중 / 적용됨 / 되돌림</li>
+      <li>오류: 400 상한·형식 · 422 LLM JSON 계약(재시도 후) · 503 AI 서버 ·
+        404 남의 레시피</li>
+      <li>재료 줄 곁가지: <b>영양 미정</b> · 돋보기 검색 중(취소 가능) · 찾음 ·
+        404 못 찾음 · 503 재인증</li>
+    </ul>
+    <h3 class="ch">행동 / 반응형</h3>
+    <ul style="font-size:13.5px; color:var(--pg-ink2)">
+      <li>주: <b>적용</b>(두 번 확인 — 부분합이고 기존 값을 덮어쓴다).
+        부: 취소 · 연산 개별 해제 · 돋보기 · 되돌리기.</li>
+      <li>폭이 줄면: 연산 줄의 <code>이전 → 이후</code> 가 줄바꿈하고, 영양 두 줄은
+        <code>flex-wrap</code> 으로 접힌다. 체크박스·돋보기·보내기는
+        <b>44px 고정</b>이고 줄지 않는다.</li>
+      <li>세로 스크롤은 <b>상세 본문 1곳</b>. 제안 패널은 자체 스크롤을 만들지 않는다
+        (중첩 스크롤은 손가락이 어디를 끌었는지 알 수 없게 한다).</li>
+    </ul>
+  </div>
+</div>
+<!-- ══════════════ 2. 결정 ① 배치 ══════════════ -->
+<h2 id="s2">2. 결정 필요 ① — 입구를 어디에 두는가 <span class="tag w">v2 에서 다시 쟀다</span></h2>
+
+<div class="warnbox">
+  <b>v1 의 배치 결론 근거가 무효가 됐다.</b> v1 에서 배치 A 를 뺀 결정적 이유는
+  <i>"제안이 열리면 하단 층이 570px 로 자라 레시피가 130px 만 남고 <b>세로 스크롤이 2곳</b>이 된다"</i>
+  였다. 그런데 <b>입력창 상주가 요구사항이 되면서 설계가 달라졌다</b> — 하단 층에는
+  <b>입력창만</b> 두고 제안은 본문에 인라인으로 그린다. 그러자 <b>A 도 스크롤 1곳</b>이 되고,
+  <b>제안이 열린 상태에서 A 와 C 는 수치가 완전히 같아졌다.</b>
+  아래는 전부 <b>다시 잰</b> 값이다.
+  <br><br>
+  <b>⚠ 이 표는 한 번 무효가 됐다 — 기록해 둔다.</b> v2 를 처음 올렸을 때
+  <b>배치 A 가 제안 카드를 아예 그리지 않았다</b>(인라인 렌더가 <code>배치 C</code> 조건
+  안에만 들어가 있었다). 그래서 A 는 <b>연산을 보지도 적용하지도 못하는 화면</b>이었고,
+  그 상태로 잰 <b>상세 길이 2,171px</b> 이 표에 들어가 있었다 —
+  <b>요소가 없을 때 수치가 가장 좋아 보인다.</b> 지금은 A 에서도 제안이 본문에 그려지고,
+  연산 줄 10개·적용 버튼·<code>unresolved</code>·보정 입력창을 <b>DOM 으로 세어</b>
+  C 와 같은지 확인한 뒤 다시 쟀다(상세 길이 <b>3,672px</b>로 C 와 동일).
+</div>
+
+<fieldset>
+  <legend>배치안 — 하나를 고르세요</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="lay" value="A"> 배치 A — 하단 고정 입력 줄
+      <span class="tag">발견성 최상</span><span class="tag o">스크롤 1곳</span>
+      <span class="tag w">평상 상태 −66px</span></span>
+    <span class="d">
+      접힌 한 줄(<code>바꿀 것을 말로 적어 주세요</code>)이 <b>늘 떠 있고</b>, 누르면
+      펼쳐진다. 제안은 <b>본문에 인라인</b>으로 그려지므로 하단 층은 입력창만 들고 있다 —
+      <b>v1 의 "스크롤 2곳" 문제는 사라졌다.</b>
+    </span>
+    <ul>
+      <li class="ok">제안이 열린 상태의 수치는 <b>C 와 완전히 같다</b> — 가용 530px ·
+        하단 층 170px · 상세 길이 3,672px · 스크롤 1곳 · 연산 줄 10 · 적용 버튼 있음
+        (전부 DOM 으로 세어 확인)</li>
+      <li class="no"><b>평상 상태에서 66px 을 영구히 쓴다</b> — 그 66px 때문에 <b>412px 에서
+        영양 네 칸이 접히는 선을 11px 넘는다</b>(645px vs 가용 634px). 360px 에서는 들어온다.
+        사용자가 영양을 <b>두 번째</b>로 올려 달라고 한 화면에서 그 블록이 밀린다.</li>
+      <li class="no">터치 키보드가 올라오면 이 층이 가려진다 — 입력 중 스크롤 위치가 튄다</li>
+    </ul>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="lay" value="B"> 배치 B — 하단 버튼 줄의 <code>말로 고치기</code> → 시트
+      <span class="tag w">발견성 최하</span><span class="tag w">v2 에서 더 나빠졌다</span></span>
+    <span class="d">
+      시트 안에 <b>입력창과 제안이 함께</b> 들어간다. 그래서 v1 보다 시트가 커졌고,
+      <b>제안이 열리면 레시피가 97px 만 남는다</b>(v1 은 130px). 시트가 화면을 덮으므로
+      <b>미리보기를 볼 수 없다</b> — 무엇이 바뀌는지 확인하면서 보정하는 것이 이 기능의
+      핵심인데 그 길이 막힌다.
+    </span>
+    <ul>
+      <li class="no">입구가 <b>1,700px 아래</b> — 한 화면(≈700px)의 두 배 반</li>
+      <li class="no">시트가 <b>자체 스크롤</b> → 세로 스크롤 <b>2곳</b></li>
+      <li>앱바 아이콘 변형은 <b>기각</b> — 360px 에서 제목 폭이 줄어든다
+        (<code>RecipeDetailScreen.tsx:591-595</code> 가 공유 아이콘을 같은 이유로 거부했다)</li>
+    </ul>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="lay" value="C" checked> 배치 C — 영양 블록 <code>분류 고치기</code> 줄의 칩
+      <span class="tag a">designer 권고(C-2)</span><span class="tag o">평상 상태 −0 · 스크롤 1곳</span></span>
+    <span class="d">
+      이미 있는 줄(<code>AI</code> 배지 + <code>분류 고치기</code>)에 칩 하나를 더한다.
+      펼치면 제안이 <b>그 자리</b>에 인라인으로 뜨고, 입력창은 <b>열려 있는 동안만</b>
+      하단에 붙는다. 평상 상태 비용 <b>0</b>, 제안 중 수치는 <b>A 와 동일</b>.
+      <b>단, 기존 자리에서는 입구가 412px 에서 6px 모자란다</b>(706px vs 700px) —
+      아래 체크가 그것을 해결한다.
+    </span>
+    <label class="opt" style="margin:8px 0 0;background:var(--pg-s2);border-style:dashed">
+      <span class="t"><input type="checkbox" id="rowup"> C-2 — <code>분류 고치기</code> 줄을
+        설명 두 줄 <b>위로</b> 올린다 <span class="tag a">권고</span>
+        <span class="tag w">기존 화면 한 줄 변경</span></span>
+      <span class="d">
+        행동(고치는 입구)을 설명 작은 글씨 <b>위</b>로 올리면 <b>세 폭 전부</b> 접히는 선
+        안으로 들어온다 — 실측 <b class="tn">590 / 627 / 655px</b>. 섹션 <b>순서 규칙은
+        그대로</b>이고 영양 섹션 <b>안에서</b> 두 줄이 자리를 바꾸는 것뿐이지만,
+        사용자가 승인한 화면을 한 줄 바꾸는 일이라 <b>designer 가 대리 결정하지 않는다.</b>
+      </span>
+    </label>
+  </label>
+</fieldset>
+
+<div class="probe" id="pr-lay">측정 대기 중…</div>
+
+<h3>2-1. 평상 상태(레시피를 읽는 시간) — 여기서만 갈린다</h3>
+<div class="tw">
+  <table>
+    <caption>
+      이 데모가 <b>직접 재서</b> 적은 값(2026-10-31). 가용 높이 =
+      <code>780 − 상태바 28 − 앱바 52 = 700px</code> 에서 하단 층을 뺀 것이고,
+      <b>데모 전용 예시 칩 줄은 높이에서 제외</b>했다(실제 앱에 없는 비계다).
+    </caption>
+    <thead><tr><th scope="col">배치</th><th scope="col" class="n">가용 높이</th><th scope="col" class="n">입구 360</th><th scope="col" class="n">390</th><th scope="col" class="n">412</th><th scope="col">영양 네 칸 (412)</th><th scope="col" class="n">스크롤</th></tr></thead>
+    <tbody>
+      <tr><td><b>A</b> 하단 고정(접힌 줄)</td><td class="n">634px <span class="i3">(−66)</span></td><td class="n ok" colspan="3">항상 보임 ✔</td><td class="no">645px → <b>11px 밀림 ✘</b></td><td class="n ok">1곳 ✔</td></tr>
+      <tr><td><b>B</b> 버튼 줄</td><td class="n">700px</td><td class="n no">1,693px</td><td class="n no">1,730px</td><td class="n no">1,723px</td><td class="ok">645px ✔</td><td class="n ok">1곳 ✔</td></tr>
+      <tr><td><b>C-1</b> 칩 (기존 자리)</td><td class="n">700px</td><td class="n ok">658px ✔</td><td class="n wn">696px</td><td class="n wn">706px</td><td class="ok">645px ✔</td><td class="n ok">1곳 ✔</td></tr>
+      <tr><td><b>C-2</b> 칩 + 줄 올림 <span class="tag a">권고</span></td><td class="n">700px</td><td class="n ok">590px ✔</td><td class="n ok">627px ✔</td><td class="n ok">655px ✔</td><td class="ok">645px ✔</td><td class="n ok">1곳 ✔</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>2-2. 제안이 열린 상태 — A 와 C 는 <b>완전히 같다</b></h3>
+<div class="tw">
+  <table>
+    <caption>
+      입력창 상주가 요구사항이 되면서 A 의 치명적 비용이 사라졌다. 이제 B 만 갈린다.
+      <b>A 와 C 는 제안을 같은 자리(영양 블록 아래)에 같은 모양으로 그리므로 수치가 전부 같다</b> —
+      연산 줄 10개·적용 버튼·<code>unresolved</code>·보정 입력창까지 DOM 으로 세어 확인했다.
+    </caption>
+    <thead><tr><th scope="col">배치</th><th scope="col" class="n">가용 높이</th><th scope="col" class="n">하단 층</th><th scope="col" class="n">연산 줄</th><th scope="col">적용 버튼</th><th scope="col">제안 중 입력창</th><th scope="col">미리보기</th><th scope="col" class="n">상세 길이</th><th scope="col" class="n">스크롤</th></tr></thead>
+    <tbody>
+      <tr><td><b>A</b></td><td class="n">530px</td><td class="n">170px</td><td class="n ok">10</td><td class="ok">있음 ✔</td><td class="ok">보임 ✔</td><td class="ok">본문에서 보인다 ✔</td><td class="n">3,672px</td><td class="n ok">1곳 ✔</td></tr>
+      <tr><td><b>C</b></td><td class="n">530px</td><td class="n">170px</td><td class="n ok">10</td><td class="ok">있음 ✔</td><td class="ok">보임 ✔</td><td class="ok">본문에서 보인다 ✔</td><td class="n">3,672px</td><td class="n ok">1곳 ✔</td></tr>
+      <tr><td><b>B</b></td><td class="n no">97px</td><td class="n no">603px</td><td class="n ok">10</td><td class="ok">있음 ✔</td><td class="ok">보임 ✔</td><td class="no">시트가 덮어 <b>안 보인다 ✘</b></td><td class="n">2,116px <span class="i3">(제안이 시트 안)</span></td><td class="n no">2곳 ✘</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="note">
+  <b>designer 권고 = C-2. 결론은 v1 과 같지만 근거는 전부 바뀌었고, A 와의 격차는 크게 줄었다.</b>
+  <ul style="margin:6px 0 0">
+    <li><b>B 는 확실히 탈락이다</b> — 입구가 1,700px 아래이고, 제안을 열면 레시피가 97px 만
+      남으며 <b>미리보기가 가려진다</b>. 무엇이 바뀌는지 보면서 보정하는 것이 이 기능의
+      핵심인데 그 길이 막힌다.</li>
+    <li><b>A 와 C 는 제안이 열린 동안 수치가 같다.</b> 남은 차이는 <b>평상 상태뿐</b>이다 —
+      A 는 입력창 모양이라 "여기서 말로 고친다"가 더 분명한 대신 <b>66px 을 늘 쓰고</b>,
+      그 66px 이 412px 에서 <b>영양 네 칸을 11px 밀어낸다.</b></li>
+    <li><b>C-2 는 그 비용이 0 이면서 입구가 세 폭 전부 접히는 선 안</b>(590/627/655px)이다.
+      즉 "안 보여서 안 쓰인다"는 A 의 논거가 C-2 에는 걸리지 않는다.</li>
+    <li>그래도 <b>A 를 고르셔도 설계가 깨지지 않는다</b> — 스크롤 1곳·미리보기·보정 전부
+      동일하고, 잃는 것은 평상 상태 66px 하나뿐이다. <b>"늘 보이는 입력창"의 값어치를
+      그 66px 보다 높게 보시면 A 가 맞습니다.</b></li>
+  </ul>
+</div>
+
+<!-- ══════════════ 3. 결정 ② ══════════════ -->
+<h2 id="s3">3. 결정 필요 ② — 신규 재료 영양을 언제 찾는가</h2>
+<div class="grid">
+  <div class="card">
+    <h3 class="ch">A안 — 제안은 즉시, 영양은 나중 <span class="tag a">Leader·designer 권고 · 이 데모가 동작하는 방식</span></h3>
+    <ul style="font-size:13.5px; color:var(--pg-ink2)">
+      <li>제안까지 <b>수 초</b>(LLM 1회). 신규 재료는 냉장고·캐시에서 <b>즉시</b> 상속하고,
+        없으면 <code>영양 미정</code> 배지 + <b>기존 돋보기</b> 버튼을 준다.</li>
+      <li>마이그레이션 없음. 새 모델·컬럼 0개.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 class="ch">B안 — 제안 카드가 뜰 때 이미 다 차 있다 <span class="tag w">v2 로 남긴다</span></h3>
+    <ul style="font-size:13.5px; color:var(--pg-ink2)">
+      <li>신규 재료마다 웹검색 <b>실측 32.9초</b>. 재료 2개면 <b>66초</b>, 서버 상한
+        90초·재시도까지 최악 180초.</li>
+      <li>백그라운드 잡 + 폴링 → <b>새 모델</b> = 마이그레이션 = 사용자 승인 사항.</li>
+    </ul>
+  </div>
+</div>
+<div class="note" style="margin-top:10px">
+  "<b>무엇을 바꿀까</b>" 를 보려고 66초를 기다리는 것은 나쁘다. 돋보기 경로는 이미 있고
+  task-016 에서 단위 불일치까지 고쳐 뒀다. 이 데모의 <b>들깨가루</b> 줄에서
+  돋보기 <b>5상태</b>(검색 중·찾음·<b>단위 불일치</b>·못 찾음 404·재인증 503)를 전부 눌러 볼 수 있다.
+</div>
+
+<!-- ══════════════ 4. 결정 ③ ══════════════ -->
+<h2 id="s4">4. 결정 필요 ③ — 적용할 때 영양 네 칸을 항상 덮어쓰는가</h2>
+<p class="lead">
+  이 레시피의 저장된 <code>영양 (1인분)</code> 은 <b>640 kcal</b>(AI 추정값)이고,
+  재료에서 다시 계산한 값은 <b>269 kcal</b>(8개 중 5개만 센 <b>부분합</b>)이다.
+  Leader 설계 §3 대로 <code>applyIngredientNutrition: true</code> 를 실으면 <b>640 이
+  269 로 덮어써진다</b> — 사용자는 "재료만 고쳤다" 고 믿는데 영양칸이 반 토막이 된다.
+</p>
+<fieldset>
+  <legend>적용 방식 — 하나를 고르세요</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="nut" value="always" checked> ③-A 항상 재계산 + <b>두 번 확인</b>
+      <span class="tag a">designer 권고</span></span>
+    <span class="d">
+      사용자 요청(<i>"영양정보도 함께 다시 계산해서 넣어주는"</i>)을 그대로 지킨다.
+      대신 적용 버튼을 <code>ConfirmButton</code> 으로 두고,
+      <b><code>IngredientSumCard</code> 가 이미 쓰는 그 문구</b>를 확인 단계에 그대로 쓴다 —
+      <code>5개만 더한 값으로 640 → 269 을 덮어쓸까요?</code>. 누르기 <b>전에</b> 차이를
+      보여 주므로 되돌릴 길을 요구하지 않는다.
+    </span>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="nut" value="opt"> ③-B 영양 재계산도 <b>연산 하나로</b> 체크</span>
+    <span class="d">
+      제안 패널 맨 아래에 <code>영양 (1인분) 다시 계산</code> 체크를 하나 더 둔다.
+      끄면 <code>applyIngredientNutrition</code> 없이 PATCH 하므로 640 이 그대로 남는다.
+      <b>장점</b>: 부분합이 심할 때 영양칸을 지킬 수 있다.
+      <b>단점</b>: 체크를 끈 채로 재료를 바꾸면 영양칸이 <b>옛 재료 기준</b>으로 남아
+      목록·추천·분석까지 틀린 값이 흘러간다 — 파생값 원칙이 깨지는 입구가 하나 생긴다.
+    </span>
+  </label>
+</fieldset>
+
+<!-- ══════════════ 5. 결정 ④ ══════════════ -->
+<h2 id="s5">5. 결정 필요 ④ — 순서 이동은 두 연산인데, 한 쌍으로 묶는가</h2>
+<p class="lead">
+  "두부·대파 넣는 단계를 끓이기 전으로 옮겨줘" 는 연산 종류에 <b>이동이 없어서</b>
+  <code>step.remove</code> + <code>step.add</code> 두 줄로 나온다. 사용자가 둘 중
+  <b>하나만 해제하면</b> 단계가 사라지거나 <b>같은 문장이 두 번</b> 들어간다.
+</p>
+<fieldset>
+  <legend>처리 방식 — 하나를 고르세요</legend>
+  <label class="opt">
+    <span class="t"><input type="radio" name="pair" value="warn" checked> ④-A 화면이 <b>결과를 보고</b> 경고만 한다
+      <span class="tag a">designer 권고 · API 변경 없음</span></span>
+    <span class="d">
+      연산을 적용한 <b>결과</b>에 같은 문장이 두 번 있으면 그 자리에 경고를 띄운다.
+      파생값이라 체크를 어떻게 조합해도 다시 판정된다. <b>Leader 설계의 스키마를
+      건드리지 않는다.</b> 데모에서 <code>단계 삭제</code> 만 해제해 보면 보인다.
+    </span>
+  </label>
+  <label class="opt">
+    <span class="t"><input type="radio" name="pair" value="pair"> ④-B 서버가 <code>pairId</code> 를 주고 <b>함께 켜고 끈다</b>
+      <span class="tag w">API 사양 추가 — Leader 결정</span></span>
+    <span class="d">
+      연산에 <code>pairId</code> 를 더해 같은 쌍을 묶는다. 사용자가 한쪽만 끌 수 없으니
+      결함 자체가 생기지 않는다. 대신 <b><code>RECIPE_EDIT_SCHEMA</code> 에 필드가
+      하나 늘고</b> 프롬프트가 쌍을 올바르게 붙여야 한다(모델이 틀리면 엉뚱한 둘이 묶인다).
+      <b>designer 가 대리 결정하지 않는다</b> — 사양 변경이라 Leader·사용자 결정으로 올린다.
+    </span>
+  </label>
+</fieldset>
+
+<!-- ══════════════ 6. 동작하는 데모 ══════════════ -->
+<h2 id="s6">6. 동작하는 데모 — 라이트 · 다크</h2>
+<p class="lead">
+  두 프레임은 <b>같은 상태를 공유</b>한다(한쪽에서 체크를 끄면 다른 쪽도 바뀐다) —
+  파생값 원칙대로 상태가 바뀌면 <b>전량 다시 그리기</b> 때문이다. 레시피는 기준 데모의
+  실제 데이터(<code>themeal-demo.html:2312·2335</code>) <b>돼지고기 김치찌개 (백종원식)</b>
+  2인분 · 재료 7개 · 단계 3개다.
+</p>
+
+<div class="states" role="group" aria-label="화면 상태 전환">
+  <button type="button" data-st="idle">① 평상 (입구만)</button>
+  <button type="button" data-st="compose">② 입력 열림 (빈 입력)</button>
+  <button type="button" data-st="over">③ 글자 수 상한 초과</button>
+  <button type="button" data-st="loading">④ 로딩 (보내는 중)</button>
+  <button type="button" data-st="proposal">⑤ 제안 10건 ★</button>
+  <button type="button" data-st="nothing">⑥ 빈 상태 (제안 0건)</button>
+  <button type="button" data-st="applied">⑦ 적용됨 + 되돌리기</button>
+  <button type="button" data-st="reverted">⑧ 되돌림</button>
+  <button type="button" data-st="e400">⑨ 오류 400</button>
+  <button type="button" data-st="e422">⑩ 오류 422 (JSON 계약)</button>
+  <button type="button" data-st="e503">⑪ 오류 503</button>
+</div>
+<div class="states" role="group" aria-label="보정 흐름" style="margin-top:8px">
+  <span class="i3" style="font-size:12.5px; align-self:center">보정(§6-1):</span>
+  <button type="button" data-cx="good">① 잘 읽힌 보정</button>
+  <button type="button" data-cx="worse">② <b>더 나빠지는 보정</b></button>
+  <button type="button" data-cx="none">③ 못 알아듣는 보정</button>
+  <button type="button" data-act="unfix">보정 전으로</button>
+</div>
+<div class="states" role="group" aria-label="돋보기 검색 결과 전환" style="margin-top:8px">
+  <span class="i3" style="font-size:12.5px; align-self:center">돋보기가 돌려줄 결과:</span>
+  <button type="button" data-lk="found">찾음 (들깨가루 · 1큰술 7g)</button>
+  <button type="button" data-lk="unit">찾았지만 단위가 100g 기준</button>
+  <button type="button" data-lk="none">못 찾음 404</button>
+  <button type="button" data-lk="auth">재인증 503</button>
+</div>
+
+<div class="frames" style="margin-top:14px">
+  <div>
+    <p class="fcap">라이트 — <code>:root</code> 현재 값</p>
+    <div class="ph" data-ph></div>
+  </div>
+  <div>
+    <p class="fcap">다크 — <code>@media (prefers-color-scheme: dark)</code> 현재 값</p>
+    <div class="ph dk" data-ph></div>
+  </div>
+</div>
+
+<div class="note" style="margin-top:12px">
+  <b>⑤ 에서 꼭 해 볼 것</b> — ⓐ <code>레시피 정보</code>(4인분) 체크를 끄면 1인분 값이
+  269 → 538 로 <b>두 배</b>가 된다(총량은 그대로). ⓑ <code>재료 삭제 · 다진 마늘</code>
+  을 끄면 분모가 8개 중 5개 → 9개 중 6개로 바뀐다. ⓒ <code>단계 삭제</code> 만 끄면
+  같은 문장이 두 번 들어간다는 경고가 뜬다. ⓓ <b>들깨가루</b> 줄의 돋보기를 눌러
+  32.9초 안내·취소와 <b>네 가지 결과</b>(찾음 / 단위 불일치 / 404 / 503)를 본다. 전부 <a href="#s7">§7 손계산표</a>와 맞는다.
+</div>
+<div class="okb" style="margin-top:10px">
+  <b>v2 에서 꼭 해 볼 것 — 보정</b>
+  <ol style="margin:6px 0 0">
+    <li>제안이 뜬 상태에서 <b>아래 입력창이 그대로 남아 있는지</b> 보세요
+      (<code>다르게 바꾸고 싶으면 여기 적으세요</code>).</li>
+    <li>연산 몇 개를 <b>끄고</b> → <b>① 잘 읽힌 보정</b>을 누르세요.
+      <b>꺼 둔 것은 꺼진 채, 켜 둔 것은 켜진 채</b> 돌아오고
+      <code>2단계 수정</code> 줄에만 <b>바뀜</b> 배지가 붙습니다.</li>
+    <li><b>② 더 나빠지는 보정</b>을 누르세요 — <b>사라짐 4건 · 새로 생김 1건</b>이 되고
+      빨간 경고가 뜹니다. <b>사라진 줄도 목록에 남겨</b> 무엇을 잃었는지 보여 줍니다.</li>
+    <li><b>보정 전으로</b> 를 눌러 1단계 복원되는지 보세요(두 걸음은 되돌리지 않습니다).</li>
+  </ol>
+</div>
+
+<!-- ══════════════ 6-1. 보정 ══════════════ -->
+<h2 id="s61">6-1. 보정 — AI 가 의도를 잘못 읽었을 때 <span class="tag a">v2 신규</span></h2>
+<p class="lead">
+  v1 은 제안이 뜨면 입력창이 사라졌다. 그러면 AI 가 의도를 잘못 읽었을 때 길이 둘뿐이다 —
+  <b>체크를 꺼서 틀린 것을 빼거나</b>, <b>취소하고 처음부터 다시 쓰거나.</b> 앞은
+  <i>"그게 아니라 이렇게"</i> 를 말할 수 없고, 뒤는 <b>맞은 것까지 버린다.</b>
+  → <b>입력창을 제안과 함께 남기고, 그 자리에서 보정한다.</b>
+</p>
+
+<h3>6-1-1. 왜 "보정 문장으로 전체를 다시 받기"만으로는 안 되는가</h3>
+<div class="warnbox">
+  10건 중 9건이 맞고 1건이 틀렸을 때 보정 문장으로 전체를 다시 받으면,
+  LLM 비결정성 때문에 <b>맞았던 9건도 달라질 수 있다.</b>
+  <a href="#s2">§2 의 "전체 재작성 금지"</a> 가 <b>한 층 위에서 그대로 반복된다</b> —
+  사용자는 "1건만 고쳐 달라" 했는데 다른 9건이 <b>조용히</b> 바뀐다.
+  <br><b>그래서 다시 받되, 달라진 것을 드러낸다.</b> 숨기지 않는 것이 이 설계의 전부다.
+</div>
+
+<h3>6-1-2. 연산 <b>지문</b>으로 대조한다 — 서버 <code>id</code> 는 못 쓴다</h3>
+<p class="lead">
+  같은 연산인지 판정하는 키는 <b><code>kind</code> + <code>target</code></b> 이다
+  (<code>ingredient.update|g1</code> 처럼). 서버가 매기는 <code>id</code> 는
+  <b>호출마다 달라질 수 있어</b> 쓸 수 없다 — <code>id</code> 로 맞추면 같은 연산이
+  매번 "새로 생김"으로 보인다.
+</p>
+<div class="okb">
+  <b>✔ Leader 확정 (2026-10-31) — 지문에 <code>set</code> 을 넣지 않는다.</b>
+  <br>처음 사양(§9-3)은 지문을 <code>kind + target + 정규화한 set</code> 이라고 적었는데,
+  그렇게 하면 두 가지가 깨집니다.
+  <ol style="margin:6px 0 0">
+    <li><b><code>바뀜</code> 배지가 도달 불가</b>가 됩니다 — 값이 바뀌면 지문도 바뀌므로
+      1건 고쳤는데 <code>사라짐 + 새로 생김</code> 2건으로 보입니다.</li>
+    <li><b>사용자가 일부러 끈 연산이, 값만 달라져 돌아올 때 켜진 채로 되살아납니다.</b>
+      다른 지문으로 읽히니 "새로 생김"이 되어 기본 켜짐이 됩니다 —
+      <b>거부가 지워지는 쪽이 더 나쁩니다.</b></li>
+  </ol>
+  → <b>지문 = <code>kind + target</code>(정체성)</b>, <b>내용 비교는 따로</b>.
+  <code>target</code> 이 없는 두 연산은 내용에서 정체성을 꺼냅니다 —
+  <code>ingredient.add</code> 는 <b>재료 이름</b>,
+  <code>step.add</code> 는 <b><code>afterOrder</code> + 문장 앞머리</b>입니다.
+  (<code>step.add</code> 를 <code>afterOrder</code> 만으로 맞추면 <b>같은 자리에 더한 두
+  단계가 한 지문으로 뭉개집니다</b> — 실측에서 지문이 <code>step.add|</code> 로 비어 나왔습니다.)
+  <b>사용자 결정 항목이 아닙니다.</b>
+</div>
+<div class="tw">
+  <table>
+    <caption>지문 대조 결과 네 가지. <b>색만으로 알리지 않는다</b> — 네 배지 모두 글자가 곧 상태다.</caption>
+    <thead><tr><th scope="col">배지</th><th scope="col">판정</th><th scope="col">체크 상태</th><th scope="col">화면에서</th></tr></thead>
+    <tbody>
+      <tr><td><b class="i3">유지</b></td><td>지문·내용 둘 다 같다</td><td class="ok">그대로 보존</td><td>배지만 붙고 나머지는 그대로</td></tr>
+      <tr><td><b class="wn" style="color:var(--pg-accent)">바뀜</b></td><td>지문은 같은데 내용이 다르다</td><td class="ok">그대로 보존</td><td>줄이 칠해지고 <code>내용이 바뀌었습니다 — 다시 읽어 보세요</code></td></tr>
+      <tr><td><b class="wn">새로 생김</b></td><td>이전에 없던 지문</td><td>기본 켜짐</td><td>줄이 칠해지고 <code>요청하지 않은 것일 수 있습니다</code></td></tr>
+      <tr><td><b class="no">사라짐</b></td><td>이전에 있었는데 없어졌다</td><td>—</td><td><b>목록에서 지우지 않는다</b> — 취소선으로 남겨 <b>무엇을 잃었는지</b> 보인다</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>6-1-3. 이 데모가 보여 주는 보정 3가지</h3>
+<div class="tw">
+  <table>
+    <caption>§6 의 보정 버튼 3개가 각각 이것이다. 숫자는 <b>데모가 실제로 낸 값</b>이다.</caption>
+    <thead><tr><th scope="col" class="n">#</th><th scope="col">보정 문장</th><th scope="col">결과</th><th scope="col">무엇을 보이려는가</th></tr></thead>
+    <tbody>
+      <tr><th scope="row" class="n">①</th>
+        <td>마늘 뺐으면 2단계 문구에서도 빼줘</td>
+        <td class="ok">유지 9 · <b>바뀜 1</b> · 새로 생김 0 · 사라짐 0</td>
+        <td><b>첫 제안이 실제로 빠뜨린 자리를 짚는다.</b> <code>재료 삭제 · 다진 마늘</code>
+          이 재료는 지우는데 <code>2단계 수정</code> 문구에는 <code>다진 마늘</code> 이
+          <b>그대로 남아 있었다</b> — task-013 의
+          <i>"한 걸음 고칠 때마다 반대쪽을 재야 한다"</i> 를 이 데모가 직접 밟았다.</td></tr>
+      <tr><th scope="row" class="n">②</th>
+        <td>양념은 그대로 두고 고기만 400g 으로 해줘</td>
+        <td class="no">유지 6 · 바뀜 0 · <b>새로 생김 1</b> · <b>사라짐 4</b></td>
+        <td><b>보정이 더 나빠지는 경우</b>(합격 조건 12). <i>"양념은 그대로"</i> 를 과하게
+          읽어 <b>맞았던 4건</b>(들기름 변경 · 마늘 삭제 · 들깨가루 추가 · 1단계 문구)이
+          사라지고, <b>묻지도 않은</b> 조리시간 30분이 새로 생긴다. 화면이 빨간 경고로
+          <b>가장 크게</b> 말하고 <code>보정 전으로</code> 를 권한다.</td></tr>
+      <tr><th scope="row" class="n">③</th>
+        <td>아까 그거 말고</td>
+        <td class="wn">유지 전부 · 바뀐 것 0 · <code>unresolved</code> +1</td>
+        <td>못 알아들은 보정도 <b>조용히 넘기지 않는다</b> —
+          <code>보정으로 바뀐 것이 없습니다</code> 와 함께 어떻게 적어야 하는지 알린다.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="note">
+  <b>보정 전으로 되돌리기는 1단계다.</b> 들고 있는 제안은 <b>항상 한 벌</b>이고, 복원용으로
+  <b>직전 한 벌</b>만 더 들고 있는다. 두 걸음 이상 되돌리려면 대화 이력을 쌓아야 하는데
+  그것은 <b>범위 밖</b>(멀티턴 아님)이다. 대신 <b>보정 횟수</b>를 적는다
+  (<code>보정 2회</code>) — 같은 말을 세 번 고치고 있으면 지시문을 다시 쓰는 것이
+  빠르다는 신호다.
+</div>
+
+<h3>6-1-4. 범위 밖 — 하지 않는 것</h3>
+<ul style="font-size:13.5px; color:var(--pg-ink2)">
+  <li><b>멀티턴 대화 이력 저장</b> — 들고 있는 제안은 항상 한 벌이다.</li>
+  <li><b>연산 줄 직접 손편집</b>(<code>400g</code> 을 손으로 <code>350g</code> 으로) —
+    사용자가 요청한 것은 <b>입력창 경유</b>이고, 손편집은 기존 <code>수정</code> 시트와 겹친다.</li>
+  <li><b>연산 하나만 골라 재요청</b> — LLM 호출이 잦아지고 나머지 연산과의 정합을
+    보장할 수 없다.</li>
+  <li><b>메타 연산</b>(연산을 고치는 연산) — 계약이 두 겹이 되면 검증도 두 겹이 되고
+    모델이 틀릴 자리가 늘어난다.</li>
+</ul>
+
+<!-- ══════════════ 7. 손계산 검증 ══════════════ -->
+<h2 id="s7">7. 영양 재계산 손계산 검증</h2>
+<p class="lead">
+  규칙은 <code>src/lib/recipes/nutrition.ts</code> <code>summarizeIngredientNutrition</code>
+  그대로다 — ① 재료별 <code>perUnit × amount</code> 를 더한다 ② <b>반올림은 마지막에
+  한 번만</b>(칼로리 정수 · 그램 소수 1자리) ③ <code>perServing = 원본 합계 ÷ servings</code>
+  를 나눈 <b>뒤에</b> 반올림한다 ④ <code>perUnit</code> 이 없으면 <b>못 센 재료</b>,
+  <code>amount</code> 가 없으면 <b>1 로 가정하지 않고</b> 역시 못 센 재료다.
+</p>
+
+<h3>7-1. 1단위당 원장(<code>perUnit</code>)</h3>
+<div class="tw">
+  <table>
+    <caption>
+      <code>prisma/schema.prisma:217-236</code> 대로 <b>1단위당</b> 저장이다
+      (<code>양파 200g·40kcal</code> 은 <code>0.2</code>). 합성 샘플 값이며 출처 표기
+      방식은 기준 데모 <code>NUTRI_DB</code>(<code>themeal-demo.html:1880-1901</code>)를 따랐다.
+    </caption>
+    <thead><tr><th scope="col">재료</th><th scope="col" class="n">양</th><th scope="col">단위</th><th scope="col" class="n">kcal/단위</th><th scope="col" class="n">탄</th><th scope="col" class="n">단</th><th scope="col" class="n">지</th><th scope="col">영양 출처</th></tr></thead>
+    <tbody>
+      <tr><td>돼지고기 앞다리살</td><td class="n">300</td><td>g</td><td class="n">1.86</td><td class="n">0</td><td class="n">0.19</td><td class="n">0.12</td><td>식품안전나라 · 생 100g</td></tr>
+      <tr><td>참기름</td><td class="n">1</td><td>큰술</td><td class="n">117</td><td class="n">0</td><td class="n">0</td><td class="n">13</td><td><b>직접 입력</b> (<code>nutritionSource = null</code>)</td></tr>
+      <tr><td>신김치</td><td class="n">0.25</td><td>포기</td><td class="n">264</td><td class="n">48</td><td class="n">12</td><td class="n">2.4</td><td>식품안전나라 · 1포기 1.2kg</td></tr>
+      <tr><td>두부</td><td class="n">0.5</td><td>모</td><td class="n">252</td><td class="n">6.6</td><td class="n">28.8</td><td class="n">13.8</td><td>식품안전나라 · 1모 300g</td></tr>
+      <tr><td>대파</td><td class="n">1</td><td>대</td><td class="n">22</td><td class="n">5</td><td class="n">1</td><td class="n">0.1</td><td>식품안전나라 · 1대 70g</td></tr>
+      <tr><td>다진 마늘</td><td class="n">1</td><td>큰술</td><td class="n">17</td><td class="n">3.8</td><td class="n">0.8</td><td class="n">0.1</td><td>식품안전나라 · 1큰술 15g</td></tr>
+      <tr><td>고춧가루</td><td class="n">1</td><td>큰술</td><td class="n no">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="no">영양 미정 (기존)</td></tr>
+      <tr><td>들깨가루 <span class="tag">신규</span></td><td class="n">1</td><td>큰술</td><td class="n no">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="no">냉장고·캐시 둘 다 없음 → 영양 미정<br><span class="i3">돋보기 <b>찾음</b> 을 고르면 39 / 1.2 / 1.4 / 3.3 (식품안전나라 · 1큰술 7g)</span></td></tr>
+      <tr><td>소금 <span class="tag">신규</span></td><td class="n no">없음</td><td>—</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td>냉장고 상속 (<code>식품안전나라</code>)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>7-2. 체크 조합별 기대값 — 데모 숫자와 대조하세요</h3>
+<div class="tw">
+  <table>
+    <caption>
+      <b>전부 전량 재계산이다</b>(증분 갱신 금지 —
+      <code>derived-state-not-incremental</code>). 아래 네 줄은 체크를 끄고 켜면
+      데모가 그대로 보여 준다.
+    </caption>
+    <thead><tr><th scope="col">상태</th><th scope="col" class="n">분모</th><th scope="col" class="n">총량 kcal</th><th scope="col" class="n">탄/단/지</th><th scope="col" class="n">인분</th><th scope="col" class="n">1인분 kcal</th><th scope="col" class="n">1인분 탄/단/지</th></tr></thead>
+    <tbody>
+      <tr><td><b>현재</b> (전부 해제)</td><td class="n">6/7</td><td class="n">906</td><td class="n">24.1 / 76.2 / 56.7</td><td class="n">2</td><td class="n"><b>453</b></td><td class="n">12.1 / 38.1 / 28.4</td></tr>
+      <tr><td><b>전부 선택</b></td><td class="n">5/8</td><td class="n">1,075</td><td class="n">20.3 / 94.4 / 68.6</td><td class="n">4</td><td class="n"><b>269</b></td><td class="n">5.1 / 23.6 / 17.2</td></tr>
+      <tr><td>ⓐ <code>레시피 정보</code>(4인분) 해제</td><td class="n">5/8</td><td class="n">1,075</td><td class="n">20.3 / 94.4 / 68.6</td><td class="n">2</td><td class="n"><b>538</b></td><td class="n">10.2 / 47.2 / 34.3</td></tr>
+      <tr><td>ⓑ <code>재료 삭제 · 다진 마늘</code> 해제</td><td class="n">6/9</td><td class="n">1,092</td><td class="n">24.1 / 95.2 / 68.7</td><td class="n">4</td><td class="n"><b>273</b></td><td class="n">6 / 23.8 / 17.2</td></tr>
+      <tr><td><code>재료 변경 · 돼지고기</code> 해제</td><td class="n">5/8</td><td class="n">889</td><td class="n">20.3 / 75.4 / 56.6</td><td class="n">4</td><td class="n"><b>222</b></td><td class="n">5.1 / 18.9 / 14.2</td></tr>
+      <tr><td>ⓓ 돋보기로 <b>들깨가루</b> 채운 뒤</td><td class="n">6/8</td><td class="n">1,114</td><td class="n">21.5 / 95.8 / 71.9</td><td class="n">4</td><td class="n"><b>279</b></td><td class="n">5.4 / 24 / 18</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="note">
+  <b>손계산 한 줄 예시 — "전부 선택"</b>:
+  돼지고기 <span class="tn">400 × 1.86 = 744</span> · 들기름 <span class="tn">1 × 117 = 117</span> ·
+  신김치 <span class="tn">0.25 × 264 = 66</span> · 두부 <span class="tn">0.5 × 252 = 126</span> ·
+  대파 <span class="tn">1 × 22 = 22</span> → 합 <b class="tn">1,075</b>.
+  고춧가루·들깨가루는 <code>perUnit</code> 이 없고 소금은 <code>amount</code> 가 없어
+  <b>셋 다 빠진다</b>(<span class="tn">5/8</span>).
+  1인분 = <span class="tn">1,075 ÷ 4 = 268.75</span> → 반올림 <b class="tn">269</b>.
+  <b>268.75 를 먼저 반올림해 나누지 않는다</b> — 그 순서가 틀리면 총량과 1인분이 서로 안 맞는다.
+</div>
+
+<h3>7-3. ⚠ 화면의 <span class="tn">1,076</span> 과 이 표의 <span class="tn">1,075</span> 는 다른 숫자다</h3>
+<div class="warnbox">
+  <b>데모가 틀린 것이 아니다. 둘 다 맞고, 뜻이 다르다.</b> 전부 선택한 상태에서 폰 화면의
+  <code>전부 먹으면 <b>1,076kcal</b> 입니다</code> 줄과 위 표의 총량
+  <b class="tn">1,075</b> 이 1kcal 어긋난다.
+
+  <ul style="margin:8px 0 0">
+    <li><b class="tn">1,075</b> = <b>재료 원장의 raw 합</b>
+      (<span class="tn">1.86×400 + 117 + 66 + 126 + 22</span>) —
+      <code>summarizeIngredientNutrition</code> 의 <code>total</code> 이다.</li>
+    <li><b class="tn">1,076</b> = <b>저장된 1인분 × 인분</b>
+      (<span class="tn">269 × 4</span>) — 상세 화면이
+      <code>macroTotals(…, servings)</code> 로 파생시키는 값이다.</li>
+  </ul>
+
+  <p style="margin:8px 0 0">
+    <code>268.75</code> 가 저장될 때 <b class="tn">269</b> 로 반올림되고, 화면은 그
+    <b>이미 반올림된 값</b>에 인분을 곱한다 — <b>round-then-multiply 드리프트</b>다.
+    <code>nutrition.ts</code> 머리말이 막아 둔 <i>"total 을 반올림한 뒤 나누지 않는다"</i> 의
+    <b>거울상</b>이고, 오차는 최대 <code>0.5 × 인분</code> kcal 이라 <b>인분이 커질수록 커진다.</b>
+  </p>
+
+  <p style="margin:8px 0 0">
+    <b>이것은 task-019 가 만든 것이 아니라 지금 앱이 이미 하는 동작이다</b>
+    (<code>components/recipes/nutritionScale.ts:52-61</code> ·
+    <code>RecipeDetailScreen.tsx:174-180</code>). 데모는 그 동작을 <b>그대로 재현</b>했을 뿐이다.
+    <b>고칠지는 이 task 의 범위 밖이라 designer 가 손대지 않았다</b> — 색도 계산도 바꾸지 않았다.
+    <b>Leader 에게 범위 밖 발견으로 올린다.</b>
+  </p>
+</div>
+
+<!-- ══════════════ 8. 자기진단 ══════════════ -->
+<h2 id="s8">8. 3폭 자기진단 — 이 페이지가 스스로 잰 값</h2>
+<p class="lead">
+  판정 기준은 <code>mobile-viewport-checklist</code> 그대로다. 가로 스크롤은
+  <code>documentElement.scrollWidth === clientWidth</code> 하나로 보고, 이탈 요소는
+  <b>조상에 <code>overflow-x:auto|scroll</code> 이 있으면 건너뛴다</b>(의도된 레일을
+  오탐으로 세면 진짜 이탈이 묻힌다). 터치 타겟은 <code>::before</code> 확장을 계산에 넣는다.
+</p>
+<div class="probe" id="pr-diag">측정 대기 중…</div>
+<div class="note">
+  폭 라디오를 <b>360 → 390 → 412</b> 로 옮기면 세 줄이 각각 갱신된다. 이 측정은
+  <b>이 문서가 열린 창의 실제 폭</b>으로 돌기 때문에, 창이 좁으면 검토 페이지 자체의
+  표(<code>min-width:560px</code>)가 레일 안에서 넘치는 것은 정상이고 제외된다.
+</div>
+
+<!-- ══════════════ 9. 연산 7종 ══════════════ -->
+<h2 id="s9">9. 연산 7종 — 화면 문구와 스키마</h2>
+<div class="tw">
+  <table>
+    <caption>
+      이 데모의 제안 10건이 7종을 모두 쓴다(<code>ingredient.update</code> 와
+      <code>step.update</code> 는 각 2건). 연산마다 <code>reason</code> 한 줄을 붙인다 —
+      <b>왜 이 변경인지 읽어야 거부할 수 있다.</b>
+    </caption>
+    <thead><tr><th scope="col">연산</th><th scope="col">화면 칩</th><th scope="col">이 데모의 실제 줄</th><th scope="col"><code>reason</code></th><th scope="col">주의</th></tr></thead>
+    <tbody>
+      <tr><td><code>ingredient.update</code></td><td>재료 변경</td><td>돼지고기 앞다리살 <s>300g</s> → <b>400g</b></td><td>양만 400g 으로</td><td>이름이 그대로라 <code>perUnit</code> 유지 → 새 양을 곱해 <b>정확히</b> 재계산</td></tr>
+      <tr><td><code>ingredient.update</code></td><td>재료 변경</td><td><s>참기름</s> → <b>들기름</b> 1큰술</td><td>참기름 대신 들기름</td><td class="wn"><b>이름이 바뀐다</b> → 새 줄로 취급돼 영양 상속이 걸린다. 기존 값이 <b>직접 입력</b>이라 덮어쓰지 않고, 카드가 <code>값은 옛 이름 기준입니다</code> 로 알린다</td></tr>
+      <tr><td><code>ingredient.remove</code></td><td>재료 삭제</td><td>다진 마늘 1큰술</td><td>마늘을 뺐습니다</td><td><code>targetId</code> 존재를 <b>서버가 검증</b>. 지어낸 id 는 <code>unresolved</code> 로 옮긴다</td></tr>
+      <tr><td><code>ingredient.add</code></td><td>재료 추가</td><td>들깨가루 1 큰술</td><td>새로 넣었습니다</td><td class="wn">냉장고·캐시 둘 다 없음 → <code>영양 미정</code> + 돋보기(A안)</td></tr>
+      <tr><td><code>ingredient.add</code></td><td>재료 추가</td><td>소금 <span class="i3">(약간)</span></td><td>간을 맞춥니다</td><td><code>amount</code> 없음 → <b>1 로 지어내지 않는다</b> → 수량이 비어 못 센 재료</td></tr>
+      <tr><td><code>step.update</code></td><td>단계 수정</td><td>1단계의 <s>참기름</s> → <b>들기름</b></td><td>재료를 바꿔 문장도</td><td class="wn">task-013 교훈 — 재료만 고치고 단계를 두면 <b>단계에 없는 재료</b>가 남는다. <code>atSec 0:12</code> 는 <b>보존</b></td></tr>
+      <tr><td><code>step.update</code></td><td>단계 수정</td><td>2단계 <s>물 600ml</s> → <b>물 700ml</b></td><td>물을 700ml 로</td><td><code>atSec 0:41</code> 보존</td></tr>
+      <tr><td><code>step.remove</code></td><td>단계 삭제</td><td>3단계 (끓으면 중불로 12분…)</td><td>순서를 옮기려 지웁니다</td><td class="wn">아래 <code>step.add</code> 와 <b>한 쌍</b> — §5 결정 ④</td></tr>
+      <tr><td><code>step.add</code></td><td>단계 추가</td><td>같은 문장을 1단계 뒤로</td><td>끓이기 전으로 옮깁니다</td><td class="wn"><code>atSec</code> 은 <b>AI 가 만들지 않는다</b> → <code>null</code>. 영상에 없는 구간을 지어내면 "단계를 누르면 그 구간부터 재생" 이 엉뚱한 데로 간다</td></tr>
+      <tr><td><code>scalar.update</code></td><td>레시피 정보</td><td>분량 <s>2인분</s> → <b>4인분</b></td><td>4인분으로</td><td>영양 4칸은 <b>불가</b> — <code>servings</code>·<code>cookTimeMin</code>·<code>difficulty</code>·<code>cuisine</code>·<code>summary</code>·<code>title</code> 만</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ══════════════ 10. 구현 가이드 초안 ══════════════ -->
+<h2 id="s10">10. 구현 가이드 초안 (developer — 승인 후에만)</h2>
+<div class="warnbox">
+  <b>아직 인계 문서가 아니다.</b> 사용자가 이 데모를 승인하면 designer 가 이 절을
+  <code>docs/screens.md</code> 절로 옮겨 적고, Leader 가 <code>design-spec.md §7-1</code>
+  에 절을 더한다. 승인 전에는 <code>src/**</code> 를 고치지 않는다.
+</div>
+
+<h3>10-1. 적용할 토큰 이름</h3>
+<p class="lead">
+  데모가 쓴 색은 모두 <code>src/app/globals.css</code> 의 기존 토큰이다.
+  <b>새 색을 만들지 않았다.</b>
+</p>
+<ul style="font-size:13.5px; color:var(--pg-ink2)">
+  <li>면·선: <code>--surface</code> · <code>--surface2</code> · <code>--line</code> · <code>--ground</code></li>
+  <li>글자 3단: <code>--ink</code> · <code>--ink2</code> · <code>--ink3</code></li>
+  <li>입구·제안 테두리·되돌리기: <code>--accent</code> · <code>--accent-soft</code> · <code>--on-accent</code></li>
+  <li>경고(<code>unresolved</code>·영양 미정·이름 변경·부분합·<b>새로 생김</b>): <code>--warn</code> · <code>--warn-soft</code></li>
+  <li>보정 대조 배지: <code>유지</code> <code>--ink3</code> · <code>바뀜</code> <code>--accent</code> · <code>새로 생김</code> <code>--warn</code> · <code>사라짐</code> <code>--bad</code> · 좋아진 보정 박스 <code>--good</code>·<code>--good-soft</code></li>
+  <li>오류: <code>--bad</code> · <code>--bad-soft</code> / 보유: <code>--good</code> · <code>--good-soft</code></li>
+  <li>탄단지 점: <code>--carb</code> · <code>--protein</code> · <code>--fat</code></li>
+  <li>반경: <code>--radius</code> / 미디어 비율: <code>--media-ar</code></li>
+</ul>
+<div class="note">
+  <b>⚠ <code>--ink3</code> 와 <code>--warn</code> 에 기대는 자리</b>(task-018 과 겹친다):
+  연산 <code>reason</code> 줄 · 부분합 분모 줄 · 못 센 재료 두 줄 · 글자 수 카운터 ·
+  예시 칩 placeholder 는 모두 <code>--ink3</code> 다. <code>unresolved</code> 블록 ·
+  <code>영양 미정</code> 배지 · 이름 변경 경고는 <code>--warn</code> 이다.
+  이 데모는 globals.css 의 <b>현재 값</b>(라이트 <code>--ink3:#656e65</code>,
+  <code>--warn:#8f630d</code> / 다크 <code>--ink3:#8e968d</code>)을 그대로 썼다.
+  task-018 이 그 값을 또 바꾸면 <b>이 다섯 자리를 다시 재야 한다.</b>
+</div>
+
+<h3>10-2. 새로 만드는 것 / 쓰지 않는 것</h3>
+<div class="tw">
+  <table>
+    <thead><tr><th scope="col">파일</th><th scope="col">내용</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/lib/ai/prompts/recipeEdit.ts</code></td><td>지시문 → 연산 프롬프트 + <code>RECIPE_EDIT_SCHEMA</code>. <b>system 메시지를 항상 첫 번째로</b>. 모든 프롬프트에 <code>응답은 JSON 객체 하나뿐</code>. 레시피 재료명·단계 텍스트와 사용자 지시문은 <code>sealUntrusted</code> 로 봉인(둘 다 SNS 캡션에서 온 문자열이다)</td></tr>
+      <tr><td><code>src/lib/recipes/aiEdit.ts</code></td><td><b>순수 함수</b> <code>applyOperations(recipe, operations, selectedIds)</code>. <code>nutrition.ts</code> 와 같은 규약 — prisma·node import 금지. <b>서버와 화면이 같은 함수를 부른다</b></td></tr>
+      <tr><td><code>src/app/api/recipes/[id]/ai-edit/route.ts</code></td><td><code>POST</code> · <code>{ instruction, correction?, previousOperations? }</code> · 각 상한 500자. 200 → <code>{ operations, unresolved, preview }</code>. 400 상한·형식·JSON 계약(1회 재시도 후). <b>404 — 남의 레시피·없는 레시피</b>(403 이 아니다). <code>userId</code> 소유자 검사 필수.<br><b>엔드포인트는 하나다</b> — 보정도 같은 경로로 들어오고 선택 필드 2개만 는다. <b><code>previousOperations</code> 는 서버가 다시 검증한다</b>(클라이언트가 보낸 <code>targetId</code>·<code>targetOrder</code> 존재를 재확인 — 지어낸 id 처리와 같은 규칙)</td></tr>
+      <tr><td><code>src/components/recipes/AiEdit*.tsx</code></td><td>입구·입력·제안 패널·연산 줄 4개. 영양 블록은 <code>IngredientSumCard</code> 의 줄 구성·문구 재사용. <b>입력창은 제안이 떠 있는 동안에도 남는다</b>(보정) — <code>mode: 'first' | 'correct'</code> 로 같은 컴포넌트를 쓰되 <b>값은 따로 들고 있는다</b>(돌려쓰면 보정 중에 원래 지시문이 사라져 "내가 뭐라고 말했더라"를 확인할 수 없다)</td></tr>
+      <tr><td><code>lib/recipes/aiEdit.ts</code> — <b>지문·대조</b></td><td><code>operationFingerprint(op)</code> = <code>kind + target</code>
+        (<code>set</code> 은 <b>넣지 않는다</b> — 넣으면 <code>바뀜</code> 이 안 뜬다.
+        <code>ingredient.add</code> 는 재료 이름, <code>step.add</code> 는
+        <code>afterOrder</code>+문장 앞머리로 정체성을 만든다) · <code>diffOperations(prev, next)</code> → <code>유지/바뀜/새로 생김/사라짐</code>. <b>순수 함수</b>라 서버·화면이 같은 것을 부른다. <b>서버 <code>id</code> 로 맞추지 않는다</b> — 호출마다 달라질 수 있어 같은 연산이 매번 "새로 생김"이 된다</td></tr>
+      <tr><td class="ok"><b>쓰기 경로는 새로 만들지 않는다</b></td><td>적용 = 기존 <code>PATCH /api/recipes/:id</code> <b>1회</b> — <code>{ ingredients, steps, servings, applyIngredientNutrition: true }</code></td></tr>
+      <tr><td class="ok"><b>DB 마이그레이션 없음</b></td><td>새 모델·컬럼 0개. 개발과 운영이 같은 NAS MariaDB 를 본다</td></tr>
+      <tr><td class="no"><b>LLM 이 영양을 내놓지 않는다</b></td><td>스키마에 칼로리·탄단지 칸이 <b>없다</b>. 영양은 <code>summarizeIngredientNutrition</code> 만 계산한다</td></tr>
+      <tr><td class="no"><code>aiFilled</code> 에 추가하지 않는다</td><td>그 배지의 뜻은 "AI 가 영상·캡션에서 뽑은 값" 이다. 사용자가 <b>말해서</b> 바뀐 값에 붙이면 뜻이 흐려진다</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>10-3. 상태 관리</h3>
+<ul style="font-size:13.5px; color:var(--pg-ink2)">
+  <li><b>원장 하나</b>: 서버가 준 <code>operations</code> 와 <b>켜진 연산 id 집합</b>만
+    들고 있는다. 화면은 매 변화마다
+    <code>applyOperations(원본 상세, operations, 켜진 id)</code> 를 <b>처음부터</b> 다시
+    돌려 재료·단계·분량·영양 합계를 전량 다시 그린다.
+    <b>체크를 끌 때 합계에서 그 재료만 빼는 증분 갱신은 금지다</b> — 되돌리는 경로를
+    빠뜨린다(<code>derived-state-not-incremental</code>).</li>
+  <li><b><code>preview</code> 는 서버가 계산한 것</b>이다. 화면은 서버의
+    <code>RecipeNutritionSummaryDto</code> 모양을 그대로 쓰고, 체크를 바꿀 때만
+    같은 순수 함수로 다시 계산한다. <b>두 계산이 다른 코드면 갈라진다.</b></li>
+  <li><b>되돌리기</b>: <b>누르기 직전 상세</b>를 화면이 들고 있다가 같은 PATCH 로
+    복원한다(task-014 선례 — <i>"누르기 직전 값 복원만이 값을 잃지 않는다"</i>).
+    직전 영양칸이 비어 있었어도 링크는 남긴다 — 숫자로만 만들면 "빈 칸이었다" 가
+    <code>null</code> 과 구분되지 않는다.</li>
+  <li><b>보정 상태는 두 벌뿐이다</b> — <b>지금 제안 한 벌</b>과 <b>복원용 직전 한 벌</b>.
+    대화 이력은 쌓지 않는다(멀티턴 아님). 보정을 또 하면 <b>그 직전 제안</b>이
+    <code>previousOperations</code> 가 된다. 복원은 <b>1단계만</b>이고, 복원하면
+    <code>prev</code> 를 비운다 — 두 걸음 되돌릴 수 있는 척하지 않는다.</li>
+  <li><b>체크 상태는 지문으로 옮긴다.</b> 보정 뒤 같은 지문이 돌아오면 <b>켜 둔 것은
+    켜진 채, 꺼 둔 것은 꺼진 채</b>다. 새로 생긴 연산만 기본 켜짐이고 배지로 알린다.
+    <b>인덱스나 서버 id 로 옮기면 한 건만 사라져도 전부 어긋난다.</b></li>
+  <li><b>제안이 도착하면 그 자리로 데려간다.</b> 배치 A·C 는 제안을 <b>본문 안</b>에
+    그리므로 접히는 선 밖에 생긴다 — 보내고 나서 아무 일도 안 일어난 것처럼 보이면
+    안 된다. 반대로 <b>체크를 누를 때는 스크롤을 유지한다</b>(매번 맨 위로 튀면 못 읽는다).</li>
+  <li><b>돋보기</b>는 기존 <code>POST /api/nutrition/lookup</code> 그대로. 서버가
+    동시성 1 직렬 큐라 <b>한 번에 하나</b>, 검색 중에는 다른 돋보기를 막되
+    <b>이유를 말한다</b>. 타임아웃을 서버(90초)보다 짧게 잡지 않는다.</li>
+</ul>
+
+<h3>10-4. 구현 순서</h3>
+<ol style="font-size:13.5px; color:var(--pg-ink2)">
+  <li><code>lib/recipes/aiEdit.ts</code> 순수 함수 + 단위 테스트
+    (<b>지어낸 <code>targetId</code></b> · 쌍 해제로 생기는 중복 · 이름 변경 상속 ·
+    <code>atSec</code> 보존 · 멱등 2회 적용)</li>
+  <li><code>lib/ai/prompts/recipeEdit.ts</code> + ajv 스키마 + <b>위반 목록 첨부 1회 재시도</b></li>
+  <li><code>api/recipes/[id]/ai-edit/route.ts</code>(소유자 검사 → 404 → 상한 → 봉인 → 검증 → <code>preview</code>)</li>
+  <li>화면 — 입구(배치 C-2) → 입력 → 제안 패널 → 적용(<code>ConfirmButton</code>) → 토스트 되돌리기</li>
+  <li><b>보정</b> — 입력창 상주 → <code>correction</code>·<code>previousOperations</code> 전송 →
+    지문 대조 배지 4종 → 체크 보존 → <code>보정 전으로</code> 1단계 → 보정 횟수 표기</li>
+  <li>돋보기 연결(기존 경로 재사용) · 3상태 · 오류 문구</li>
+  <li>360/390/412 × 라이트·다크 실측</li>
+</ol>
+
+<h3>10-5. 주의사항</h3>
+<ul style="font-size:13.5px; color:var(--pg-ink2)">
+  <li><b>안 바꾼 것이 안 바뀌었는가</b>를 함께 잰다(task-013) — 제안 패널이
+    <code>손대지 않은 재료 n개 · 단계 n개 — 그대로 둡니다</code> 를 적는 이유다.
+    한 걸음 고칠 때마다 반대쪽을 재야 한다.</li>
+  <li><b>단위가 다르면 값이 조용히 버려진다</b>(task-016). AI 가 만든 재료 줄도 같은
+    자리에 걸린다 — 돋보기가 <code>100g</code> 기준을 돌려줬는데 재료 단위가
+    <code>큰술</code> 이면 <b>채우지 말고 그 사실을 말한다.</b></li>
+  <li><b>보정이 더 나빠질 수 있다</b> — 맞았던 연산이 사라지는 일이 실제로 생긴다
+    (<a href="#s61">§6-1-3 ②</a>). <b>사라진 연산을 목록에서 지우지 마라</b> — 취소선으로
+    남겨 무엇을 잃었는지 보이고, <code>보정 전으로</code> 를 같은 자리에 둔다.
+    <b>조용히 사라지는 것이 이 기능의 가장 큰 실패다.</b></li>
+  <li>빈 상태: 제안 0건이면 <code>unresolved</code> 만 보여 주고 <b>적용 버튼을 숨긴다</b>.
+    "바꿀 것을 찾지 못했습니다" 로 끝내지 말고 <b>다시 쓰게</b> 한다.</li>
+  <li>앱/웹 분기 <b>없음</b>. 카메라·공유·로그인 세 곳만 분기하는 규칙 그대로다 —
+    이 기능은 텍스트 입력뿐이라 <code>Capacitor.isNativePlatform()</code> 을 보지 않는다.
+    단, 입력 중 <b>터치 키보드가 올라오면</b> 하단 고정 입력 줄(배치 A)이 가려진다 —
+    배치 C 를 고르면 이 문제 자체가 없다.</li>
+  <li><b>영양 섹션의 <code>전부 먹으면 N kcal</code> 이 재료 합계 총량과 1kcal 어긋나는 것은
+    새 결함이 아니다</b> — 현행 <code>macroTotals</code> 의 round-then-multiply 드리프트다
+    (<a href="#s7">§7-3</a>). <b>이번 구현에서 고치지 마라</b> — 범위 밖이고, 고치면
+    저장값과 화면이 또 갈라진다.</li>
+  <li>입력칸은 매 입력마다 <b>포커스를 잃지 않아야</b> 한다 — <code>onClose</code> 를
+    효과 의존성에 넣어 키보드가 내려간 결함이 커밋 <code>8208917</code> 에서 이미 한 번 났다.</li>
+</ul>
+
+<!-- ══════════════ 11. 문구 출처 ══════════════ -->
+<h2 id="s11">11. 문구 출처표 — 지어낸 문장 0건 확인</h2>
+<div class="tw">
+  <table>
+    <caption>데모의 한국어 문장 전부. 왼쪽이 데모에 쓴 문구, 오른쪽이 원문 위치다.</caption>
+    <thead><tr><th scope="col">문구</th><th scope="col">출처 (파일:행)</th></tr></thead>
+    <tbody>
+      <tr><td>영양 (1인분) · AI 추정 · AI(<code>AiMark</code>)</td><td><code>RecipeDetailScreen.tsx:280·287·64-69</code></td></tr>
+      <tr><td>이 레시피는 <b>2인분</b> 기준입니다 — 위 값은 1인분이고, 전부 먹으면 <b>1,280kcal</b> 입니다.</td><td><code>RecipeDetailScreen.tsx:298-301</code></td></tr>
+      <tr><td>영양 수치는 <b>추정값</b>입니다. 아래 <b>수정</b>에서 실제 값으로 고칠 수 있습니다.</td><td><code>RecipeDetailScreen.tsx:304-307</code></td></tr>
+      <tr><td>분류 고치기 / 분류 닫기</td><td><code>RecipeDetailScreen.tsx:323</code></td></tr>
+      <tr><td>조리 순서 / 조리 순서가 없습니다 / 단계를 누르면 영상이 <b>그 구간부터</b> 재생됩니다.</td><td><code>RecipeDetailScreen.tsx:351·423·358</code></td></tr>
+      <tr><td>재료 · 보유 n · 부족 n · (선택) · 등록된 재료가 없습니다</td><td><code>RecipeDetailScreen.tsx:431·438·439·455·477</code></td></tr>
+      <tr><td>보유·부족은 냉장고 재고와 이름을 맞춰 <b>그때그때</b> 계산합니다 …</td><td><code>RecipeDetailScreen.tsx:483-487</code></td></tr>
+      <tr><td>내 평가 / 아직 평가 전 / 삭제 / 정말 지울까요? / 한 번 더 누르면 지워집니다 / 달력에 추가</td><td><code>RecipeDetailScreen.tsx:491·494·528·529·532·557</code></td></tr>
+      <tr><td>장보기 목록 만들기</td><td><code>components/shopping/CreateShoppingListButton.tsx:4</code></td></tr>
+      <tr><td>재료 합계 / 재료 8개 중 5개 / 부분합 / 총량 / 1인분(4인분 기준) / 1인분으로 봅니다</td><td><code>IngredientSumCard.tsx:129·131·133·137·139</code></td></tr>
+      <tr><td>영양이 없어 못 센 재료: … / 수량이 비어 못 센 재료: … / 이름이 바뀐 재료 1개 — 값은 옛 이름 기준입니다</td><td><code>IngredientSumCard.tsx:151·154·157</code> · <code>namesText</code> <code>:43</code></td></tr>
+      <tr><td>아래 영양 (1인분) 칸에 넣기 / 지금 영양칸 640kcal → 269kcal 로 바뀝니다 / 5개만 더한 값으로 640 → 269 을 덮어쓸까요?</td><td><code>IngredientSumCard.tsx:181·115·122</code></td></tr>
+      <tr><td>되돌리기 (직전 640kcal)</td><td><code>RecipeFormSheet.tsx:766</code></td></tr>
+      <tr><td>영양정보를 찾지 못했습니다. 값을 직접 입력해 주세요 — 기존 값은 그대로 두었습니다.</td><td><code>src/lib/analysis/lookup.ts:58</code></td></tr>
+      <tr><td>AI 이미지·웹검색 도구의 로그인이 만료돼 지금은 쓸 수 없습니다. 관리자 재인증이 필요합니다 — 그동안 영양값은 직접 입력해 주세요.</td><td><code>src/lib/analysis/http.ts:81</code></td></tr>
+      <tr><td>순서를 기다리는 중이에요 — 전체 검색이 곧 이 재료도 찾습니다</td><td><code>IngredientRows.tsx:166</code></td></tr>
+      <tr><td>'X' 영양정보를 채웠습니다 <span class="i3">(채움 토스트 어투 본)</span></td><td><code>IngredientRows.tsx:78</code></td></tr>
+      <tr><td>AI 응답 형식이 올바르지 않습니다. 다시 시도해 주세요.</td><td><code>src/lib/ai/schemaValidate.ts:239</code></td></tr>
+      <tr><td>AI 서버가 혼잡합니다. 잠시 후 다시 시도해 주세요.</td><td><code>src/lib/ai/llmClient.ts:178</code></td></tr>
+      <tr><td>불러오는 중… / 다시 시도</td><td><code>common/ui.tsx:132·149</code></td></tr>
+      <tr><td>분류를 고쳤습니다 — 추천 조건에 바로 반영됩니다 <span class="i3">(적용 토스트 어투 본)</span></td><td><code>RecipeDetailScreen.tsx:335</code></td></tr>
+      <tr><td>데모에서는 재생되지 않습니다 — 실제 앱에서는 저장해 둔 원본 영상이 이 자리에서 재생됩니다.</td><td><code>themeal-demo.html:597</code></td></tr>
+      <tr><td>레시피 데이터 전체(제목·재료 7개·단계 3개·<code>atSec</code>·640kcal·25분·2인분)</td><td><code>themeal-demo.html:2312·2335-2338</code></td></tr>
+      <tr><td>단위 목록(<code>g</code>·<code>큰술</code>·<code>포기</code>·<code>모</code>·<code>대</code>)</td><td><code>themeal-demo.html:2333-2338</code></td></tr>
+      <tr><td class="wn"><b>v2 보정 화면의 신규 문구 — <code>src/</code> 에 원문이 없다</b><br>
+        <code>다르게 바꾸고 싶으면 여기 적으세요</code> · <code>이대로 고치기</code> ·
+        <code>보정 전으로</code> · <code>보정 N회</code> ·
+        <code>유지 / 바뀜 / 새로 생김 / 사라짐</code> ·
+        <code>보정하면서 맞았던 연산 N건이 사라지고 N건이 새로 생겼습니다</code> ·
+        <code>보정으로 바뀐 것이 없습니다</code> ·
+        <code>보정 뒤 제안에서 빠졌습니다. 필요하면 보정 전으로 되돌리세요</code></td>
+        <td class="wn"><b>designer 작성(출처 없음)</b> — 이 화면이 처음 생기는 것이라
+        원문이 있을 수 없다. 어투는 기존 토스트·확인 문구를 본떴다
+        (<code>RecipeDetailScreen.tsx:335·532</code> · <code>IngredientSumCard.tsx:122</code>).
+        <b>"한 걸음 고칠 때마다 반대쪽을 재야 한다"</b> 는 task-013 기록 원문이다.</td></tr>
+      <tr><td>마늘 뺐으면 2단계 문구에서도 빼줘 / 양념은 그대로 두고 고기만 400g 으로 해줘 / 아까 그거 말고 <span class="i3">(보정 예시 3개)</span></td>
+        <td class="wn"><b>designer 작성</b> — 사용자가 말할 법한 문장을 이 레시피의 어휘
+        (<code>다진 마늘</code>·<code>2단계</code>·<code>400g</code>)로만 지었다</td></tr>
+      <tr><td class="wn"><b>AI 가 만든 3종</b> — 새 단계 문장은 <b>원문 그대로 재사용</b>(이동이므로 새 문장이 아니다) · 새 재료 이름 <code>들기름</code>·<code>들깨가루</code>·<code>소금</code> 은 기준 데모 재고·단가 목록의 어휘(<code>참기름</code>·<code>설탕</code>·<code>간장</code> 계열) · 연산 <code>reason</code> 10줄은 20자 이내 한국어로 designer 가 작성</td><td class="wn"><code>themeal-demo.html:1381-1395</code> + designer 작성 (출처 없음 — 이 3종만)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<hr>
+<p class="i3" style="font-size:12.5px">
+  task-019 데모 v2 · 2026-10-31 · 토큰 원본 <code>src/app/globals.css</code>
+  (sha256 앞 12자 <code>2cf0f2cccfb4</code>) · 검토에 올린 뒤에는 이 파일을 고치지 않는다 —
+  수정 요청은 v3 새 파일 — v1 은 그대로 둔다.
+</p>
+
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. 원장 — 레시피 한 벌과 제안 한 벌. **여기만 데이터다.**
+   화면은 전부 여기서 파생된다(derived-state-not-incremental).
+   ══════════════════════════════════════════════════════════════════════════ */
+var M = function(k,c,p,f){ return {calories:k, carbG:c, proteinG:p, fatG:f}; };
+
+var BASE = {
+  title: '돼지고기 김치찌개 (백종원식)',
+  servings: 2, cookTimeMin: 25,
+  storedKcal: 640, storedCarb: 48, storedProtein: 34, storedFat: 31,
+  ings: [
+    {id:'g1', name:'돼지고기 앞다리살', amount:300,  unit:'g',    per:M(1.86,0,0.19,0.12), src:'식품안전나라 · 생 100g', owned:false},
+    {id:'g2', name:'참기름',           amount:1,    unit:'큰술', per:M(117,0,0,13),       src:null, owned:true},
+    {id:'g3', name:'신김치',           amount:0.25, unit:'포기', per:M(264,48,12,2.4),    src:'식품안전나라 · 1포기 1.2kg', owned:true},
+    {id:'g4', name:'두부',             amount:0.5,  unit:'모',   per:M(252,6.6,28.8,13.8),src:'식품안전나라 · 1모 300g', owned:true},
+    {id:'g5', name:'대파',             amount:1,    unit:'대',   per:M(22,5,1,0.1),       src:'식품안전나라 · 1대 70g', owned:true},
+    {id:'g6', name:'다진 마늘',        amount:1,    unit:'큰술', per:M(17,3.8,0.8,0.1),   src:'식품안전나라 · 1큰술 15g', owned:true},
+    {id:'g7', name:'고춧가루',         amount:1,    unit:'큰술', per:null, src:null, owned:true}
+  ],
+  steps: [
+    {order:1, text:'냄비에 돼지고기와 김치를 넣고 참기름 1큰술에 중불로 5분 볶는다.', atSec:12},
+    {order:2, text:'물 600ml, 고춧가루·설탕·다진 마늘을 넣고 센 불에 끓인다.', atSec:41},
+    {order:3, text:'끓으면 중불로 12분, 두부·대파를 넣고 3분 더 끓인다.', atSec:65}
+  ]
+};
+
+var MOVED = '끓으면 중불로 12분, 두부·대파를 넣고 3분 더 끓인다.';
+
+var INSTRUCTION =
+  '참기름은 들기름으로 바꿨고 다진 마늘은 빼고 들깨가루 1큰술 넣었어. ' +
+  '돼지고기는 400g으로 늘렸고 물도 700ml로 올렸어. ' +
+  '두부·대파 넣는 단계는 끓이기 전으로 옮겨줘. ' +
+  '간은 소금 약간으로 맞췄고 4인분으로 바꿔줘. 그리고 더 맛있게 해줘.';
+
+var GRP = {ing:'재료', step:'조리 순서', sc:'레시피 정보'};
+
+/* ── 첫 제안 10건 — 연산 7종 전부 ──────────────────────────────────────── */
+function baseOps(){ return [
+  {id:'o1', kind:'ingredient.update', chip:'재료 변경', grp:'ing',
+   html:'돼지고기 앞다리살 <s>300g</s> → <b>400g</b>', reason:'양만 400g 으로',
+   act:{t:'iupd', target:'g1', set:{amount:400}}},
+
+  {id:'o2', kind:'ingredient.update', chip:'재료 변경', grp:'ing',
+   html:'<s>참기름</s> → <b>들기름</b> 1큰술', reason:'참기름 대신 들기름',
+   warn:'이름이 바뀌어 새 줄로 취급됩니다 — 기존 영양은 <b>직접 입력</b>이라 덮어쓰지 않고, 값은 옛 이름 기준으로 남습니다',
+   act:{t:'iupd', target:'g2', set:{name:'들기름'}}},
+
+  {id:'o3', kind:'ingredient.remove', chip:'재료 삭제', grp:'ing',
+   html:'다진 마늘 1큰술', reason:'마늘을 뺐습니다',
+   act:{t:'irm', target:'g6'}},
+
+  {id:'o4', kind:'ingredient.add', chip:'재료 추가', grp:'ing',
+   html:'<b>들깨가루</b> 1 큰술', reason:'새로 넣었습니다',
+   warn:'냉장고·캐시에 없어 <b>영양 미정</b>입니다 — 아래 재료 줄의 돋보기로 찾을 수 있습니다',
+   act:{t:'iadd', add:{id:'n1', name:'들깨가루', amount:1, unit:'큰술', per:null, src:null, owned:false, isNew:true}}},
+
+  {id:'o5', kind:'ingredient.add', chip:'재료 추가', grp:'ing',
+   html:'<b>소금</b> <span class="xs">(약간)</span>', reason:'간을 맞춥니다',
+   warn:'양을 못 알아들었습니다 — <b>1 로 지어내지 않고</b> 비워 둡니다. 합계에서는 빠집니다',
+   act:{t:'iadd', add:{id:'n2', name:'소금', amount:null, unit:null, note:'약간',
+                       per:M(0,0,0,0), src:'식품안전나라 · 1g', owned:true, isNew:true}}},
+
+  {id:'o6', kind:'step.update', chip:'단계 수정', grp:'step',
+   html:'1단계 — <s>참기름</s> 1큰술 → <b>들기름</b> 1큰술', reason:'재료를 바꿔 문장도',
+   warn:'재료만 고치고 단계를 두면 <b>단계에 없는 재료</b>가 남습니다. 영상 구간 <b>0:12</b> 은 그대로 둡니다',
+   act:{t:'supd', target:1, text:'냄비에 돼지고기와 김치를 넣고 들기름 1큰술에 중불로 5분 볶는다.'}},
+
+  {id:'o7', kind:'step.update', chip:'단계 수정', grp:'step',
+   html:'2단계 — <s>물 600ml</s> → <b>물 700ml</b>', reason:'물을 700ml 로',
+   act:{t:'supd', target:2, text:'물 700ml, 고춧가루·설탕·다진 마늘을 넣고 센 불에 끓인다.'}},
+
+  {id:'o8', kind:'step.remove', chip:'단계 삭제', grp:'step',
+   html:'3단계 — 끓으면 중불로 12분, 두부·대파를 넣고 3분 더 끓인다.',
+   reason:'순서를 옮기려 지웁니다', pair:'mv',
+   act:{t:'srm', target:3}},
+
+  {id:'o9', kind:'step.add', chip:'단계 추가', grp:'step',
+   html:'1단계 뒤에 — 끓으면 중불로 12분, 두부·대파를 넣고 3분 더 끓인다.',
+   reason:'끓이기 전으로 옮깁니다', pair:'mv',
+   warn:'영상 구간은 <b>AI 가 만들지 않습니다</b> — 새 단계의 구간은 비어 있습니다',
+   act:{t:'sadd', after:1, text:MOVED, atSec:null}},
+
+  {id:'o10', kind:'scalar.update', chip:'레시피 정보', grp:'sc',
+   html:'분량 <s>2인분</s> → <b>4인분</b>', reason:'4인분으로',
+   act:{t:'sc', field:'servings', value:4}}
+]; }
+
+var UNRESOLVED_BASE = [
+  {q:'그리고 더 맛있게 해줘', why:'무엇을 어떻게 바꿀지 알 수 없어 넘겼습니다 — 재료·양·단계로 적어 주세요'}
+];
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. 보정 — 서버가 **연산 목록 전체를 다시** 돌려준다(메타 연산 없음).
+   세 가지를 준비했다: 좋아지는 보정 · **나빠지는 보정** · 못 알아듣는 보정.
+   ══════════════════════════════════════════════════════════════════════════ */
+var CORRECTIONS = {
+  /* ① 잘 읽힌 보정 — 첫 제안이 실제로 빠뜨린 자리를 짚는다.
+     o3 가 `다진 마늘` 재료를 지우는데 o7 의 2단계 문구에는 `다진 마늘` 이 그대로 남아 있다
+     (task-013: "한 걸음 고칠 때마다 반대쪽을 재야 한다" — 첫 제안이 실제로 밟은 자리다). */
+  good: {
+    text: '마늘 뺐으면 2단계 문구에서도 빼줘',
+    build: function(){
+      var ops = baseOps();
+      for (var i = 0; i < ops.length; i++){
+        if (ops[i].id === 'o7'){
+          ops[i].act.text = '물 700ml, 고춧가루·설탕을 넣고 센 불에 끓인다.';
+          ops[i].html = '2단계 — <s>물 600ml</s> → <b>물 700ml</b>, <s>·다진 마늘</s> 뺌';
+          ops[i].reason = '물 700ml · 마늘 문구 뺌';
+        }
+      }
+      return {ops: ops, unresolved: UNRESOLVED_BASE.slice()};
+    }
+  },
+  /* ② **나빠지는 보정** — 합격 조건 12. "양념은 그대로" 를 과하게 읽어
+     맞았던 연산 4건이 사라지고, 묻지 않은 조리시간이 새로 생긴다. */
+  worse: {
+    text: '양념은 그대로 두고 고기만 400g 으로 해줘',
+    build: function(){
+      var drop = {o2:1, o3:1, o4:1, o6:1};
+      var ops = baseOps().filter(function(o){ return !drop[o.id]; });
+      ops.push({id:'x1', kind:'scalar.update', chip:'레시피 정보', grp:'sc',
+        html:'조리시간 <s>25분</s> → <b>30분</b>', reason:'양이 늘어 시간도',
+        act:{t:'sc', field:'cookTimeMin', value:30}});
+      return {ops: ops, unresolved: UNRESOLVED_BASE.slice()};
+    }
+  },
+  /* ③ 못 알아들은 보정 — 연산은 그대로고 `unresolved` 만 하나 는다. */
+  none: {
+    text: '아까 그거 말고',
+    build: function(prev){
+      return {ops: prev.map(cloneOp),
+        unresolved: UNRESOLVED_BASE.concat([
+          {q:'아까 그거 말고', why:'어느 것을 말하는지 알 수 없어 넘겼습니다 — 재료 이름이나 단계 번호로 적어 주세요'}
+        ])};
+    }
+  }
+};
+function cloneOp(o){ return JSON.parse(JSON.stringify(o)); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. 순수 함수 — src/lib/recipes/nutrition.ts 와 aiEdit.ts 의 데모판.
+   화면과 "서버"가 **같은 함수**를 부른다.
+   ══════════════════════════════════════════════════════════════════════════ */
+function r1(v){ return Math.round(v * 10) / 10; }
+function roundMacros(m){
+  return {calories: Math.round(m.calories), carbG: r1(m.carbG),
+          proteinG: r1(m.proteinG), fatG: r1(m.fatG)};
+}
+function servingsOf(v){
+  return (typeof v === 'number' && isFinite(v) && v > 0) ? Math.round(v) : 1;
+}
+/** summarizeIngredientNutrition — 반올림은 **마지막에 한 번만**. */
+function summarize(rows, servings){
+  var n = servingsOf(servings), counted = 0, missN = 0, missA = 0;
+  var raw = {calories:0, carbG:0, proteinG:0, fatG:0};
+  var missNames = [], noAmtNames = [];
+  for (var i = 0; i < rows.length; i++){
+    var row = rows[i];
+    if (row.per === null || row.per === undefined){ missN++; missNames.push(row.name); continue; }
+    var a = row.amount;
+    if (typeof a !== 'number' || !isFinite(a) || a <= 0){ missA++; noAmtNames.push(row.name); continue; }
+    counted++;
+    raw.calories  += row.per.calories  * a;
+    raw.carbG     += row.per.carbG     * a;
+    raw.proteinG  += row.per.proteinG  * a;
+    raw.fatG      += row.per.fatG      * a;
+  }
+  return {
+    ingredientCount: rows.length, countedCount: counted,
+    missingNutrition: missN, missingAmount: missA,
+    partial: counted > 0 && counted < rows.length,
+    total: roundMacros(raw),
+    perServing: roundMacros({calories: raw.calories / n, carbG: raw.carbG / n,
+                             proteinG: raw.proteinG / n, fatG: raw.fatG / n}),
+    servings: n, missNames: missNames, noAmtNames: noAmtNames
+  };
+}
+
+/** applyOperations — **원본에서 처음부터** 다시 만든다. 증분 갱신 없음. */
+function applyOps(ops, onKeys, filled){
+  var ings = BASE.ings.map(function(g){ return {
+    id:g.id, name:g.name, amount:g.amount, unit:g.unit, per:g.per, src:g.src,
+    owned:g.owned, note:g.note || null, isNew:false, stale:false }; });
+  var steps = BASE.steps.map(function(s){ return {order:s.order, text:s.text, atSec:s.atSec}; });
+  var servings = BASE.servings, cookTimeMin = BASE.cookTimeMin;
+
+  for (var i = 0; i < ops.length; i++){
+    var op = ops[i];
+    if (onKeys.indexOf(fp(op)) < 0) continue;
+    var a = op.act, g, idx;
+    if (a.t === 'iupd'){
+      g = find(ings, a.target);
+      if (!g) continue;                       /* 지어낸 targetId 는 버린다 */
+      if (a.set.amount !== undefined) g.amount = a.set.amount;
+      if (a.set.name !== undefined){ g.name = a.set.name; g.stale = true; }
+    } else if (a.t === 'irm'){
+      idx = indexOf(ings, a.target);
+      if (idx >= 0) ings.splice(idx, 1);
+    } else if (a.t === 'iadd'){
+      var add = {};
+      for (var k in a.add) if (Object.prototype.hasOwnProperty.call(a.add, k)) add[k] = a.add[k];
+      /* 돋보기로 채운 값이 있으면 그것을 쓴다(단위가 맞을 때만 — task-016) */
+      if (filled && filled[add.id]){ add.per = filled[add.id].per; add.src = filled[add.id].src; }
+      ings.push(add);
+    } else if (a.t === 'supd'){
+      var s = findStep(steps, a.target);
+      if (s) s.text = a.text;                 /* atSec 는 건드리지 않는다 */
+    } else if (a.t === 'srm'){
+      var si = indexOfStep(steps, a.target);
+      if (si >= 0) steps.splice(si, 1);
+    } else if (a.t === 'sadd'){
+      var at = (a.after === null) ? steps.length : indexOfStep(steps, a.after) + 1;
+      if (at <= 0) at = steps.length;
+      steps.splice(at, 0, {order:null, text:a.text, atSec:a.atSec});
+    } else if (a.t === 'sc'){
+      if (a.field === 'servings') servings = a.value;
+      if (a.field === 'cookTimeMin') cookTimeMin = a.value;
+    }
+  }
+  for (var j = 0; j < steps.length; j++) steps[j].order = j + 1;
+  return {ings: ings, steps: steps, servings: servings, cookTimeMin: cookTimeMin};
+}
+function find(arr, id){ for (var i=0;i<arr.length;i++) if (arr[i].id===id) return arr[i]; return null; }
+function indexOf(arr, id){ for (var i=0;i<arr.length;i++) if (arr[i].id===id) return i; return -1; }
+function findStep(arr, o){ for (var i=0;i<arr.length;i++) if (arr[i].order===o) return arr[i]; return null; }
+function indexOfStep(arr, o){ for (var i=0;i<arr.length;i++) if (arr[i].order===o) return i; return -1; }
+
+/* ── 연산 **지문** — 서버 `id` 는 호출마다 달라질 수 있어 못 쓴다(§9-3) ─────
+   `kind` + `target`. 같은 지문인데 내용이 다르면 `바뀜`, 지문 자체가 없으면
+   `새로 생김`·`사라짐` 이다. 체크 상태도 **지문으로** 들고 다닌다. */
+/**
+ * 연산 **지문** — 같은 연산인지 판정하는 키.
+ *
+ * `kind` 는 **계약에 적힌 이름**을 쓴다(`ingredient.update|g1`). 내부 약어(`iupd`)를
+ * 쓰면 화면·문서·개발자가 서로 다른 키를 말하게 된다.
+ *
+ * **지문에 `set` 을 넣지 않는다.** 넣으면 값이 바뀔 때 지문도 바뀌어
+ * `바뀜` 이 영영 안 뜨고 `사라짐 + 새로 생김` 으로만 보인다 — 1건 고쳤는데
+ * 2건이 움직인 것처럼 읽힌다. 지문은 **무엇에 대한 연산인가**(정체성)만 담고,
+ * 내용 비교는 `body()` 가 따로 한다.
+ *
+ * `target` 이 없는 두 연산은 **내용에서 정체성을 꺼낸다**:
+ * - `ingredient.add` → 재료 **이름**(이름이 바뀌면 다른 재료다)
+ * - `step.add`       → `afterOrder` + 문장 앞머리(같은 자리에 두 단계를 더할 수 있다 —
+ *                      자리만으로 맞추면 둘이 **한 지문으로 뭉개진다**)
+ */
+function fp(op){
+  var a = op.act, t;
+  if (a.target !== undefined) t = a.target;
+  else if (a.add) t = a.add.name;
+  else if (a.field) t = a.field;
+  else if (a.t === 'sadd') t = String(a.after) + '#' + String(a.text).slice(0, 24);
+  else t = '';
+  return op.kind + '|' + t;
+}
+function body(op){ return JSON.stringify(op.act); }
+
+/** 이전 제안과 대조 — 유지 / 바뀜 / 새로 생김 / 사라짐. */
+function diffOps(prev, next){
+  var pm = {}, nm = {}, i;
+  for (i=0;i<prev.length;i++) pm[fp(prev[i])] = prev[i];
+  for (i=0;i<next.length;i++) nm[fp(next[i])] = next[i];
+  var mark = {}, gone = [], counts = {keep:0, chg:0, add:0, gone:0};
+  for (i=0;i<next.length;i++){
+    var k = fp(next[i]);
+    if (!pm[k]){ mark[k] = 'add'; counts.add++; }
+    else if (body(pm[k]) !== body(next[i])){ mark[k] = 'chg'; counts.chg++; }
+    else { mark[k] = 'keep'; counts.keep++; }
+  }
+  for (i=0;i<prev.length;i++){
+    if (!nm[fp(prev[i])]){ gone.push(prev[i]); counts.gone++; }
+  }
+  return {mark: mark, gone: gone, counts: counts};
+}
+var DIFF_LABEL = {keep:'유지', chg:'바뀜', add:'새로 생김', gone:'사라짐'};
+
+/** 같은 문장이 두 번 들어갔는가 — 쌍 해제의 결과를 **파생값으로** 판정한다(§5 ④-A). */
+function dupText(steps){
+  var seen = {}, dups = [];
+  for (var i=0;i<steps.length;i++){
+    var t = steps[i].text;
+    if (seen[t]) { if (dups.indexOf(t) < 0) dups.push(t); } else seen[t] = 1;
+  }
+  return dups;
+}
+/** 손대지 않은 것 — task-013: "안 바꾼 것을 바꾸지 않았는가"도 같이 재야 한다. */
+function untouched(ops, onKeys){
+  var ti = {}, ts = {};
+  for (var i=0;i<ops.length;i++){
+    var op = ops[i]; if (onKeys.indexOf(fp(op)) < 0) continue;
+    var a = op.act;
+    if (a.t==='iupd'||a.t==='irm') ti[a.target] = 1;
+    if (a.t==='supd'||a.t==='srm') ts[a.target] = 1;
+  }
+  var ni = 0, ns = 0, x;
+  for (x=0;x<BASE.ings.length;x++) if (!ti[BASE.ings[x].id]) ni++;
+  for (x=0;x<BASE.steps.length;x++) if (!ts[BASE.steps[x].order]) ns++;
+  return {ings: ni, steps: ns};
+}
+
+/* 숫자 표기 */
+function fmtNum(n){ return Math.round(n).toLocaleString('ko-KR'); }
+function fmtGram(n){ return n.toLocaleString('ko-KR', {maximumFractionDigits:1}); }
+function fmtAmount(n){
+  if (n === null || n === undefined) return '';
+  return (n === Math.round(n)) ? String(n) : String(Number(n.toFixed(2)));
+}
+function mmss(sec){
+  if (sec === null || sec === undefined) return '';
+  var m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+/** `소금 · 후추 · 참기름 외 2개` — IngredientSumCard.namesText */
+function namesText(names, max){
+  max = max || 3;
+  var head = names.slice(0, max).join(' · ');
+  var rest = names.length - Math.min(names.length, max);
+  return rest > 0 ? (head + ' 외 ' + rest + '개') : head;
+}
+function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. 상태 — 화면이 들고 있는 것은 **제안 한 벌 + 켜 둔 지문 + 직전 한 벌**뿐이다.
+   대화 이력은 쌓지 않는다(멀티턴 아님 — §9 범위 경계).
+   ══════════════════════════════════════════════════════════════════════════ */
+var LOOKUPS = {
+  found: {ok:true,  per:M(39,1.2,1.4,3.3), src:'식품안전나라 · 1큰술 7g', unit:'큰술'},
+  unit:  {ok:true,  per:M(5.54,0.17,0.2,0.46), src:'식품안전나라 · 100g', unit:'100g'},
+  none:  {ok:false, status:404,
+          msg:'영양정보를 찾지 못했습니다. 값을 직접 입력해 주세요 — 기존 값은 그대로 두었습니다.'},
+  auth:  {ok:false, status:503,
+          msg:'AI 이미지·웹검색 도구의 로그인이 만료돼 지금은 쓸 수 없습니다. 관리자 재인증이 필요합니다 — 그동안 영양값은 직접 입력해 주세요.'}
+};
+
+var ST = {
+  layout: 'C',        /* A | B | C */
+  nutMode: 'always',  /* always | opt */
+  pairMode: 'warn',   /* warn | pair */
+  view: 'idle',       /* idle compose over loading proposal nothing applied reverted e400 e422 e503 */
+  text: '',
+  corr: '',           /* 보정 입력창 */
+  ops: [],            /* 지금 들고 있는 제안 한 벌 */
+  unres: [],
+  on: [],             /* 켜 둔 연산 **지문** 집합 */
+  prev: null,         /* 보정 직전 한 벌 {ops,unres,on} — **1단계만** */
+  diff: null,         /* 직전과의 대조 결과 */
+  corrCount: 0,
+  applyNut: true,
+  confirming: false,
+  filled: {},
+  lookupPick: 'found',
+  lookup: null,
+  toast: null,
+  scrollToResult: false,
+  fold: true,
+  rowUp: false,
+  corrBusy: false
+};
+var TIMER = null, CTIMER = null;
+
+function loadProposal(){
+  ST.ops = baseOps();
+  ST.unres = UNRESOLVED_BASE.slice();
+  ST.on = ST.ops.map(fp);
+  ST.prev = null; ST.diff = null; ST.corrCount = 0; ST.corr = '';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. 화면 — 전부 다시 그린다.
+   ══════════════════════════════════════════════════════════════════════════ */
+function macroLine(label, m, dim){
+  return '<div class="ml' + (dim ? ' was' : '') + '">' +
+    '<span class="lb">' + label + '</span>' +
+    '<span class="vs"><b>' + fmtNum(m.calories) + '</b><span class="xs"> kcal</span>' +
+    '<span class="g"><i class="mk" style="background:var(--carb)"></i>탄 ' + fmtGram(m.carbG) + '</span>' +
+    '<span class="g"><i class="mk" style="background:var(--protein)"></i>단 ' + fmtGram(m.proteinG) + '</span>' +
+    '<span class="g"><i class="mk" style="background:var(--fat)"></i>지 ' + fmtGram(m.fatG) + '</span>' +
+    '</span></div>';
+}
+
+function entryChip(){
+  return '<button type="button" class="chip ac" data-act="open">말로 고치기</button>';
+}
+
+/** 배치 A 의 접힌 입력줄 — 누르면 펼쳐진다. */
+function collapsedBar(){
+  return '<div style="display:flex;gap:8px;align-items:center;min-width:0">' +
+    '<button type="button" class="ta" data-act="open" style="text-align:left;' +
+      'color:var(--ink3);cursor:pointer;display:flex;align-items:center">' +
+      '바꿀 것을 말로 적어 주세요</button>' +
+    '<button type="button" class="mag" data-act="open" aria-label="말로 고치기 입력 열기">↑</button>' +
+    '</div>';
+}
+
+/**
+ * 입력창 — **제안이 떠 있는 동안에도 남는다**(2026-10-31 사용자 요청).
+ * `mode` 가 'correct' 면 보정용이다. 두 입력은 서로 다른 값을 들고 있으므로
+ * 같은 칸을 돌려쓰지 않는다 — 돌려쓰면 보정 중에 원래 지시문이 사라져
+ * "내가 뭐라고 말했더라" 를 확인할 수 없다.
+ */
+function composer(mode){
+  var correcting = (mode === 'correct');
+  var val = correcting ? ST.corr : ST.text;
+  var over = val.length > 500;
+  var empty = val.trim().length === 0;
+  var ph = correcting
+    ? '잘못 읽은 곳을 짚어 주세요 (예: 마늘 뺐으면 2단계 문구에서도 빼줘)'
+    : '예: 두부 반 모 더 넣었고 참기름은 안 썼어';
+  var h = '<div class="cmp' + (correcting ? ' corr' : '') + '" data-cmp="' + mode + '">';
+  if (correcting){
+    h += '<div class="cmph">' +
+      '<b>다르게 바꾸고 싶으면 여기 적으세요</b>' +
+      (ST.corrCount ? '<span class="bdg neu">보정 ' + ST.corrCount + '회</span>' : '') +
+      '</div>';
+  }
+  h += '<textarea class="ta" rows="' + (correcting ? 2 : 3) + '" ' +
+      'aria-label="' + (correcting ? '제안을 다르게 바꾸고 싶은 내용' : '레시피에 무엇을 바꿀지 적어 주세요') + '" ' +
+      'placeholder="' + ph + '">' + esc(val) + '</textarea>' +
+    '<div class="act">' +
+      '<span class="cnt"' + (over ? ' style="color:var(--bad)"' : '') + '>' + val.length + ' / 500자</span>' +
+      (correcting
+        ? (ST.prev
+            ? '<button type="button" class="btn gh send" data-act="unfix">보정 전으로</button>'
+            : '')
+        : '<button type="button" class="btn gh send" data-act="cancel">취소</button>') +
+      '<button type="button" class="btn pri send" data-act="' + (correcting ? 'fix' : 'send') + '"' +
+        ((empty || over || ST.corrBusy) ? ' disabled' : '') + '>' +
+        (correcting ? (ST.corrBusy ? '고치는 중…' : '이대로 고치기') : '보내기') + '</button>' +
+    '</div>';
+  if (over){
+    h += '<div class="errb" style="margin-top:8px">지시문은 500자까지입니다 — ' +
+      (val.length - 500) + '자를 줄여 주세요.</div>';
+  }
+  /* 아래 예시 칩 줄은 **데모 전용 비계**다(실제 앱에는 없다). 높이 실측에서
+     빼고 재려고 `data-scaffold` 를 달아 둔다. */
+  h += '<div class="exq" data-scaffold="1">';
+  if (correcting){
+    h += '<button type="button" class="chip" data-cx="good">보정 예시 ① 잘 읽힘</button>' +
+         '<button type="button" class="chip" data-cx="worse">② <b>더 나빠지는 보정</b></button>' +
+         '<button type="button" class="chip" data-cx="none">③ 못 알아듣는 보정</button>';
+  } else {
+    h += '<button type="button" class="chip" data-ex="1">이 데모의 예시 지시문 넣기</button>' +
+         '<button type="button" class="chip" data-ex="2">바꿀 것이 없는 지시문</button>' +
+         '<button type="button" class="chip" data-ex="3">501자 지시문</button>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+function loadingBlock(label){
+  return '<div class="c" style="margin-top:10px">' +
+    '<div class="loading" role="status">' + (label || '레시피를 읽고 바꿀 것을 찾는 중…') + '</div>' +
+    '<div class="xs" style="text-align:center">레시피 1개를 읽는 요청 1회입니다 — 보통 수 초.</div>' +
+    '<button type="button" class="btn gh" style="margin-top:10px" data-act="cancel">취소</button>' +
+    '</div>';
+}
+
+function errBlock(msg, retry){
+  return '<div class="errb" style="margin-top:10px" role="alert">' +
+    '<div>' + msg + '</div>' +
+    (retry ? '<button type="button" class="rty" data-act="send">다시 시도</button>' : '') +
+    '<button type="button" class="rty" data-act="cancel" style="margin-left:14px">직접 입력</button>' +
+    '</div>';
+}
+
+function nothingBlock(){
+  return '<div class="prop"><div class="hd">' +
+    '<div class="ttl">바꿀 것을 찾지 못했습니다 <span class="bdg warn">제안 0건</span></div>' +
+    '<div class="q">“' + esc('그리고 더 맛있게 해줘') + '”</div></div>' +
+    '<div class="bd">' +
+    '<div class="empty">적용할 변경이 없습니다</div>' +
+    '<div class="unres"><div class="t">못 알아들은 지시 1건</div>' +
+    '<div class="q">“그리고 더 맛있게 해줘”</div>' +
+    '<div class="h">무엇을 어떻게 바꿀지 알 수 없어 넘겼습니다 — 재료·양·단계로 적어 주세요</div></div>' +
+    '<div class="btnrow"><button type="button" class="btn gh" data-act="cancel">닫기</button>' +
+    '<button type="button" class="btn pri" data-act="open">다시 쓰기</button></div>' +
+    '</div></div>';
+}
+
+function opRow(op, dup){
+  var key = fp(op);
+  var on = ST.on.indexOf(key) >= 0;
+  var warn = op.warn || '';
+  var mk = ST.diff ? ST.diff.mark[key] : null;
+  if (op.pair === 'mv' && ST.pairMode === 'pair'){
+    warn = (warn ? warn + ' · ' : '') + '순서 이동 — 두 연산이 <b>한 쌍</b>이라 함께 켜고 꺼집니다';
+  }
+  if (op.act.t === 'srm' && !on && dup.length){
+    warn = '<b>해제하면 같은 문장이 두 번 들어갑니다</b> — 아래 조리 순서를 보세요';
+  }
+  if (mk === 'chg') warn = (warn ? warn + ' · ' : '') + '보정으로 <b>내용이 바뀌었습니다</b> — 다시 읽어 보세요';
+  if (mk === 'add') warn = (warn ? warn + ' · ' : '') + '보정에서 <b>새로 생겼습니다</b> — 요청하지 않은 것일 수 있습니다';
+  return '<label class="op' + (mk ? ' d-' + mk : '') + '">' +
+    '<input type="checkbox" data-op="' + esc(key) + '"' + (on ? ' checked' : '') + '>' +
+    '<span class="ob">' +
+      '<span class="tx"><span class="k">' + op.chip + '</span>' +
+      (mk ? '<span class="dm d-' + mk + '">' + DIFF_LABEL[mk] + '</span>' : '') +
+      op.html + '</span>' +
+      '<span class="rs">' + esc(op.reason) + '</span>' +
+      (warn ? '<span class="wr">⚠ ' + warn + '</span>' : '') +
+    '</span></label>';
+}
+
+function goneRow(op){
+  return '<div class="op gone">' +
+    '<span class="gx" aria-hidden="true">✕</span>' +
+    '<span class="ob">' +
+      '<span class="tx"><span class="k">' + op.chip + '</span>' +
+      '<span class="dm d-gone">사라짐</span>' + op.html + '</span>' +
+      '<span class="wr">⚠ 보정 뒤 제안에서 <b>빠졌습니다</b>. 필요하면 <b>보정 전으로</b> 되돌리세요.</span>' +
+    '</span></div>';
+}
+
+function proposal(){
+  var next = applyOps(ST.ops, ST.on, ST.filled);
+  var now  = applyOps(ST.ops, [], ST.filled);
+  var sn = summarize(next.ings, next.servings);
+  var s0 = summarize(now.ings, now.servings);
+  var dup = dupText(next.steps);
+  var ut = untouched(ST.ops, ST.on);
+  var stale = 0, i;
+  for (i = 0; i < next.ings.length; i++) if (next.ings[i].stale) stale++;
+
+  var h = '<div class="prop"><div class="hd">' +
+    '<div class="ttl">바꿀 것 ' + ST.ops.length + '건을 찾았습니다' +
+      '<span class="bdg neu">' + ST.ops.length + '건 중 ' + ST.on.length + '건 선택</span>' +
+      (ST.corrCount ? '<span class="bdg acc">보정 ' + ST.corrCount + '회</span>' : '') +
+    '</div>' +
+    '<div class="q">“' + esc(INSTRUCTION) + '”</div>' +
+    (ST.corrCount ? '<div class="q cq">↳ 보정: “' + esc(ST.lastCorr || '') + '”</div>' : '') +
+    '</div><div class="bd">' +
+    '<div class="live" role="status">' +
+      '연산 ' + ST.ops.length + '건 중 <b>' + ST.on.length + '건</b> 선택 · ' +
+      '1인분 <b>' + fmtNum(sn.perServing.calories) + 'kcal</b>' +
+      (sn.partial ? ' <b>(' + sn.ingredientCount + '개 중 ' + sn.countedCount + '개 기준)</b>' : '') +
+      (ST.diff ? ' · 보정 결과 유지 <b>' + ST.diff.counts.keep + '</b> · 바뀜 <b>' +
+        ST.diff.counts.chg + '</b> · 새로 생김 <b>' + ST.diff.counts.add + '</b> · 사라짐 <b>' +
+        ST.diff.counts.gone + '</b>' : '') +
+    '</div>';
+
+  /* 보정 결과 요약 — **나빠졌을 때 가장 크게 말한다** */
+  if (ST.diff){
+    var c = ST.diff.counts;
+    var bad = (c.gone > 0 || c.add > 0);
+    h += '<div class="' + (bad ? 'errb' : 'okb') + '" style="margin-bottom:10px"' +
+      (bad ? ' role="alert"' : '') + '>' +
+      (bad
+        ? '보정하면서 <b>맞았던 연산 ' + c.gone + '건이 사라지고 ' + c.add + '건이 새로 생겼습니다.</b>' +
+          '<br><span class="sm">한 걸음 고칠 때마다 <b>반대쪽을 다시 봐야 합니다</b> — ' +
+          '아래 <b>사라짐</b> 줄을 확인하고, 아니면 <b>보정 전으로</b> 되돌리세요.</span>'
+        : (c.chg > 0
+            ? '보정으로 <b>' + c.chg + '건이 바뀌고 나머지 ' + c.keep + '건은 그대로입니다.</b>' +
+              '<br><span class="sm">켜 두셨던 체크는 <b>그대로 유지</b>했습니다.</span>'
+            : '보정으로 <b>바뀐 것이 없습니다.</b>' +
+              '<br><span class="sm">무엇을 어떻게 바꿀지 적어 주세요 — 재료 이름이나 단계 번호가 들어가면 잘 읽습니다.</span>')) +
+      '</div>';
+  }
+
+  /* 연산 묶음 — 재료 / 조리 순서 / 레시피 정보 */
+  var grps = ['ing','step','sc'];
+  for (var gi = 0; gi < grps.length; gi++){
+    var g = grps[gi];
+    var rows = ST.ops.filter(function(o){ return o.grp === g; });
+    var goneRows = ST.diff ? ST.diff.gone.filter(function(o){ return o.grp === g; }) : [];
+    if (!rows.length && !goneRows.length) continue;
+    var onN = rows.filter(function(o){ return ST.on.indexOf(fp(o)) >= 0; }).length;
+    h += '<div class="gh4">' + GRP[g] +
+         ' <span class="bdg neu">' + onN + ' / ' + rows.length + '</span>' +
+         (goneRows.length ? ' <span class="bdg bad">사라짐 ' + goneRows.length + '</span>' : '') +
+         '</div>';
+    for (i = 0; i < rows.length; i++) h += opRow(rows[i], dup);
+    for (i = 0; i < goneRows.length; i++) h += goneRow(goneRows[i]);
+  }
+
+  /* 못 알아들은 지시 — 조용히 무시하지 않는다 */
+  if (ST.unres.length){
+    h += '<div class="unres"><div class="t">못 알아들은 지시 ' + ST.unres.length + '건</div>';
+    for (i = 0; i < ST.unres.length; i++){
+      h += '<div class="q">“' + esc(ST.unres[i].q) + '”</div>' +
+           '<div class="h">' + esc(ST.unres[i].why) + '</div>';
+    }
+    h += '</div>';
+  }
+
+  /* 같은 문장 두 번 — 파생 판정(§5 ④-A) */
+  if (dup.length){
+    h += '<div class="errb" style="margin-top:10px" role="alert">' +
+      '같은 문장이 <b>2번</b> 들어갑니다 — ' + esc(namesText(dup, 1)) +
+      '<br><span class="sm">순서를 옮기는 지시는 <b>삭제 + 추가 두 연산</b>이라 ' +
+      '한쪽만 끄면 이렇게 됩니다.</span></div>';
+  }
+
+  h += '<div class="keep">손대지 않은 재료 <b>' + ut.ings + '개</b> · 단계 <b>' +
+       ut.steps + '개</b> — 그대로 둡니다.</div>';
+
+  /* ── 영양: 현재 → 변경 후. 체크가 바뀌면 전량 재계산된다 ───────── */
+  h += '<div class="c flat" style="margin-top:12px">' +
+    '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0">' +
+      '<b class="sm" style="flex:none">재료 합계</b>' +
+      '<span class="sm m2" style="flex:1;min-width:0">재료 ' + sn.ingredientCount +
+        '개 중 ' + sn.countedCount + '개</span>' +
+      (sn.partial ? '<span class="bdg warn">부분합</span>' : '') +
+    '</div>' +
+    '<div class="diff" style="margin-top:8px">' +
+      macroLine('<span class="xs">지금</span> 총량', s0.total, true) +
+      macroLine('<span class="xs" style="color:var(--accent)">변경 후</span> 총량', sn.total, false) +
+      macroLine('<span class="xs">지금</span> ' +
+        (s0.servings > 1 ? '1인분(' + s0.servings + '인분 기준)' : '1인분으로 봅니다'), s0.perServing, true) +
+      macroLine('<span class="xs" style="color:var(--accent)">변경 후</span> ' +
+        (sn.servings > 1 ? '1인분(' + sn.servings + '인분 기준)' : '1인분으로 봅니다'), sn.perServing, false) +
+    '</div>';
+
+  if (sn.missNames.length || sn.noAmtNames.length || stale){
+    h += '<div class="xs" style="margin-top:8px;color:var(--ink2)">';
+    if (sn.missNames.length)  h += '<div>영양이 없어 못 센 재료: ' + esc(namesText(sn.missNames)) + '</div>';
+    if (sn.noAmtNames.length) h += '<div>수량이 비어 못 센 재료: ' + esc(namesText(sn.noAmtNames)) + '</div>';
+    if (stale) h += '<div>이름이 바뀐 재료 ' + stale + '개 — 값은 옛 이름 기준입니다</div>';
+    h += '</div>';
+  }
+
+  if (ST.nutMode === 'opt'){
+    h += '<label class="op" style="border-top:1px solid var(--line);border-bottom:0;margin-top:8px">' +
+      '<input type="checkbox" data-nut="1"' + (ST.applyNut ? ' checked' : '') + '>' +
+      '<span class="ob"><span class="tx"><span class="k">영양</span>' +
+      '<b>영양 (1인분) 다시 계산</b></span>' +
+      '<span class="rs">' + (ST.applyNut
+        ? '재료에서 다시 계산한 값으로 네 칸을 채웁니다'
+        : '영양 네 칸은 ' + fmtNum(BASE.storedKcal) + 'kcal 그대로 둡니다 — 옛 재료 기준입니다') +
+      '</span></span></label>';
+  }
+
+  var willWrite = (ST.nutMode === 'always') || ST.applyNut;
+  h += '<div class="xs" style="margin-top:8px">' + (willWrite
+      ? '지금 영양칸 ' + fmtNum(BASE.storedKcal) + 'kcal → ' + fmtNum(sn.perServing.calories) + 'kcal 로 바뀝니다'
+      : '영양칸은 ' + fmtNum(BASE.storedKcal) + 'kcal 그대로입니다') + '</div>';
+  h += '</div>';
+
+  var needConfirm = willWrite && sn.partial;
+  var label = ST.confirming
+    ? (needConfirm
+        ? sn.countedCount + '개만 더한 값으로 ' + fmtNum(BASE.storedKcal) + ' → ' +
+          fmtNum(sn.perServing.calories) + ' 을 덮어쓸까요?'
+        : '한 번 더 누르면 적용됩니다')
+    : '선택한 ' + ST.on.length + '건 적용';
+  h += '<div class="btnrow">' +
+    '<button type="button" class="btn gh" data-act="cancel">취소</button>' +
+    '<button type="button" class="btn pri" data-act="apply"' +
+      (ST.on.length === 0 ? ' disabled' : '') + ' style="flex:1.6">' + esc(label) + '</button>' +
+    '</div>';
+  if (ST.on.length === 0){
+    h += '<div class="xs" style="margin-top:6px">연산을 하나도 고르지 않았습니다 — ' +
+         '적용할 것이 없습니다.</div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+/** 본문에 들어가는 **결과** 블록(입력창은 따로다). */
+function resultHtml(){
+  if (ST.view === 'loading') return loadingBlock();
+  if (ST.view === 'proposal') return proposal();
+  if (ST.view === 'nothing') return nothingBlock();
+  if (ST.view === 'e400') return errBlock('지시문을 다시 적어 주세요 — 500자를 넘었거나 빈 문장입니다.', false);
+  if (ST.view === 'e422') return errBlock('AI 응답 형식이 올바르지 않습니다. 다시 시도해 주세요.', true);
+  if (ST.view === 'e503') return errBlock('AI 서버가 혼잡합니다. 잠시 후 다시 시도해 주세요.', true);
+  return '';
+}
+/** 지금 화면에 띄울 입력창 — 제안이 떠 있으면 **보정용**으로 바뀐다. */
+function composerHtml(){
+  if (ST.view === 'proposal') return composer('correct');
+  if (ST.view === 'compose' || ST.view === 'over') return composer('first');
+  return '';
+}
+var OPEN_VIEWS = ['compose','over','loading','proposal','nothing','e400','e422','e503'];
+function isOpen(){ return OPEN_VIEWS.indexOf(ST.view) >= 0; }
+
+/* 돋보기 — 신규 재료 줄에 붙는다(A안) */
+function lookupHtml(g){
+  if (!g.isNew) return '';
+  var L = ST.lookup;
+  var mine = L && L.id === g.id;
+  if (mine && L.state === 'searching'){
+    return '<div class="lkp" role="status"><div class="hd">' +
+      '<span class="g"><b>' + esc(g.name) + '</b> 영양정보를 웹에서 찾는 중…<br>' +
+      '<span class="xs">실측 <b>32.9초</b>/이름입니다. 서버 상한은 90초예요.</span></span>' +
+      '<button type="button" class="cx" data-lkcancel="1">취소</button></div></div>';
+  }
+  if (mine && L.state === 'done'){
+    var r = L.res;
+    if (r.ok){
+      if (r.unit === g.unit){
+        return '<div class="lkp"><b style="color:var(--good)">채웠습니다</b> — ' +
+          fmtNum(r.per.calories) + 'kcal / 1' + esc(g.unit) +
+          '<br><span class="xs">출처 ' + esc(r.src) + '</span></div>';
+      }
+      return '<div class="lkp"><b style="color:var(--warn)">단위가 다릅니다</b> — ' +
+        '찾은 값은 <b>' + esc(r.unit) + '</b> 기준인데 이 재료는 <b>' + esc(g.unit) + '</b> 입니다.' +
+        '<br><span class="xs">값을 지어내 채우지 않고 그대로 둡니다 — 단위를 맞춘 뒤 다시 찾아 주세요.</span></div>';
+    }
+    return '<div class="lkp" role="alert"><b style="color:var(--bad)">' +
+      (r.status === 404 ? '찾지 못했습니다' : '지금은 쓸 수 없습니다') + '</b><br>' +
+      '<span class="xs">' + esc(r.msg) + '</span></div>';
+  }
+  if (L && L.state === 'searching' && (g.per === null || g.per === undefined)){
+    return '<div class="lkp"><span class="xs">순서를 기다리는 중이에요 — ' +
+      '전체 검색이 곧 이 재료도 찾습니다</span></div>';
+  }
+  return '';
+}
+
+function ingRow(g, chg){
+  var noNut = (g.per === null || g.per === undefined);
+  return '<div class="ing' + (chg ? ' chg' : '') + '">' +
+    (chg ? '<span class="bdg acc" style="flex:none">바뀜</span>' : '') +
+    '<span class="nm"><b>' + esc(g.name) +
+      (g.note ? ' <span class="sm" style="color:var(--ink3);font-weight:400">(' + esc(g.note) + ')</span>' : '') +
+      '</b>' +
+      (noNut ? '<span class="xs">영양 미정</span>' : '') +
+    '</span>' +
+    ((g.amount === null && !g.unit) ? '' :
+      '<span class="qt">' + fmtAmount(g.amount) + (g.unit || '') + '</span>') +
+    (noNut && g.isNew
+      ? '<button type="button" class="mag" data-mag="' + g.id + '" aria-label="' +
+        esc(g.name) + ' 영양정보 검색">⌕</button>'
+      : '') +
+    '<span class="bdg ' + (g.owned ? 'good' : 'bad') + '">' + (g.owned ? '보유' : '부족') + '</span>' +
+    '</div>';
+}
+
+/** 선택한 연산이 손대는 재료 id · 단계 문장 — 미리보기에서 그 줄만 칠한다. */
+function changedKeys(onKeys){
+  var ing = {}, txt = {};
+  for (var i = 0; i < ST.ops.length; i++){
+    var op = ST.ops[i]; if (onKeys.indexOf(fp(op)) < 0) continue;
+    var a = op.act;
+    if (a.t === 'iupd') ing[a.target] = 1;
+    if (a.t === 'iadd') ing[a.add.id] = 1;
+    if (a.t === 'supd') txt[a.text] = 1;
+    if (a.t === 'sadd') txt[a.text] = 1;
+  }
+  return {ing: ing, txt: txt};
+}
+
+function render(){
+  var applied = (ST.view === 'applied');
+  var preview = (ST.view === 'proposal');
+  var cur = (applied || preview) ? applyOps(ST.ops, ST.on, ST.filled)
+                                 : applyOps(ST.ops, [], ST.filled);
+  var sum = summarize(cur.ings, cur.servings);
+  var willWrite = (ST.nutMode === 'always') || ST.applyNut;
+  var nut = ((applied || preview) && willWrite)
+    ? sum.perServing
+    : {calories:BASE.storedKcal, carbG:BASE.storedCarb, proteinG:BASE.storedProtein, fatG:BASE.storedFat};
+  var CK = changedKeys((applied || preview) ? ST.on : []);
+  var pv = preview ? ' <span class="bdg acc">미리보기</span>' : '';
+
+  var owned = 0, i;
+  for (i = 0; i < cur.ings.length; i++) if (cur.ings[i].owned) owned++;
+  var need = cur.ings.length - owned;
+  var result = resultHtml();
+  var cmp = composerHtml();
+  var inC = (ST.layout === 'C'), inA = (ST.layout === 'A'), inB = (ST.layout === 'B');
+  /* 배치 A 는 입력창이 **늘** 떠 있다. C 는 **열려 있는 동안만** 뜬다.
+     B 는 시트 안에 입력창과 제안이 함께 들어간다. */
+  /* 배치 A 의 idle 입력줄은 **접힌 한 줄**이다 — 실제 채팅 입력창과 같다.
+     늘 펼쳐 두면 접히는 선 안쪽을 205px 먹어 영양 네 칸이 밖으로 밀린다(실측). */
+  var dockCmp = inA ? (cmp || collapsedBar()) : (inC && isOpen() ? cmp : '');
+  /* **제안·로딩·오류는 배치 A 와 C 모두 본문 인라인**으로 그린다(같은 자리 — 영양 블록 아래).
+     A 의 하단 층은 입력창만 들고 있다. 여기서 A 를 빼면 **A 는 연산을 보여 주지도,
+     적용하지도 못하는 화면**이 되고, 그 상태로 잰 높이·스크롤 수치는
+     "제안이 빠진 화면"의 값이라 비교가 통째로 무효가 된다(v2 1차에서 실제로 그랬다). */
+  var inlineResult = ((inA || inC) && isOpen()) ? result : '';
+
+  var h = '';
+  h += '<div class="sb"><span>9:41</span><span>LTE ▂▄▆ 86%</span></div>';
+  if (ST.fold) h += '<div class="fold"></div>';
+  h += '<div class="bar">' +
+    '<button type="button" class="ib" aria-label="뒤로">←</button>' +
+    '<h2>' + esc(BASE.title) + '</h2>' +
+    '<button type="button" class="ib" aria-label="즐겨찾기" aria-pressed="true" ' +
+      'style="color:var(--warn)">★</button></div>';
+
+  h += '<div class="sc" data-sc>';
+
+  h += '<div class="hero"><span>영상 재생 (Instagram 릴)</span></div>';
+  h += '<div class="xs" style="margin-top:6px">데모에서는 재생되지 않습니다 — ' +
+       '실제 앱에서는 저장해 둔 원본 영상이 이 자리에서 재생됩니다.</div>';
+
+  if (preview){
+    h += '<div class="pvb">아래는 <b>적용하면 이렇게 된다</b>는 미리보기입니다 — ' +
+         '아직 저장되지 않았습니다. 바뀌는 줄만 칠해 두었습니다.</div>';
+  }
+
+  h += '<div class="sec"><div class="sh"><h3>영양 (1인분)' + (preview && willWrite ? pv : '') + '</h3>' +
+    '<span class="rt"><span class="bdg warn">AI</span>' +
+    '<span class="bdg warn">AI 추정</span></span></div>' +
+    '<div class="nut">' +
+      '<div class="cell"><div class="v">' + fmtNum(nut.calories) + '</div><div class="l">kcal</div></div>' +
+      '<div class="cell"><div class="v">' + fmtGram(nut.carbG) + '<small>g</small></div><div class="l">탄수화물</div></div>' +
+      '<div class="cell"><div class="v">' + fmtGram(nut.proteinG) + '<small>g</small></div><div class="l">단백질</div></div>' +
+      '<div class="cell"><div class="v">' + fmtGram(nut.fatG) + '<small>g</small></div><div class="l">지방</div></div>' +
+    '</div>';
+
+  var entryRow =
+    '<div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0" data-entry="' +
+      (inC ? '1' : '0') + '">' +
+      '<span class="bdg warn">AI</span>' +
+      '<button type="button" class="chip ac">분류 고치기</button>' +
+      (inC ? entryChip() : '') + '</div>' +
+    inlineResult;
+  var notes =
+    '<div class="xs" style="margin-top:8px">이 레시피는 <b>' + cur.servings +
+      '인분</b> 기준입니다 — 위 값은 1인분이고, 전부 먹으면 <b>' +
+      fmtNum(nut.calories * cur.servings) + 'kcal</b> 입니다.</div>' +
+    '<div class="xs" style="margin-top:8px">영양 수치는 <b>추정값</b>입니다. ' +
+      '아래 <b>수정</b>에서 실제 값으로 고칠 수 있습니다.</div>';
+
+  h += ST.rowUp ? (entryRow + notes) : (notes + entryRow);
+
+  h += '<div class="xs" style="margin-top:8px"><b style="color:var(--warn)">칼로리 · 조리시간</b> ' +
+       '는 AI가 영상·캡션에서 뽑은 값입니다. 고치면 이 표시가 사라집니다.</div>';
+  h += '</div>';
+
+  /* ③ 조리 순서 */
+  var dup = dupText(cur.steps);
+  h += '<div class="sec"><div class="sh"><h3>조리 순서' + pv + '</h3>' +
+    '<span class="rt"><span class="bdg warn">AI</span></span></div>' +
+    '<div class="xs" style="margin-bottom:6px">단계를 누르면 영상이 <b>그 구간부터</b> 재생됩니다.</div>';
+  for (i = 0; i < cur.steps.length; i++){
+    var s = cur.steps[i];
+    var isDup = dup.indexOf(s.text) >= 0;
+    h += '<div class="step' + (isDup ? ' dup' : (CK.txt[s.text] ? ' chg' : '')) + '">' +
+      '<span class="no">' + s.order + '</span>' +
+      (isDup ? '<span class="bdg bad" style="flex:none">중복</span>'
+             : (CK.txt[s.text] ? '<span class="bdg acc" style="flex:none">바뀜</span>' : '')) +
+      '<span class="tx">' + esc(s.text) +
+      (s.atSec !== null && s.atSec !== undefined
+        ? '<span class="at">▶ ' + mmss(s.atSec) + '</span>'
+        : '<span class="at" style="color:var(--ink3);font-weight:400">구간 없음</span>') +
+      '</span></div>';
+  }
+  h += '</div>';
+
+  /* ④ 재료 */
+  h += '<div class="sec"><div class="sh"><h3>재료 <span style="font-weight:400;color:var(--ink3)">' +
+    cur.ings.length + '</span>' + pv + '</h3><span class="rt">' +
+    '<span class="bdg warn">AI</span>' +
+    '<span class="bdg good">보유 ' + owned + '</span>' +
+    (need > 0 ? '<span class="bdg bad">부족 ' + need + '</span>' : '') +
+    '</span></div><div class="c" style="padding:2px 14px">';
+  for (i = 0; i < cur.ings.length; i++) h += ingRow(cur.ings[i], !!CK.ing[cur.ings[i].id]);
+  h += '</div>';
+  for (i = 0; i < cur.ings.length; i++) h += lookupHtml(cur.ings[i]);
+  h += '<div class="xs" style="margin-top:8px">보유·부족은 냉장고 재고와 이름을 맞춰 ' +
+    '<b>그때그때</b> 계산합니다. 재료 총액은 재고에 적어 둔 <b>단가</b>에서 나오므로, ' +
+    '값을 모르거나 단위 계열이 다른 재료는 빠집니다 — 그래서 <b>부분값</b>으로 보일 수 있습니다.</div>';
+  h += '</div>';
+
+  /* ⑤ 내 평가 */
+  h += '<div class="sec"><div class="sh"><h3>내 평가</h3>' +
+    '<span class="rt xs">4.5점</span></div>' +
+    '<div class="c"><div style="font-size:18px;color:var(--warn)">★★★★<span style="color:var(--ink3)">☆</span></div>' +
+    '<div class="xs" style="margin-top:8px">별 반쪽은 0.5점입니다. 다음에 또 만들지 판단하는 ' +
+    '기준이 되고, 목록 타일 크기·정렬도 이 점수에서 다시 그려집니다.</div></div></div>';
+
+  /* ⑥ 버튼 — 배치 B 는 여기 한 칸을 더 둔다 */
+  h += '<div class="btnrow" data-entry="' + (inB ? '1' : '0') + '">' +
+    '<button type="button" class="btn gh">수정</button>' +
+    (inB ? '<button type="button" class="btn gh" data-act="open" style="flex:1.3">말로 고치기</button>' : '') +
+    '<button type="button" class="btn dgr">삭제</button></div>';
+
+  h += '<div class="sec"><button type="button" class="btn gh">장보기 목록 만들기</button>' +
+    '<div style="margin-top:12px"><button type="button" class="btn gh">달력에 추가</button></div>' +
+    '<div style="margin-top:12px"><button type="button" class="btn gh">공유</button></div></div>';
+
+  h += '</div>'; /* .sc */
+
+  /* 배치 A·C — 하단에 **입력창만** 둔다(제안은 본문에 인라인) */
+  if (dockCmp){
+    h += '<div class="dock" data-entry="' + (inA ? '1' : '0') + '">' + dockCmp + '</div>';
+  }
+
+  /* 배치 B — 입력창과 제안이 **함께 시트 안**에 들어간다 */
+  if (inB && isOpen()){
+    h += '<div class="dock sheet" role="dialog" aria-modal="true" aria-label="말로 고치기">' +
+      '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">' +
+      '<b style="flex:1;min-width:0">말로 고치기</b>' +
+      '<button type="button" class="ib" data-act="cancel" aria-label="닫기">✕</button></div>' +
+      result + cmp + '</div>';
+  }
+
+  if (ST.toast){
+    h += '<div class="toast" role="status"><span class="g">' + ST.toast.msg + '</span>' +
+      (ST.toast.undo ? '<button type="button" class="un" data-act="undo">' + ST.toast.undo + '</button>' : '') +
+      '</div>';
+  }
+
+  var nodes = document.querySelectorAll('[data-ph]');
+  for (i = 0; i < nodes.length; i++){
+    var keepTop = nodes[i].querySelector('[data-sc]');
+    keepTop = keepTop ? keepTop.scrollTop : 0;
+    nodes[i].innerHTML = h;
+    if (dockCmp) nodes[i].classList.add('has-dock');
+    else nodes[i].classList.remove('has-dock');
+    var nsc = nodes[i].querySelector('[data-sc]');
+    if (!nsc) continue;
+    if (ST.scrollToResult){
+      /* 제안은 본문 **안**에 그려지므로 접히는 선 밖에 생긴다 — 보내고 나서
+         아무 일도 안 일어난 것처럼 보이면 안 된다. 그 자리로 데려간다.
+         (배치 B 는 시트가 화면을 덮으므로 필요 없다.) */
+      var target = nodes[i].querySelector('.prop, .errb, .loading');
+      if (target){
+        nsc.scrollTop = Math.max(0,
+          target.getBoundingClientRect().top - nsc.getBoundingClientRect().top + nsc.scrollTop - 8);
+      }
+    } else {
+      nsc.scrollTop = keepTop;   /* 체크를 누를 때마다 맨 위로 튀지 않게 */
+    }
+  }
+  ST.scrollToResult = false;
+
+  var sb = document.querySelectorAll('[data-st]');
+  for (i = 0; i < sb.length; i++)
+    sb[i].setAttribute('aria-pressed', sb[i].getAttribute('data-st') === ST.view ? 'true' : 'false');
+  var lb = document.querySelectorAll('[data-lk]');
+  for (i = 0; i < lb.length; i++)
+    lb[i].setAttribute('aria-pressed', lb[i].getAttribute('data-lk') === ST.lookupPick ? 'true' : 'false');
+
+  measure();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. 실측 — 접히는 선 영향 · 3폭 이탈 · 터치 타겟
+   ══════════════════════════════════════════════════════════════════════════ */
+var FOLD_PX = 780, SB_H = 28, BAR_H = 52;
+
+function measure(){
+  var ph = document.querySelector('.ph:not(.dk)');
+  var out = document.getElementById('pr-lay');
+  if (!ph || !out) return;
+  var sc = ph.querySelector('[data-sc]');
+  if (!sc) return;
+  var visible = FOLD_PX - SB_H - BAR_H;                /* 700px */
+  var dock = ph.querySelector('.dock');
+  var dockH = dock ? Math.round(dock.getBoundingClientRect().height) : 0;
+  var usable = visible - dockH;
+
+  var entry = ph.querySelector('[data-entry="1"]');
+  var entryTop = '—', inFold = '—';
+  if (entry){
+    if (ST.layout === 'A'){ entryTop = '화면에 고정'; inFold = '항상 보임'; }
+    else {
+      var t = Math.round(entry.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop);
+      entryTop = t + 'px';
+      inFold = (t + 26 <= usable) ? '접히는 선 안쪽 ✔' : '스크롤해야 보임 ✘';
+    }
+  }
+  var docH = Math.round(sc.scrollHeight);
+  var nested = (dock && dock.scrollHeight > dock.clientHeight + 1) ? 1 : 0;
+  var cmpVisible = ph.querySelector('.dock .cmp, .sheet .cmp') ? '예' : (ST.view === 'proposal' ? '아니오 ✘' : '—');
+  /* 데모 전용 예시 칩 줄을 빼면 **제품에서의** 하단 층 높이다 */
+  var scaf = dock ? dock.querySelector('[data-scaffold]') : null;
+  var scafH = scaf ? Math.round(scaf.getBoundingClientRect().height) + 8 : 0;
+  var prodDock = dockH ? (dockH - scafH) : 0;
+  var prodUsable = visible - prodDock;
+  /* 영양 네 칸이 접히는 선 안에 들어오는가 — 이 화면에서 가장 많이 읽는 블록이다 */
+  var nutEl = ph.querySelector('.nut');
+  var nutLine = '—';
+  if (nutEl){
+    var nb = Math.round(nutEl.getBoundingClientRect().bottom - sc.getBoundingClientRect().top + sc.scrollTop);
+    nutLine = nb + 'px → ' + (nb <= prodUsable ? '접히는 선 안쪽 ✔' : '밖으로 밀림 ✘ (' + (nb - prodUsable) + 'px 초과)');
+  }
+
+  out.innerHTML =
+    '<b>배치 ' + ST.layout + ' 실측</b> (폭 ' + (pick('w') || '412') + 'px · 상태 ' + ST.view + ')\n' +
+    '접히는 선 안쪽 가용 높이 : ' + prodUsable + 'px' +
+      (prodDock ? '  (700 − 하단 층 ' + prodDock + 'px · 데모 예시칩 ' + scafH + 'px 제외)' : '  (700 − 0)') + '\n' +
+    '입구 위치               : ' + entryTop + '   → ' + inFold + '\n' +
+    '제안 중 입력창이 보이나 : ' + cmpVisible + '\n' +
+    '영양 네 칸 하단          : ' + nutLine + '\n' +
+    '상세 전체 길이          : ' + docH + 'px\n' +
+    '세로 스크롤 영역 개수   : ' + (1 + nested) + '곳' +
+      (nested ? '  ✘ 하단 층이 자체 스크롤을 가졌다 (화면당 1곳 규칙 위반)' : '  ✔');
+  diag();
+}
+
+function pick(name){
+  var n = document.querySelectorAll('input[name="' + name + '"]');
+  for (var i = 0; i < n.length; i++) if (n[i].checked) return n[i].value;
+  return '';
+}
+
+function diag(){
+  var out = document.getElementById('pr-diag');
+  if (!out) return;
+  var de = document.documentElement;
+  var W = de.clientWidth;
+  var all = document.querySelectorAll('.ph *');
+  var over = 0, samples = [], i;
+  for (i = 0; i < all.length; i++){
+    var el = all[i], r = el.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    var railed = false;
+    for (var p = el.parentElement; p; p = p.parentElement){
+      var ox = getComputedStyle(p).overflowX;
+      if (ox === 'auto' || ox === 'scroll'){ railed = true; break; }
+      if (p.classList && p.classList.contains('ph')) break;
+    }
+    if (railed) continue;
+    var host = el.closest('.ph');
+    if (!host) continue;
+    var hr = host.getBoundingClientRect();
+    if (r.right > hr.right + 0.5 || r.left < hr.left - 0.5){
+      over++;
+      if (samples.length < 3) samples.push((el.className || el.tagName) + ' ' + Math.round(r.width) + 'px');
+    }
+  }
+  var small = 0, smallS = [];
+  var tap = document.querySelectorAll('.ph button, .ph input, .ph textarea, .ph label');
+  for (i = 0; i < tap.length; i++){
+    var t = tap[i], target = t;
+    if (t.tagName === 'INPUT'){
+      var lab = t.closest('label');
+      if (lab && lab.getBoundingClientRect().height >= 43.5) continue;
+      if (lab) target = lab;
+    }
+    var tr = target.getBoundingClientRect();
+    if (!tr.height) continue;
+    var hgt = tr.height, b = getComputedStyle(target, '::before');
+    if (b && b.position === 'absolute' && b.content !== 'none' && b.content !== ''){
+      hgt += Math.abs(parseFloat(b.top) || 0) + Math.abs(parseFloat(b.bottom) || 0);
+    }
+    if (hgt < 43.5){ small++; if (smallS.length < 3) smallS.push((target.className || target.tagName) + ' ' + Math.round(hgt) + 'px'); }
+  }
+  var phw = document.querySelector('.ph');
+  out.innerHTML =
+    '<b>창 폭</b> ' + window.innerWidth + 'px · <b>프레임 폭</b> ' +
+      (phw ? Math.round(phw.getBoundingClientRect().width) : '—') + 'px (설정 ' + (pick('w') || '412') + 'px)\n' +
+    '<b>페이지 가로 스크롤</b> : scrollWidth ' + de.scrollWidth + ' / clientWidth ' + W + '  → ' +
+      (de.scrollWidth <= W + 0.5 ? '없음 ✔' : '있음 ✘') + '\n' +
+    '<b>프레임 밖으로 이탈한 요소</b> : ' + over + '개 ' + (over ? '✘ ' + samples.join(' , ') : '✔') + '\n' +
+    '<b>44px 미달 터치 타겟</b> : ' + small + '개 ' + (small ? '✘ ' + smallS.join(' , ') : '✔') +
+      '\n<span class="i3">(가로 레일 안쪽과 ::before 확장은 제외·가산한다 — mobile-viewport-checklist)</span>';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7. 사건 처리
+   ══════════════════════════════════════════════════════════════════════════ */
+function applyWidth(){
+  var w = (pick('w') || '412') + 'px';
+  var n = document.querySelectorAll('.ph');
+  for (var i = 0; i < n.length; i++) n[i].style.setProperty('--w', w);
+  measure();
+}
+function clearTimers(){
+  if (TIMER){ clearTimeout(TIMER); TIMER = null; }
+  if (CTIMER){ clearTimeout(CTIMER); CTIMER = null; }
+  ST.corrBusy = false;
+}
+function longText(){
+  var s = '';
+  while (s.length < 520) s += '물을 조금 더 붓고 간을 다시 봤어. ';
+  return s.slice(0, 521 - INSTRUCTION.length);
+}
+
+function go(view, opt){
+  clearTimers();
+  ST.confirming = false;
+  opt = opt || {};
+  if (view === 'proposal' && !opt.keep){ ST.text = INSTRUCTION; loadProposal(); }
+  if (view === 'applied' || view === 'reverted'){
+    ST.text = INSTRUCTION;
+    if (!ST.ops.length) loadProposal();
+  }
+  if (view === 'over'){ ST.text = INSTRUCTION + longText(); }
+  if (view === 'compose'){ ST.text = ''; }
+  if (view === 'applied'){
+    ST.toast = {msg:'레시피를 고쳤습니다 — 영양은 재료에서 다시 계산했습니다',
+                undo:'되돌리기 (직전 ' + fmtNum(BASE.storedKcal) + 'kcal)'};
+  } else if (view === 'reverted'){
+    ST.toast = {msg:'누르기 직전 상태로 되돌렸습니다', undo:null};
+  } else {
+    ST.toast = null;
+  }
+  if (view !== 'applied' && view !== 'reverted'){ ST.lookup = null; ST.filled = {}; }
+  ST.view = view;
+  if (['loading','proposal','nothing','e400','e422','e503'].indexOf(view) >= 0) ST.scrollToResult = true;
+  render();
+}
+
+/** 보정 — 서버가 **연산 목록 전체**를 다시 준다. 직전 한 벌은 복원용으로 들고 있는다. */
+function applyCorrection(kind){
+  var spec = CORRECTIONS[kind];
+  if (!spec) return;
+  var prevOps = ST.ops.map(cloneOp);
+  var prevOn = ST.on.slice();
+  var prevUn = ST.unres.slice();
+  var res = spec.build(prevOps);
+
+  ST.prev = {ops: prevOps, on: prevOn, unres: prevUn, diff: ST.diff, corrCount: ST.corrCount};
+  ST.ops = res.ops;
+  ST.unres = res.unresolved;
+  ST.diff = diffOps(prevOps, ST.ops);
+  /* 체크 보존 — **지문으로** 옮긴다. 서버 id 는 호출마다 달라질 수 있다(§9-3).
+     켜 뒀던 것은 켜진 채, 꺼 뒀던 것은 꺼진 채. 새로 생긴 것은 기본 켜짐이되 배지로 알린다. */
+  var keep = [];
+  for (var i = 0; i < ST.ops.length; i++){
+    var k = fp(ST.ops[i]);
+    var wasKnown = prevOps.some(function(o){ return fp(o) === k; });
+    if (wasKnown ? (prevOn.indexOf(k) >= 0) : true) keep.push(k);
+  }
+  ST.on = keep;
+  ST.corrCount += 1;
+  ST.lastCorr = spec.text;
+  ST.corr = '';
+  ST.confirming = false;
+  ST.view = 'proposal';
+  ST.scrollToResult = true;
+  render();
+}
+
+function undoCorrection(){
+  if (!ST.prev) return;
+  ST.ops = ST.prev.ops;
+  ST.on = ST.prev.on;
+  ST.unres = ST.prev.unres;
+  ST.diff = ST.prev.diff;
+  ST.corrCount = ST.prev.corrCount;
+  ST.prev = null;                       /* **1단계만** — 두 걸음 되돌리지 않는다 */
+  ST.corr = '';
+  ST.confirming = false;
+  ST.scrollToResult = true;
+  render();
+}
+
+document.addEventListener('change', function(e){
+  var t = e.target;
+  if (!t) return;
+  if (t.name === 'w'){ applyWidth(); return; }
+  if (t.name === 'lay'){ ST.layout = t.value; render(); return; }
+  if (t.name === 'nut'){ ST.nutMode = t.value; ST.confirming = false; render(); return; }
+  if (t.name === 'pair'){ ST.pairMode = t.value; render(); return; }
+  if (t.id === 'pgdark'){
+    document.documentElement.setAttribute('data-theme', t.checked ? 'dark' : 'light');
+    return;
+  }
+  if (t.id === 'foldon'){ ST.fold = t.checked; render(); return; }
+  if (t.id === 'rowup'){ ST.rowUp = t.checked; render(); return; }
+  if (t.getAttribute && t.getAttribute('data-nut')){ ST.applyNut = t.checked; ST.confirming = false; render(); return; }
+  var op = t.getAttribute && t.getAttribute('data-op');
+  if (op){
+    var keys = [op], i;
+    if (ST.pairMode === 'pair'){
+      var self = null;
+      for (i = 0; i < ST.ops.length; i++) if (fp(ST.ops[i]) === op) self = ST.ops[i];
+      if (self && self.pair){
+        keys = ST.ops.filter(function(o){ return o.pair === self.pair; }).map(fp);
+      }
+    }
+    for (i = 0; i < keys.length; i++){
+      var k = ST.on.indexOf(keys[i]);
+      if (t.checked && k < 0) ST.on.push(keys[i]);
+      if (!t.checked && k >= 0) ST.on.splice(k, 1);
+    }
+    ST.confirming = false;
+    render();
+  }
+});
+
+document.addEventListener('input', function(e){
+  var t = e.target;
+  if (t && t.tagName === 'TEXTAREA' && t.classList.contains('ta')){
+    var box = t.closest('.cmp');
+    var correcting = box && box.getAttribute('data-cmp') === 'correct';
+    if (correcting) ST.corr = t.value; else ST.text = t.value;
+    /* 입력 중에는 **다시 그리지 않는다** — 매 입력마다 다시 그리면 포커스를 잃고
+       터치 키보드가 내려간다(커밋 8208917 에서 실제로 났던 결함). 글자 수만 고친다. */
+    var cnt = box && box.querySelector('.cnt');
+    if (cnt) cnt.textContent = t.value.length + ' / 500자';
+    var send = box && box.querySelector('[data-act="send"],[data-act="fix"]');
+    if (send) send.disabled = (t.value.trim().length === 0 || t.value.length > 500);
+  }
+});
+
+document.addEventListener('click', function(e){
+  var t = e.target.closest
+    ? e.target.closest('[data-st],[data-lk],[data-act],[data-ex],[data-cx],[data-mag],[data-lkcancel]')
+    : null;
+  if (!t) return;
+  var v;
+  if ((v = t.getAttribute('data-st'))){ go(v); return; }
+  if ((v = t.getAttribute('data-lk'))){
+    ST.lookupPick = v; clearTimers(); ST.lookup = null; ST.filled = {}; render(); return;
+  }
+  if ((v = t.getAttribute('data-ex'))){
+    ST.text = (v === '1') ? INSTRUCTION
+            : (v === '2') ? '그리고 더 맛있게 해줘'
+            : INSTRUCTION + longText();
+    ST.view = (ST.text.length > 500) ? 'over' : 'compose';
+    render();
+    return;
+  }
+  /* 보정 예시 칩 — 입력칸을 채우고 바로 보낸다(검토 편의) */
+  if ((v = t.getAttribute('data-cx'))){
+    ST.corr = CORRECTIONS[v].text;
+    ST.corrBusy = true;
+    render();
+    CTIMER = setTimeout(function(){ CTIMER = null; ST.corrBusy = false; applyCorrection(v); }, 900);
+    return;
+  }
+  if ((v = t.getAttribute('data-mag'))){
+    ST.lookup = {id:v, state:'searching'};
+    render();
+    clearTimers();
+    TIMER = setTimeout(function(){
+      var res = LOOKUPS[ST.lookupPick];
+      ST.lookup = {id:v, state:'done', res:res};
+      if (res.ok && res.unit === '큰술') ST.filled[v] = {per:res.per, src:res.src};
+      TIMER = null;
+      render();
+    }, 1600);
+    return;
+  }
+  if (t.getAttribute('data-lkcancel')){ clearTimers(); ST.lookup = null; render(); return; }
+
+  v = t.getAttribute('data-act');
+  if (v === 'open'){
+    ST.view = (ST.text.length > 500) ? 'over' : 'compose';
+    ST.toast = null;
+    render();
+    var ta = document.querySelector('.ph:not(.dk) textarea.ta');
+    if (ta) ta.focus();
+    return;
+  }
+  if (v === 'cancel'){ clearTimers(); ST.ops = []; ST.diff = null; ST.prev = null;
+                       ST.corrCount = 0; ST.corr = ''; go('idle'); return; }
+  if (v === 'send'){
+    if (ST.text.trim().length === 0 || ST.text.length > 500){ go('e400'); return; }
+    ST.view = 'loading'; render();
+    clearTimers();
+    TIMER = setTimeout(function(){
+      TIMER = null;
+      go(ST.text.trim() === '그리고 더 맛있게 해줘' ? 'nothing' : 'proposal');
+    }, 1500);
+    return;
+  }
+  /* 입력칸에 직접 쓴 보정 — 어느 예시와도 안 맞으면 ③(못 알아들음) 으로 간다 */
+  if (v === 'fix'){
+    var txt = ST.corr.trim();
+    if (!txt || txt.length > 500) return;
+    var kind = 'none';
+    for (var kk in CORRECTIONS){
+      if (Object.prototype.hasOwnProperty.call(CORRECTIONS, kk) && CORRECTIONS[kk].text === txt) kind = kk;
+    }
+    ST.corrBusy = true; render();
+    clearTimers();
+    CTIMER = setTimeout(function(){ CTIMER = null; ST.corrBusy = false; applyCorrection(kind); }, 900);
+    return;
+  }
+  if (v === 'unfix'){ undoCorrection(); return; }
+  if (v === 'apply'){
+    if (!ST.confirming){
+      var nx = applyOps(ST.ops, ST.on, ST.filled);
+      var s = summarize(nx.ings, nx.servings);
+      var willWrite = (ST.nutMode === 'always') || ST.applyNut;
+      if (willWrite && s.partial){ ST.confirming = true; render(); return; }
+    }
+    go('applied', {keep:true});
+    return;
+  }
+  if (v === 'undo'){ go('reverted', {keep:true}); return; }
+});
+
+window.addEventListener('resize', function(){ measure(); });
+
+applyWidth();
+go('proposal');
+})();
+</script>
+</body>
+</html>

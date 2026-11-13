@@ -4,7 +4,7 @@ tags:
 ---
 # 제약 사항
 
-- **NFS noexec**: `node_modules`·빌드·pm2는 `~/.node-local/themeal/`, 소스는 NFS `TheMeal/src`만 편집. Turbopack이 루트 밖 심볼릭 링크를 거부하므로 `scripts/sync-local.sh`로 미러 후 그쪽 cwd에서 next 실행(VoiceVault task-001 해법).
+- **NFS noexec**: `node_modules`·빌드는 `~/.node-local/themeal/`, 소스는 NFS `TheMeal/src`만 편집. (**pm2 운영 프로세스는 미러가 아니라 blue/green 릴리스 디렉터리 `apps/themeal/releases/<stamp>` 에서 돈다** — 2026-09-21 전환, 2026-10-31 실측 정정.) Turbopack이 루트 밖 심볼릭 링크를 거부하므로 `scripts/sync-local.sh`로 미러 후 그쪽 cwd에서 next 실행(VoiceVault task-001 해법).
 - **Android WebView OAuth 차단**: Google 로그인은 Custom Tabs에서만. 세션은 `AppAuthCode`(60초·1회용) 교환으로 WebView에 발급.
 - **M4 Ollama 비전 모델 없음**(2026-09-10): 프레임·사진 분석은 Claude CLI. `visionClient` 인터페이스 뒤에 두어 교체 가능.
 - **home-m4-api `/v1/chat`**: system 메시지 없으면 주식분석가 프롬프트 자동 주입 → 항상 system 선행. `kb_collections` 사용 금지. 추론모델(glm-4.7-flash) 금지.

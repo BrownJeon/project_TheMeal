@@ -1,7 +1,7 @@
 ---
 type: roadmap
 project: TheMeal
-updated: 2026-10-30
+updated: 2026-11-13
 phases:
   - { id: 0, name: "스캐폴딩·로그인·인프라", status: done }
   - { id: 1, name: "프로필·달력·홈", status: done }
@@ -47,6 +47,7 @@ tags: [type/roadmap]
   - [x] (3) URL 링크로 등록(AI 분석 단계 표시) [[task-006-phase3-url-ingest]]
   - [x] (3) 바코드로 밀키트 등록 [[task-006-phase3-url-ingest]]
   - [x] (8) URL·바코드 등록을 백그라운드로 처리하고 진행 표시 [[task-009-feedback-round1]]
+  - [x] (8) URL 분석을 진행 중에 취소 [[task-021-ingest-save-recovery]]
   - [x] (8) 사진·영상 직접 올리기 [[task-014-recipe-media-and-ingredient-nutrition]]
   - [x] (8) 재료별 영양 검색과 합계 [[task-014-recipe-media-and-ingredient-nutrition]]
   - [~] (8) 냉장고에 입력한 영양을 재료가 물려받기 [[task-015-ingredient-nutrition-sources]]
@@ -203,6 +204,8 @@ tags: [type/roadmap]
 - [x] (3) 영상 내려받기·프레임·음성 전사·AI 분석 파이프라인 [[task-006-phase3-url-ingest]]
 - [x] (3) 주소 위조(SSRF) 방어 [[task-006-phase3-url-ingest]]
 - [x] (8) 플랫폼 대표이미지 우선 사용과 네이버 블로그 본문 읽기 [[task-009-feedback-round1]]
+- [x] (8) 저장이 실패로 보일 때 결과를 확인한 뒤에만 되돌리기(사용자 미디어 보존) [[task-021-ingest-save-recovery]]
+- [x] (8) 매달린 분석 작업을 나이 기준으로 정리해 새 분석이 막히지 않게 [[task-021-ingest-save-recovery]]
 
 ### ai-clients | AI 연동(M4·Claude CLI)
 - [x] (0) 텍스트·비전 AI 클라이언트와 JSON 응답 검증 [[task-002-phase0-scaffolding]]
