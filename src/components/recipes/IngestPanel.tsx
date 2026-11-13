@@ -11,7 +11,7 @@ import { Btn, ErrorBlock, Field } from '@/components/common/ui'
 import { errorMessage } from '@/components/common/api'
 import IngestProgress from './IngestProgress'
 import { useIngestJob } from './useIngestJob'
-import { startIngest } from './ingestActions'
+import { cancelIngest, startIngest } from './ingestActions'
 import { validateIngestUrl } from './ingestUrl'
 import type { IngestJobDto } from '@/types/api'
 
@@ -74,6 +74,18 @@ export default function IngestPanel({
         onManual={(title) => {
           onJobId(null)
           onManual(title)
+        }}
+        onCancel={async (id) => {
+          try {
+            await cancelIngest(id)
+          } finally {
+            // **성공·실패 양쪽에서** 다시 읽는다. 응답을 잃어도 서버는 취소에 성공했을 수
+            // 있고(A단계 H1 과 같은 모양: 쓰기는 들어갔는데 응답만 유실), 그때 실패로만
+            // 처리하면 사용자는 **이미 취소된 분석이 계속 돈다고 오해**한다.
+            // `cancelIngest` 는 값을 돌려주지 않는다 — DELETE 응답의 `message` 는 고정
+            // 문구라서 끝난 잡에도 "취소했습니다"가 온다(QA-L1). 진실은 이 GET 뿐이다.
+            reload()
+          }
         }}
       />
     )

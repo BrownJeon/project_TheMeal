@@ -4,7 +4,7 @@
  * 두 곳이 각자 `fetch('/api/recipes/ingest')` 를 적으면 배너와 시트가 서로 다른 잡을
  * 보여주는 상태가 된다(Phase 2 의 홈 레일↔목록과 같은 실패).
  */
-import { apiGet, apiPost } from '@/components/common/api'
+import { apiDelete, apiGet, apiPost } from '@/components/common/api'
 import type {
   IngestJobDto,
   IngestJobMutationDto,
@@ -37,6 +37,24 @@ export const startIngest = async (url: string): Promise<IngestJobDto> =>
 
 export const fetchIngestJob = async (id: string): Promise<IngestJobDto> =>
   unwrapJob(await apiGet<JobEnvelope>(`/api/recipes/ingest/${encodeURIComponent(id)}`))
+
+/**
+ * 취소(task-021 수정 5). 서버 `DELETE` 는 **이미 멱등**이고 소유자 검사(남의 잡은 404)도
+ * 끝나 있다 — 화면이 부르지 않는 것이 문제였다.
+ *
+ * ── 🔴 **돌려주는 값이 없다**(QA-L1) ─────────────────────────────────────────
+ * 라우트의 `message` 가 **고정 문구**라서 **이미 끝난 잡에 취소를 걸어도**
+ * `200 + "분석을 취소했습니다"` 가 온다(상태는 그대로 `DONE`). 그 응답을 화면 상태로 쓰면
+ * **끝난 분석을 취소했다고 사용자에게 거짓말한다.** 그래서 여기서 응답을 **버리고**,
+ * 진실은 항상 **다시 읽은 GET**(`fetchIngestJob`)에서 가져온다. 타입으로 막아 두는 이유가
+ * 이것이다 — 반환값이 없으면 누구도 그 거짓 응답을 쓸 수 없다.
+ *
+ * 응답을 받지 못해 던져도 **서버는 취소에 성공했을 수 있다**. 그래서 호출부는 성공·실패
+ * 양쪽에서 다시 읽고(`IngestPanel` 의 `finally { reload() }`), 다시 눌러도 안전하다(멱등).
+ */
+export const cancelIngest = async (id: string): Promise<void> => {
+  await apiDelete<JobEnvelope>(`/api/recipes/ingest/${encodeURIComponent(id)}`)
+}
 
 /** 진행 중인 잡 목록 — 화면을 떠났다 돌아왔을 때 배너를 되살리는 용도. */
 export const fetchActiveIngests = () => apiGet<IngestListDto>('/api/recipes/ingest')
