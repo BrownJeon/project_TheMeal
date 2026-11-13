@@ -15,16 +15,26 @@
  * 3. **서버가 기동하면 남아 있던 진행 중 잡을 FAILED 로 정리한다.** 프로세스가 죽으면
  *    인메모리 큐도 함께 죽는데 DB 의 상태는 `ANALYZING` 인 채로 남는다 — 화면은 영원히
  *    폴링하고 사용자는 영원히 기다린다(VoiceVault task-025 orphan 교훈).
+ *    **기동 정리만으로는 모자란다**(2026-11-11): 프로세스가 안 죽어도 실패 기록 자체가
+ *    실패하면 잡이 활성으로 고정된다 → `cleanupStaleActiveJobs` 가 나이로 함께 거른다.
  * 4. **임시 파일은 반드시 지운다**(성공·실패·취소 모두). 영상은 300MB 까지 간다.
+ * 5. **되돌리기 전에 되돌려도 되는지 확인한다**(2026-11-11 사고, task-021). 저장이 던졌다는
+ *    사실만으로 "행이 안 생겼다"고 단정하지 않는다 — 던졌는데도 커밋돼 있던 실례가 있다.
  *
  * ⚠️ 서버 전용 모듈.
  */
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import type { Prisma } from '@prisma/client'
 import type { IngestJobDto, IngestMetaDto, IngestStatus } from '@/types/api'
 import { prisma } from '@/lib/db'
-import { createRecipeFromDraft, deleteRecipe, type RecipeDraftSave } from '@/lib/recipes/service'
+import {
+  RecipeSaveUnverifiedError,
+  createRecipeFromDraft,
+  deleteRecipe,
+  type RecipeDraftSave,
+} from '@/lib/recipes/service'
 import { normalizeIngredientName } from '@/lib/recipes/normalize'
 import { analyzeMedia, analyzeTextOnly, type RecipeDraft } from '@/lib/ingest/analyze'
 import { IngestCancelledError, IngestError, toIngestUserMessage } from '@/lib/ingest/errors'
@@ -45,8 +55,11 @@ import {
 import {
   INGEST_ACTIVE,
   STAGE_PROGRESS,
+  STALE_ACTIVE_JOB_MS,
   clampProgress,
+  isTerminal,
   sourceStatesFor,
+  staleActiveJobWhere,
   toIngestJobDto,
   type IngestJobRow,
 } from '@/lib/ingest/status'
@@ -142,27 +155,223 @@ async function saveMeta(jobId: string, meta: IngestMetaDto): Promise<void> {
  * 잡이고, 그러면 방금 만든 레시피는 **주인 없는 결과물**이 된다(사용자는 취소했는데
  * 레시피가 생기는 상태). 호출부가 그때 레시피를 되돌린다.
  */
-async function finishDone(jobId: string, recipeId: string): Promise<boolean> {
-  const r = await prisma.ingestJob.updateMany({
-    where: { id: jobId, status: { in: [...INGEST_ACTIVE] } },
-    data: {
-      status: 'DONE',
-      progress: STAGE_PROGRESS.done,
-      stage: '완료',
-      error: null,
-      recipeId,
-      finishedAt: new Date(),
-    },
-  })
-  return r.count > 0
+/**
+ * 종착 기록 재시도 간격(task-021 수정 3 · REV-021A M2). 합계 2.3s.
+ *
+ * 2026-11-11: 이 UPDATE 가 **P1017**(Server has closed the connection)로 한 번 실패하자
+ * 잡이 FAILED 로 기록되지 못하고 **활성(progress 96) 상태로 고정**됐다. `startIngest` 는
+ * 활성 잡을 그대로 돌려주므로(멱등 규약) 새 URL 분석이 **이틀 넘게** 막혔다. 저장이 깨진
+ * 직후의 연결은 대개 죽어 있고 Prisma 는 **다음 쿼리에서** 다시 연결하므로, 한 번 더
+ * 물어보는 것만으로 결과가 달라진다.
+ *
+ * **`DONE` 기록에도 같은 재시도를 붙인다**(REV-021A M2): 11-11 사고 체인의 마지막 고리가
+ * 그 자리였다. 수정 2가 애써 살려 낸 레시피를 `finishDone` 이 한 번의 연결 오류로 다시
+ * 잃으면(잡 FAILED · 레시피 생존 · `recipeId` null) **운영에 남아 있는 불일치 1건과 똑같은
+ * 모양**이 되고, 사용자가 다시 분석하면 중복 레시피가 생긴다.
+ */
+export const TERMINAL_RECORD_BACKOFF_MS = [200, 600, 1_500] as const
+
+/**
+ * 종착 기록의 세 가지 결과. **`already-ended` 와 `unrecorded` 를 섞으면 안 된다** —
+ * 전자는 "사용자가 취소했으니 결과물을 되돌려라", 후자는 "기록만 실패했으니 결과물은
+ * 그대로 둬라"다. boolean 하나로 뭉치면 DB 오류에서 **방금 저장한 레시피를 지운다.**
+ */
+export type TerminalWrite = 'recorded' | 'already-ended' | 'unrecorded'
+
+/**
+ * 종착 기록(`DONE`·`FAILED`)을 **DB 오류에서만** 재시도한다.
+ *
+ * **0 행 갱신은 오류가 아니라 정상 종료다** — 그 잡은 이미 취소·실패로 끝났고, 거기서
+ * 재시도하면 같은 질의를 네 번 더 던지면서 결과는 같다. 그래서 `already-ended` 로 즉시
+ * 돌려준다(호출부가 그 사실로 분기해야 한다).
+ *
+ * **상태 전이 불변식은 호출부의 `where` 가 진다** — 이 함수는 `write` 를 그대로 다시
+ * 부르므로 `status in INGEST_ACTIVE` 가드가 재시도마다 함께 걸린다. 즉 늦게 도착한
+ * 재시도가 그 사이 취소·완료된 잡을 되살리지 못한다.
+ */
+export interface RecordTerminalOptions {
+  backoffMs?: readonly number[]
+  /**
+   * 예외 뒤에 0 행이 나왔을 때 **잡 행을 다시 읽는다**(REV-021A H1). `null` 은 행이 없다,
+   * 던지면 읽기 실패다. 테스트가 갈아끼운다.
+   */
+  readBack?: () => Promise<TerminalRow | null>
+  /** `DONE` 기록일 때 **이 레시피로** 끝났는지 본다. `FAILED` 기록이면 `null`. */
+  expectRecipeId?: string | null
+}
+
+/** 재확인에 필요한 잡 행 두 칸. */
+export interface TerminalRow {
+  status: IngestStatus
+  recipeId: string | null
+}
+
+/**
+ * **예외를 겪은 뒤의 0 행**을 해석한다 — 순수 함수(REV-021A H1).
+ *
+ * ── 왜 필요한가 ───────────────────────────────────────────────────────────────
+ * 재시도를 넣기 전에는 0 행이 곧 "그 잡은 이미 끝났다(대개 취소)"였다. 재시도를 넣으면
+ * 뜻이 하나 더 생긴다: **첫 UPDATE 가 서버에서는 적용됐는데 응답이 유실돼 예외가 났고,
+ * 재시도가 이미 DONE 인 행을 보고 0 행을 받은 것**이다 — 11-11 이 바로 그 유형이었다
+ * (P2028 도 커밋 성공 뒤 던졌다). 이걸 `already-ended` 로 읽으면 `settleDone` 이 방금
+ * 완료된 레시피와 영상을 **지운다.** 그래서 행을 읽어 가른다.
+ *
+ * - 읽기 실패·행 없음·아직 활성 → `unrecorded` (**아무것도 지우지 않는 쪽**)
+ * - `DONE` 기록인데 행이 `DONE` + **같은 레시피** → `recorded` (우리 쓰기가 이미 들어갔다)
+ * - `DONE` 기록인데 행이 `DONE` + 다른 레시피 → `unrecorded` (있을 수 없는 상태 — 지우지 않는다)
+ * - 행이 `FAILED` → `already-ended` (취소·정리가 먼저 끝냈다 — 기존 규칙대로)
+ * - `FAILED` 기록인데 행이 `DONE` → `already-ended` (덮지 않는다)
+ */
+export function resolveZeroRowAfterError(
+  row: TerminalRow | null | 'read-failed',
+  label: 'DONE' | 'FAILED',
+  expectRecipeId: string | null,
+): TerminalWrite {
+  if (row === 'read-failed' || row === null) return 'unrecorded'
+  if (!isTerminal(row.status)) return 'unrecorded'
+  if (row.status === 'FAILED') return 'already-ended'
+  // row.status === 'DONE'
+  if (label === 'FAILED') return 'already-ended'
+  return expectRecipeId !== null && row.recipeId === expectRecipeId ? 'recorded' : 'unrecorded'
+}
+
+export async function recordTerminal(
+  jobId: string,
+  label: 'DONE' | 'FAILED',
+  write: () => Promise<{ count: number }>,
+  opts: RecordTerminalOptions = {},
+): Promise<TerminalWrite> {
+  const backoffMs = opts.backoffMs ?? TERMINAL_RECORD_BACKOFF_MS
+  // **한 번이라도 예외를 겪었는가.** 이것이 0 행의 뜻을 가른다 — 첫 시도의 0 행은 진짜
+  // "이미 끝났다"(취소)이고, 예외 뒤의 0 행은 "내 쓰기가 이미 들어갔을 수 있다"다.
+  let erroredBefore = false
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const r = await write()
+      if (r.count > 0) return 'recorded'
+      if (!erroredBefore) return 'already-ended'
+      return resolveZeroRowAfterError(await readTerminalRow(opts.readBack), label, opts.expectRecipeId ?? null)
+    } catch (e) {
+      erroredBefore = true
+      const waitMs = backoffMs[attempt]
+      if (waitMs === undefined) {
+        // 여기까지 왔으면 잡은 **활성 상태로 남는다.** 묻어 두지 않고 분명히 남긴다 —
+        // 이 줄이 없어서 11-11 에 유령 잡의 존재를 아무도 몰랐다.
+        console.error(
+          `[ingest/runner] 잡 ${jobId} 를 ${label} 로 기록하지 못했습니다(${backoffMs.length + 1}회 시도) — 활성 상태로 남습니다. 기동 정리 또는 나이 기반 정리가 치웁니다`,
+          e,
+        )
+        return 'unrecorded'
+      }
+      if (waitMs > 0) await sleep(waitMs)
+    }
+  }
+}
+
+/** 재확인 읽기. 읽기 함수가 없거나 던지면 `read-failed` — 아무것도 지우지 않는 쪽으로 간다. */
+async function readTerminalRow(
+  readBack: RecordTerminalOptions['readBack'],
+): Promise<TerminalRow | null | 'read-failed'> {
+  if (readBack === undefined) return 'read-failed'
+  try {
+    return await readBack()
+  } catch (e) {
+    console.error('[ingest/runner] 종착 기록 재확인 읽기 실패 — 아무것도 지우지 않습니다', e)
+    return 'read-failed'
+  }
+}
+
+function readJobTerminalRow(jobId: string): () => Promise<TerminalRow | null> {
+  return () =>
+    prisma.ingestJob.findFirst({ where: { id: jobId }, select: { status: true, recipeId: true } })
+}
+
+/**
+ * 완료 기록. **이겼는지를 돌려준다** — `already-ended` 면 그 사이에 취소·실패로 끝난
+ * 잡이고, 그러면 방금 만든 레시피는 **주인 없는 결과물**이 된다(사용자는 취소했는데
+ * 레시피가 생기는 상태). 호출부가 그때 레시피를 되돌린다.
+ *
+ * `unrecorded`(DB 가 끝내 받지 않음)는 **되돌리라는 뜻이 아니다.** 레시피와 미디어는
+ * 온전하므로 그대로 둬야 한다.
+ */
+async function finishDone(
+  jobId: string,
+  recipeId: string,
+  backoffMs?: readonly number[],
+): Promise<TerminalWrite> {
+  return recordTerminal(
+    jobId,
+    'DONE',
+    () =>
+      prisma.ingestJob.updateMany({
+        where: { id: jobId, status: { in: [...INGEST_ACTIVE] } },
+        data: {
+          status: 'DONE',
+          progress: STAGE_PROGRESS.done,
+          stage: '완료',
+          error: null,
+          recipeId,
+          finishedAt: new Date(),
+        },
+      }),
+    { backoffMs, readBack: readJobTerminalRow(jobId), expectRecipeId: recipeId },
+  )
 }
 
 /** 실패 기록. `error` 는 **사용자용 한국어**다(계약 주석) — 원문은 로그에만 남긴다. */
-async function finishFailed(jobId: string, userMessage: string, stage: string): Promise<void> {
-  await prisma.ingestJob.updateMany({
-    where: { id: jobId, status: { in: [...INGEST_ACTIVE] } },
-    data: { status: 'FAILED', stage, error: userMessage.slice(0, 500), finishedAt: new Date() },
-  })
+async function finishFailed(
+  jobId: string,
+  userMessage: string,
+  stage: string,
+  backoffMs?: readonly number[],
+): Promise<TerminalWrite> {
+  return recordTerminal(
+    jobId,
+    'FAILED',
+    () =>
+      prisma.ingestJob.updateMany({
+        where: { id: jobId, status: { in: [...INGEST_ACTIVE] } },
+        data: { status: 'FAILED', stage, error: userMessage.slice(0, 500), finishedAt: new Date() },
+      }),
+    // `FAILED` 쪽은 결과로 아무것도 지우지 않으므로 해석이 달라도 무해하지만, 같은 규칙을
+    // 태운다 — 두 기록이 0 행을 다르게 읽으면 다음 사람이 헷갈린다. 문구는 `where` 가드가
+    // 지키므로 재확인이 취소 문구를 덮는 일은 없다(읽기만 한다).
+    { backoffMs, readBack: readJobTerminalRow(jobId), expectRecipeId: null },
+  )
+}
+
+/**
+ * 완료 기록이 끝내 안 됐을 때 사용자에게 보여 줄 문구.
+ *
+ * **거짓말을 하지 않는 것이 핵심이다.** 레시피는 실제로 저장됐으므로 평범한 실패 문구
+ * (`레시피를 가져오지 못했습니다`)를 쓰면 "오류가 떴는데 목록에는 레시피가 있는" 상태가
+ * 된다. 그렇다고 활성으로 놔두면 멱등 규약 때문에 사용자가 최대 60분 막힌다 — 그래서
+ * **사실대로 적고 종료**시킨다.
+ */
+const SAVED_BUT_UNRECORDED_MESSAGE =
+  '레시피는 저장됐지만 완료 기록에 실패해 분석을 종료했습니다. 레시피 목록에서 확인해 주세요.'
+
+/**
+ * `finishDone` 의 세 결과를 처리한다 — 영상 경로와 블로그 경로가 **같은 규칙**을 쓴다.
+ * 한쪽만 고치면 그 경로에서 11-11 이 재현된다.
+ */
+async function settleDone(jobId: string, userId: string, recipeId: string): Promise<void> {
+  const recorded = await finishDone(jobId, recipeId)
+  if (recorded === 'recorded') return
+
+  if (recorded === 'already-ended') {
+    // 잡이 이미 끝나 있었다(대개 취소). 사용자는 "그만두겠다"고 했으므로 결과물을 남기지
+    // 않는다 — `deleteRecipe` 가 영상·썸네일까지 함께 지운다.
+    await deleteRecipe(userId, recipeId)
+    throw new IngestCancelledError()
+  }
+
+  // `unrecorded` — DB 가 끝내 받지 않았다. **레시피를 지우지 않는다**(REV-021A M2):
+  // 저장은 성공했고 미디어도 온전하다. 운영자가 손으로 이을 수 있게 두 id 를 함께 남긴다.
+  console.error(
+    `[ingest/runner] 잡 ${jobId}: 레시피 ${recipeId} 는 저장됐지만 완료 기록에 실패했습니다 — 레시피는 그대로 둡니다(잡 이력과 결과물이 어긋난 상태)`,
+  )
+  await finishFailed(jobId, SAVED_BUT_UNRECORDED_MESSAGE, '완료 기록 실패')
 }
 
 // ── 기동 시 orphan 정리 ──────────────────────────────────────────────────────
@@ -202,6 +411,59 @@ export function ensureStartupCleanup(): Promise<void> {
     }
   })()
   return cleanupPromise
+}
+
+// ── 매달린 활성 잡 정리 (task-021 수정 4) ───────────────────────────────────
+//
+// 기동 1회 정리(위)는 **프로세스가 다시 뜰 때만** 돈다. pm2 `themeal` 은 11-02 기동 후
+// restarts=0 이었고, 그래서 11-11 의 유령 잡이 이틀 넘게 그대로 남았다. 기동과 무관하게
+// **나이로** 거르는 경로를 따로 둔다.
+//
+// ── 두 가지를 반드시 지킨다 ──────────────────────────────────────────────────
+// 1. **돌고 있는 잡은 건드리지 않는다.** `staleActiveJobWhere` 가 `live` 키를 `notIn` 으로
+//    제외한다(기동 정리와 같은 보호). 큐 대기 중인 잡도 `startIngest` 가 `live.set` 을
+//    `queue.push` **보다 먼저** 하므로 함께 보호된다.
+//    (pm2 `instances: 1` 이라 운영에는 프로세스가 하나뿐이다 — 즉 `live` 가 그 시점에
+//     돌고 있는 잡 전부를 안다. 여러 프로세스로 늘리면 이 가정이 깨지므로 상한을
+//     파이프라인 하드 상한의 2배 이상으로 넉넉히 둔다.)
+// 2. **폴링마다 UPDATE 를 때리지 않는다.** 프로세스당 60초에 한 번으로 묶는다. 폴링은
+//    2초 간격이라 묶지 않으면 분당 30회 UPDATE 가 된다.
+const STALE_SWEEP_INTERVAL_MS = 60_000
+let lastStaleSweepAt = 0
+
+/**
+ * 오래 매달린 활성 잡을 FAILED 로 바꾼다. **기동 정리와 달리 매번 다시 돌 수 있다.**
+ *
+ * `force` 는 `startIngest` 전용이다 — 새 분석을 시작하려는 순간에는 60초 묶음을 기다릴 수
+ * 없다(그 잡이 바로 멱등 규약에 걸려 사용자를 또 막는다).
+ */
+export async function cleanupStaleActiveJobs(opts: { force?: boolean } = {}): Promise<number> {
+  const now = Date.now()
+  if (opts.force !== true && now - lastStaleSweepAt < STALE_SWEEP_INTERVAL_MS) return 0
+  lastStaleSweepAt = now
+
+  try {
+    const result = await prisma.ingestJob.updateMany({
+      where: staleActiveJobWhere(new Date(now), [...live.keys()]),
+      data: {
+        status: 'FAILED',
+        stage: '중단됨',
+        error: '분석이 너무 오래 멈춰 있어 중단했습니다. 다시 시도해 주세요.',
+        finishedAt: new Date(),
+      },
+    })
+    if (result.count > 0) {
+      console.warn(
+        `[ingest/runner] 매달린 잡 정리 — ${Math.round(STALE_ACTIVE_JOB_MS / 60_000)}분 넘게 진행 중이던 잡 ${result.count}건을 FAILED 로 바꿨습니다`,
+      )
+    }
+    return result.count
+  } catch (e) {
+    // 다음 호출에서 다시 시도하도록 묶음 시각을 되돌린다.
+    lastStaleSweepAt = 0
+    console.error('[ingest/runner] 매달린 잡 정리 실패', e)
+    return 0
+  }
 }
 
 // ── 인프로세스 큐 ────────────────────────────────────────────────────────────
@@ -244,6 +506,9 @@ export async function startIngest(userId: string, rawUrl: unknown): Promise<Inge
   // 리다이렉트를 내부에서 따라가 홉마다 끼어들 수 없으므로 **이름을 해석해** 한 번 본다.
   await assertHostResolvesPublic(url.hostname)
   await ensureStartupCleanup()
+  // **여기서는 기다린다.** 아래 멱등 규약이 활성 잡을 그대로 돌려주므로, 매달린 잡을 먼저
+  // 치우지 않으면 사용자는 11-11 처럼 "분석 중"만 계속 보게 된다.
+  await cleanupStaleActiveJobs({ force: true })
 
   const existing = await prisma.ingestJob.findFirst({
     where: { userId, status: { in: [...INGEST_ACTIVE] } },
@@ -276,6 +541,9 @@ export async function startIngest(userId: string, rawUrl: unknown): Promise<Inge
 /** 단건 조회(폴링). **남의 잡은 `null`** → 라우트가 404 로 바꾼다. */
 export async function getIngestJob(userId: string, jobId: string): Promise<IngestJobDto | null> {
   await ensureStartupCleanup()
+  // **기다리지 않는다** — 폴링 응답에 정리 왕복을 얹으면 2초 간격이 그만큼 느려진다.
+  // 다음 폴링(2초 뒤)에서 FAILED 로 수렴한다.
+  void cleanupStaleActiveJobs()
   const row = await prisma.ingestJob.findFirst({ where: { id: jobId, userId }, select: JOB_SELECT })
   return row === null ? null : toIngestJobDto(row as IngestJobRow)
 }
@@ -283,6 +551,7 @@ export async function getIngestJob(userId: string, jobId: string): Promise<Inges
 /** 진행 중인 잡 목록. 사용자당 1건이지만 계약이 배열이라 배열로 돌려준다. */
 export async function listActiveIngestJobs(userId: string): Promise<IngestJobDto[]> {
   await ensureStartupCleanup()
+  void cleanupStaleActiveJobs()
   const rows = await prisma.ingestJob.findMany({
     where: { userId, status: { in: [...INGEST_ACTIVE] } },
     orderBy: { createdAt: 'asc' },
@@ -417,6 +686,11 @@ async function runPipeline(item: QueuedJob): Promise<void> {
     // 이 구간에는 **되돌릴 것이 둘** 있다(REV-004 High): 영상·썸네일을 사용자 폴더로
     // 옮긴 뒤 레시피 생성이 실패하면 파일이 영구 고아가 되고, 레시피를 만든 뒤 그 사이에
     // 취소가 들어오면 "취소했는데 레시피는 생긴" 상태가 된다. 둘 다 여기서 정리한다.
+    //
+    // ⚠️ 2026-11-11: 그 주석이 가리킨 위험이 현실이 됐는데, **되돌리는 쪽만 구현하고
+    //    되돌려도 되는지 확인하는 쪽을 빼먹은 것**이 원인이었다. 되돌리기는 이제
+    //    `revertStoredMedia` 한 곳을 지나고, 확인은 저장 쪽이 **INSERT 가 실어 보낸 id** 로
+    //    한다(`classifySaveOutcome`).
     stage = '저장'
     await bumpProgress(jobId, STAGE_PROGRESS.save, '레시피 저장 중')
     const thumbSource = await pickThumbSource(tmpDir, meta.thumbUrl, frames.paths, draft.finishedDishFrame, cancelCheck)
@@ -436,17 +710,12 @@ async function runPipeline(item: QueuedJob): Promise<void> {
       recipeId = recipe.id
     } catch (e) {
       // 옮겨 둔 파일을 도로 지운다 — 이 실패는 사용자에게 "실패"로 보이는데 디스크에는
-      // 30MB 가 남는다.
-      await removeStoredFiles([stored.videoPath, stored.thumbPath])
+      // 30MB 가 남는다. **단, 되돌려도 되는지 확인된 경우에만**(task-021 수정 2).
+      await revertStoredMedia(jobId, [stored.videoPath, stored.thumbPath], e)
       throw e
     }
 
-    if (!(await finishDone(jobId, recipeId))) {
-      // 잡이 이미 끝나 있었다(대개 취소). 사용자는 "그만두겠다"고 했으므로 결과물을 남기지
-      // 않는다 — `deleteRecipe` 가 영상·썸네일까지 함께 지운다.
-      await deleteRecipe(userId, recipeId)
-      throw new IngestCancelledError()
-    }
+    await settleDone(jobId, userId, recipeId)
   } catch (e) {
     await handleFailure(jobId, e, stage)
   } finally {
@@ -505,21 +774,49 @@ async function runWebpagePipeline(item: QueuedJob, tmpDir: string): Promise<void
       }))
       recipeId = recipe.id
     } catch (e) {
-      // 영상 경로와 같은 규칙 — 옮겨 둔 파일이 주인 없이 남지 않게 되돌린다.
-      await removeStoredFiles([thumbPath])
+      // 영상 경로와 **같은 규칙**을 쓴다 — 한쪽만 고치면 블로그 경로에서 11-11 이 재현된다.
+      await revertStoredMedia(jobId, [thumbPath], e)
       throw e
     }
 
-    if (!(await finishDone(jobId, recipeId))) {
-      // 영상 경로와 같은 취소 경쟁 — `deleteRecipe` 가 썸네일까지 함께 지운다.
-      await deleteRecipe(userId, recipeId)
-      throw new IngestCancelledError()
-    }
+    // 영상 경로와 **같은 규칙**(취소 경쟁 · 기록 실패 모두).
+    await settleDone(jobId, userId, recipeId)
   } catch (e) {
     await handleFailure(jobId, e, stage)
   } finally {
     await removeDirIfInside(tmpDir)
   }
+}
+
+/**
+ * 저장이 실패했을 때 **옮겨 둔 미디어를 되돌린다 — 되돌려도 되는 경우에만**(수정 2).
+ *
+ * 2026-11-11: 이 자리의 catch 가 `removeStoredFiles` 를 **무조건** 실행했다. 그런데 그
+ * 실패는 P2028(트랜잭션 타임아웃)이었고 **커밋은 반영돼 있었다** — 레시피·재료 12건·조리
+ * 8단계가 온전한데 영상·썸네일만 사라진 깨진 레시피가 됐다.
+ *
+ * 이제 저장 쪽(`createRecipeFromDraft`)이 **행이 남았는지 직접 확인**하고, 확인하지 못한
+ * 경우에만 `RecipeSaveUnverifiedError` 를 던진다. 그 오류에서는 **지우지 않는다** —
+ * 고아 파일(보이지 않음·최대 30MB·나중에 쓸어낼 수 있음)이 깨진 미디어(사용자가 바로
+ * 보고, 원본이 내려가면 영구 유실)보다 싸기 때문이다.
+ *
+ * `remove` 는 테스트 주입용이다(REV-021A M3) — 이 분기를 `throw e` 로 되돌려도 테스트가
+ * 통과하면 11-11 이 조용히 돌아온다. 그래서 분기 자체를 테스트가 붙잡는다.
+ */
+export async function revertStoredMedia(
+  jobId: string,
+  paths: readonly (string | null)[],
+  error: unknown,
+  remove: (paths: readonly (string | null)[]) => Promise<void> = removeStoredFiles,
+): Promise<void> {
+  if (error instanceof RecipeSaveUnverifiedError) {
+    const kept = paths.filter((p): p is string => p !== null)
+    console.error(
+      `[ingest/runner] 잡 ${jobId}: 저장 결과를 확인하지 못해 미디어를 남깁니다(recipeId=${String(error.recipeId)}) — ${kept.length === 0 ? '남긴 파일 없음' : kept.join(', ')}`,
+    )
+    return
+  }
+  await remove(paths)
 }
 
 async function handleFailure(jobId: string, e: unknown, stage: string): Promise<void> {

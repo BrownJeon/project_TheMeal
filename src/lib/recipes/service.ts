@@ -11,6 +11,8 @@
  * (파일 목록에 없던 모듈이다 — 라우트 5개가 같은 트랜잭션 절차를 공유해야 해서 뺐다.
  *  Leader 보고 항목.)
  */
+import { setTimeout as sleep } from 'node:timers/promises'
+
 import { Prisma } from '@prisma/client'
 import type { Macros, RecipeDetailDto, RecipeNutritionSummaryDto } from '@/types/api'
 import { prisma } from '@/lib/db'
@@ -41,6 +43,34 @@ import { recipeShareAssetPaths } from '@/lib/share/service'
 function asJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue
 }
+
+/**
+ * 레시피 저장 트랜잭션의 **상한을 명시한다**(task-021 수정 1).
+ *
+ * ── 왜 명시하나 ───────────────────────────────────────────────────────────────
+ * 옵션을 생략하면 Prisma 기본값(`maxWait` 2s · `timeout` **5s**)이 적용된다. 2026-11-11
+ * 운영에서 그 5s 가 터져(`P2028: timeout 5000ms, 5403ms passed`) **커밋은 반영됐는데
+ * 클라이언트는 실패로 본** 상태가 됐고, 그 오판이 사용자 영상·썸네일 삭제와 이틀치 분석
+ * 차단으로 이어졌다. 기본값은 "NAS 디스크가 몇 초 멈출 수 있다"는 이 환경의 사실과 맞지 않다.
+ *
+ * ── 숫자 근거(2026-11-13 실측, NAS MariaDB 192.168.219.154) ──────────────────
+ *   `SELECT 1` 왕복               p50 3.6ms · p90 6.7ms · p99 11ms   (n=50)
+ *   BEGIN + 2 문장 + COMMIT       p50 17.1ms · p90 28.9ms · p99 45.7ms (n=30)
+ *   `recipe.findFirst`(인덱스)     p50 4.2ms · p99 17.5ms             (n=20)
+ * 이 트랜잭션 안은 **INSERT 2건**(Recipe 1 + RecipeIngredient createMany 1)뿐이라 정상
+ * 구간은 20~50ms 다. 즉 **5s 는 정상치의 100배인데도 터졌다** — 평시 여유가 아니라
+ * **NAS I/O 가 수 초 멈추는 꼬리**를 덮어야 한다는 뜻이다.
+ *
+ * `timeout` 20s: 실측 p99(45.7ms)의 약 400배이고, 실제로 관측된 정지(5.4s)의 약 4배다.
+ * **상한을 무한정 늘리는 것은 답이 아니다** — 트랜잭션은 그 시간만큼 연결을 물고 있고,
+ * 20s 를 넘겼다면 그 저장은 기다려서 될 일이 아니라 수정 2(결과 재확인)가 받아야 할 상황이다.
+ * nginx `proxy_read_timeout` 기본값 60s 안에도 들어간다.
+ *
+ * `maxWait` 10s: 연결을 **얻기까지** 기다리는 시간이다. 앞선 요청이 꼬리 구간에 걸려
+ * 풀을 물고 있을 때 기본 2s 는 저장을 시작도 못 하게 만든다(P2024). 인제스트는 이미
+ * 90~160초를 쓴 뒤라 여기서 10s 를 더 기다리는 비용은 사실상 없다.
+ */
+export const RECIPE_TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const
 
 function toRecipeData(scalars: Partial<RecipeScalars>): Prisma.RecipeUpdateInput {
   const data: Prisma.RecipeUpdateInput = {}
@@ -302,7 +332,7 @@ export async function createRecipe(
       await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, ingredients) })
     }
     return created.id
-  })
+  }, RECIPE_TX_OPTIONS)
 
   const detail = await getRecipeDetail(userId, recipeId)
   if (detail === null) throw new Error('레시피를 저장한 뒤 다시 읽지 못했습니다')
@@ -355,6 +385,177 @@ export interface RecipeDraftSave {
   nutritionEstimated?: boolean
 }
 
+// ── 저장이 던졌을 때 "정말 안 생겼나" (task-021 수정 2) ──────────────────────
+//
+// 2026-11-11 사고의 **직접 원인**이 여기였다. ⑥ 저장의 catch 가 `createRecipeFromDraft` 가
+// 던졌다는 사실만으로 "레시피가 안 생겼다"고 단정하고 영상·썸네일을 **무조건** 지웠는데,
+// 실제로는 커밋이 반영돼 있었다 → DB 에는 경로가 남고 파일만 사라진 **깨진 레시피**.
+//
+// ── 설계 판단: 중복을 만들지 않는 것 vs 고아 파일을 남기지 않는 것 ───────────
+// 둘 다 지킬 수 없는 지점이 하나 있다 — **확인 자체가 실패할 때**. 그때는 **고아 파일을
+// 감수하고 파일을 남긴다.** 비대칭이 분명하기 때문이다:
+//   · 고아 파일: 사용자에게 보이지 않고, 최대 30MB 이며, 나중에 쓸어낼 수 있다.
+//   · 지워 버린 미디어: **사용자가 바로 본다**(11-11 증상). 되살리려면 원본을 다시 받아야
+//     하고, 원본이 내려갔으면 영구 유실이다.
+// 중복 레시피는 **구조로** 막는다 — 확인을 `sourceUrl`·제목·시간 창 같은 추측이 아니라
+// **INSERT 가 실어 보낸 그 id** 로 하므로, 같은 URL 을 전에 분석한 레시피를 "방금 만든 것"
+// 으로 오인할 길이 없다. 전에 만든 레시피는 id 가 다르다.
+
+/**
+ * 저장이 던졌는데 **행이 남았을 수 있는** 상태. 이 오류를 받은 호출부는 **미디어 파일을
+ * 지우면 안 된다** — 지우면 11-11 사고가 그대로 재현된다.
+ */
+export class RecipeSaveUnverifiedError extends Error {
+  /** 확인하려던 레시피 id. 운영자가 손으로 조회할 수 있게 로그·메시지에 남긴다. */
+  readonly recipeId: string | null
+
+  constructor(recipeId: string | null, cause: unknown) {
+    super(`레시피 저장 결과를 확인하지 못했습니다(recipeId=${String(recipeId)})`, { cause })
+    this.name = 'RecipeSaveUnverifiedError'
+    this.recipeId = recipeId
+  }
+}
+
+/** 저장 실패의 세 갈래. `committed` 만 "그 레시피로 이어도 된다"는 뜻이다. */
+export type SaveOutcome = 'rolled-back' | 'committed' | 'unverified'
+
+/**
+ * **파일을 되돌려도 되는가**를 정하는 유일한 규칙 — 순수 함수로 꺼내 둔다(DB 없이 테스트).
+ *
+ * - `attemptedId === null` → INSERT 가 resolve 되기도 전에 깨졌다. 커밋될 행이 없다.
+ *   (연결이 죽어 서버가 INSERT 를 실행했더라도 그 트랜잭션은 열린 채 끊겨 롤백된다.)
+ * - `exists === true` → **커밋됐다.** 그 레시피로 잇는다(중복을 새로 만들지 않는다).
+ * - `exists === false` → 확실히 롤백됐다. 파일을 지워도 된다.
+ * - `exists === null` → **모른다.** 지우지 않는다(위 비대칭 판단).
+ */
+export function classifySaveOutcome(attemptedId: string | null, exists: boolean | null): SaveOutcome {
+  if (attemptedId === null) return 'rolled-back'
+  if (exists === true) return 'committed'
+  if (exists === false) return 'rolled-back'
+  return 'unverified'
+}
+
+/**
+ * 확인 재시도 간격. 저장이 깨진 직후의 연결은 대개 죽어 있고(11-11 은 P1017 이었다),
+ * Prisma 는 **다음 쿼리에서** 다시 연결한다 — 즉 한 번 더 물어보는 것만으로 답이 바뀐다.
+ * 합계 2s 로 묶는다: 여기서 길게 끌면 실패 기록(수정 3)까지 밀린다.
+ */
+const EXISTS_CHECK_BACKOFF_MS = [200, 600, 1_200] as const
+
+/**
+ * **"없다"는 답은 한 번 더 확인한다**(REV-021A M1).
+ *
+ * 서버 쪽 COMMIT 이 아직 진행 중일 때 다른 커넥션의 첫 조회가 `false` 를 볼 수 있는지는
+ * 증명되지 않았다(InnoDB 는 COMMIT 이 끝난 뒤에만 보이게 하므로 창이 있다면 COMMIT 자체의
+ * 길이뿐이다). 다만 **이번 사고의 직접 원인이 바로 이 오판**이라 한 번 더 막을 값이 있다 —
+ * 틀리는 쪽의 비용이 비대칭이기 때문이다(사용자 영상 삭제 vs 1초 지연).
+ *
+ * 재확인은 **한 번만**이고 재시도를 붙이지 않는다. 더 끌면 뒤따르는 실패 기록(2.3s)까지
+ * 밀린다. 두 번째가 예외로 깨지면 `null`(= 지우지 않는다)로 떨어지므로 안전한 쪽이다.
+ */
+const ABSENT_RECHECK_MS = 1_000
+
+/** `null` = **확인 불가**(DB 가 답을 주지 않았다). `false` 와 구별하는 것이 핵심이다. */
+async function recipeRowExists(
+  userId: string,
+  recipeId: string | null,
+  backoffMs: readonly number[] = EXISTS_CHECK_BACKOFF_MS,
+): Promise<boolean | null> {
+  if (recipeId === null) return false
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const row = await prisma.recipe.findFirst({ where: { id: recipeId, userId }, select: { id: true } })
+      return row !== null
+    } catch (e) {
+      const waitMs = backoffMs[attempt]
+      if (waitMs === undefined) {
+        console.error(
+          `[recipes] 저장 결과를 ${backoffMs.length + 1}회 확인했지만 실패했습니다(recipeId=${recipeId}) — 미디어를 지우지 않습니다`,
+          e,
+        )
+        return null
+      }
+      await sleep(waitMs)
+    }
+  }
+}
+
+/** 레시피 존재 조회 한 번. `verifyRecipeCommitted` 가 테스트에서 갈아끼우는 지점이다. */
+export type RecipeProbe = (recipeId: string, backoffMs?: readonly number[]) => Promise<boolean | null>
+
+/**
+ * 커밋됐는지 확인한다. **두 번 모두 "없다"일 때만 없는 것으로 본다**(M1).
+ *
+ * `true`(있다)·`null`(모른다)은 그대로 돌려준다 — 둘 다 "파일을 지우지 않는다"로 가므로
+ * 재확인할 이유가 없다(그래서 흔한 경로에는 지연이 붙지 않는다).
+ *
+ * `probe`·`recheckMs` 는 테스트 주입용이다(REV-021A M3) — **재확인을 지워도 테스트가
+ * 통과하면 M1 은 아무것도 막지 않는다.** 그래서 호출 횟수까지 테스트가 붙잡는다.
+ */
+export async function verifyRecipeCommitted(
+  userId: string,
+  recipeId: string | null,
+  probe: RecipeProbe = (id, backoffMs) => recipeRowExists(userId, id, backoffMs),
+  recheckMs: number = ABSENT_RECHECK_MS,
+): Promise<boolean | null> {
+  if (recipeId === null) return false
+
+  const first = await probe(recipeId)
+  if (first !== false) return first
+
+  if (recheckMs > 0) await sleep(recheckMs)
+  // 재확인은 **재시도 없이 한 번**이다(빈 백오프) — 예외로 깨지면 `null` = 지우지 않는다.
+  const second = await probe(recipeId, [])
+  if (second === false) return false
+  console.warn(
+    `[recipes] 첫 조회에서는 없던 레시피가 재확인에서 달라졌습니다(recipeId=${recipeId}, 재확인 결과=${String(second)}) — 미디어를 지우지 않습니다`,
+  )
+  return second
+}
+
+/**
+ * 저장 트랜잭션이 던진 뒤의 처리 — **`createRecipeFromDraft` 의 catch 본문 그 자체**다.
+ *
+ * 함수로 꺼낸 이유(REV-021A M-new): catch 안에 두면 `unverified` 분기를
+ * `throw e` 로 바꿔도 어떤 테스트도 걸리지 않았다 — 서비스 쪽 배선이 비어 있었다.
+ * 공유 NAS DB 에서 고장을 주입해 검증하는 길도 있지만 그게 가장 위험한 검증이라,
+ * 확인 함수를 주입받아 **단위 테스트로** 막는다.
+ *
+ * 정상 반환 = 커밋됐다(그 레시피로 잇는다). 나머지는 던진다:
+ *   `rolled-back` → 원래 오류 그대로(호출부가 파일을 지운다)
+ *   `unverified`  → `RecipeSaveUnverifiedError`(호출부가 파일을 **지우지 않는다**)
+ */
+export async function resolveFailedSave(
+  error: unknown,
+  attemptedId: string | null,
+  verify: (recipeId: string | null) => Promise<boolean | null>,
+): Promise<void> {
+  const outcome = classifySaveOutcome(attemptedId, await verify(attemptedId))
+  if (outcome === 'rolled-back') throw error
+  if (outcome === 'unverified') throw new RecipeSaveUnverifiedError(attemptedId, error)
+  console.warn(
+    `[recipes] 저장 트랜잭션이 실패로 보고됐지만 레시피가 남아 있습니다 — 그 레시피로 잇습니다(recipeId=${String(attemptedId)})`,
+    error,
+  )
+}
+
+/**
+ * 저장한 레시피를 다시 읽는다. **읽기가 실패해도 미디어를 지우면 안 된다** — 행은 이미
+ * 커밋돼 있다. 예전에는 여기서 평범한 `Error` 를 던져 호출부가 파일을 지웠다(두 번째 구멍).
+ */
+async function readBackDetail(userId: string, recipeId: string): Promise<RecipeDetailDto> {
+  let detail: RecipeDetailDto | null
+  try {
+    detail = await getRecipeDetail(userId, recipeId)
+  } catch (e) {
+    throw new RecipeSaveUnverifiedError(recipeId, e)
+  }
+  if (detail === null) {
+    throw new RecipeSaveUnverifiedError(recipeId, new Error('레시피를 저장한 뒤 다시 읽지 못했습니다'))
+  }
+  return detail
+}
+
 /**
  * AI 초안 → `Recipe`.
  *
@@ -374,41 +575,67 @@ export async function createRecipeFromDraft(userId: string, draft: RecipeDraftSa
   // 그 값을 물려받는다(판단 ⑤). 없으면 예전처럼 빈 채로 저장된다.
   const ingredients = (await withInventoryNutrition(userId, draft.ingredients)) ?? draft.ingredients
 
-  const recipeId = await prisma.$transaction(async (tx) => {
-    const created = await tx.recipe.create({
-      data: {
-        userId,
-        sourceType: draft.sourceType,
-        sourceUrl: draft.sourceUrl,
-        platform: draft.platform,
-        videoPath: draft.videoPath,
-        thumbPath: draft.thumbPath,
-        title: draft.title,
-        servings: draft.servings ?? 1,
-        cookTimeMin: draft.cookTimeMin,
-        difficulty: draft.difficulty ?? 'NORMAL',
-        cuisine: draft.cuisine,
-        method: draft.method,
-        tags: asJson(draft.tags),
-        calories: draft.calories,
-        carbG: draft.carbG,
-        proteinG: draft.proteinG,
-        fatG: draft.fatG,
-        nutritionEstimated: draft.nutritionEstimated ?? true,
-        aiFilled: asJson(aiFilled),
-        summary: draft.summary,
-        steps: asJson(draft.steps),
-      },
-      select: { id: true },
-    })
-    if (ingredients.length > 0) {
-      await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, ingredients) })
-    }
-    return created.id
-  })
+  // **던진 id 를 바깥에 적어 둔다**(task-021 수정 2). `tx.recipe.create()` 가 resolve 된 뒤
+  // 트랜잭션이 깨지면 그 행이 커밋됐는지 **알 수 없는데**, id 가 없으면 확인할 방법조차 없다.
+  // Prisma 는 cuid 를 **클라이언트에서** 만들어 INSERT 에 실어 보내므로 여기서 받을 수 있다.
+  let createdId: string | null = null
+  let recovered = false
 
-  const detail = await getRecipeDetail(userId, recipeId)
-  if (detail === null) throw new Error('레시피를 저장한 뒤 다시 읽지 못했습니다')
+  try {
+    await prisma.$transaction(async (tx) => {
+      const created = await tx.recipe.create({
+        data: {
+          userId,
+          sourceType: draft.sourceType,
+          sourceUrl: draft.sourceUrl,
+          platform: draft.platform,
+          videoPath: draft.videoPath,
+          thumbPath: draft.thumbPath,
+          title: draft.title,
+          servings: draft.servings ?? 1,
+          cookTimeMin: draft.cookTimeMin,
+          difficulty: draft.difficulty ?? 'NORMAL',
+          cuisine: draft.cuisine,
+          method: draft.method,
+          tags: asJson(draft.tags),
+          calories: draft.calories,
+          carbG: draft.carbG,
+          proteinG: draft.proteinG,
+          fatG: draft.fatG,
+          nutritionEstimated: draft.nutritionEstimated ?? true,
+          aiFilled: asJson(aiFilled),
+          summary: draft.summary,
+          steps: asJson(draft.steps),
+        },
+        select: { id: true },
+      })
+      createdId = created.id
+      if (ingredients.length > 0) {
+        await tx.recipeIngredient.createMany({ data: ingredientRows(created.id, ingredients) })
+      }
+    }, RECIPE_TX_OPTIONS)
+  } catch (e) {
+    // 던졌다는 사실만으로 "안 생겼다"고 단정하지 않는다 — 11-11 에는 **던졌는데도** 레시피·
+    // 재료 12건·조리 8단계가 온전히 남아 있었다.
+    await resolveFailedSave(e, createdId, (id) => verifyRecipeCommitted(userId, id))
+    recovered = true
+  }
+
+  // 트랜잭션이 성공했으면 `createdId` 는 반드시 채워져 있다. 그래도 타입을 좁혀야 하므로
+  // 한 번 더 확인한다 — 여기서 null 이면 우리가 모르는 경로가 생긴 것이다.
+  if (createdId === null) throw new Error('레시피를 저장했지만 id 를 알 수 없습니다')
+  const detail = await readBackDetail(userId, createdId)
+
+  // **불변식 경보**(REV-021A L3). 세 테이블이 모두 InnoDB 이고 Prisma 는 콜백이 끝난
+  // 뒤에만 COMMIT 을 보내므로, Recipe INSERT 와 재료 `createMany` 사이에 COMMIT 이 나가는
+  // 경로는 없다 — 즉 **이 줄은 발화할 수 없다**(11-11 에 재료 12건이 온전했던 것도 그
+  // 결론과 맞는다). 그래서 `error` 가 아니라 `warn` 이다. 발화하면 그 전제가 깨진 것이니
+  // 그때는 원자성 가정을 다시 검토해야 한다.
+  if (recovered && detail.ingredients.length !== ingredients.length) {
+    console.warn(
+      `[recipes] 살려 낸 레시피의 재료 수가 다릅니다(recipeId=${createdId}, 기대 ${ingredients.length}건 · 실제 ${detail.ingredients.length}건) — 저장의 원자성 전제가 깨졌다는 뜻이다`,
+    )
+  }
   return detail
 }
 
@@ -551,7 +778,7 @@ export async function updateRecipe(
       }
     }
     return true
-  })
+  }, RECIPE_TX_OPTIONS)
 
   return ok ? getRecipeDetail(userId, recipeId) : null
 }
