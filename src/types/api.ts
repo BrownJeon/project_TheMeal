@@ -514,6 +514,128 @@ export interface RecipeRatingInput {
   rating: number | null
 }
 
+// ── 레시피 AI 편집 (task-019 · `POST /api/recipes/:id/ai-edit`) ────────
+//
+// **쓰기 경로가 아니다.** 이 엔드포인트는 "무엇을 바꿀까"만 돌려주고, 저장은 사용자가
+// 확인한 뒤 기존 `PATCH /api/recipes/:id`(`applyIngredientNutrition: true`) 한 번으로
+// 한다. 레시피에는 별점·즐겨찾기·장보기·달력 계획이 매달려 있어, 지시 한 문장의 오해로
+// 재료가 통째로 바뀌면 되돌릴 곳이 없다(설계안 §7-5 의 "확인 후 차감" 과 같은 판단).
+//
+// 🔴 **영양 수치는 이 계약에 없다.** 연산에 칼로리·탄단지 칸이 없고, LLM 도 그 값을 내지
+//    않는다 — 영양은 바뀐 재료에 `summarizeIngredientNutrition` 을 다시 돌려 얻는다.
+//    적용 산술은 `lib/recipes/aiEdit.applyOperations` **하나뿐**이고 서버와 화면이 같은
+//    함수를 부른다(`nutrition.ts` 와 같은 규약).
+
+export type RecipeEditKind =
+  | 'ingredient.add'
+  | 'ingredient.remove'
+  | 'ingredient.update'
+  | 'step.add'
+  | 'step.remove'
+  | 'step.update'
+  | 'scalar.update'
+
+/** `scalar.update` 가 바꿀 수 있는 필드. **영양 네 칸은 없다**(위 경고). */
+export type RecipeEditScalarField =
+  | 'servings'
+  | 'cookTimeMin'
+  | 'difficulty'
+  | 'cuisine'
+  | 'summary'
+  | 'title'
+
+/** 제안 목록의 묶음 — `재료` · `조리 순서` · `레시피 정보`. */
+export type RecipeEditGroup = 'ingredient' | 'step' | 'scalar'
+
+/**
+ * 변경 연산 한 건 — **납작한 한 모양**이다. 쓰지 않는 칸은 `null`.
+ *
+ * 종류별로 다른 객체(판별 합집합)로 두면 ajv 가 `oneOf` 로 갈라지고, 모델이 갈래를 틀릴 때
+ * 나오는 위반 문구를 사람도 모델도 못 읽는다(`recipeFromMedia` 가 같은 이유로 같은 선택).
+ *
+ * **일련번호(`id`)가 없는 것은 의도다.** 같은 연산인지 판정하는 키는 `kind + target` 지문
+ * (`aiEdit.operationFingerprint`)이다 — 서버가 매기는 번호는 호출마다 달라져, 보정 뒤에
+ * 같은 연산이 매번 `새로 생김` 으로 보인다.
+ */
+export interface RecipeEditOperationDto {
+  kind: RecipeEditKind
+  /** 20자 이내 한국어 — **왜 이 변경인지 읽어야 거부할 수 있다.** */
+  reason: string
+
+  /** `ingredient.remove|update` 의 대상 = `RecipeIngredient.id`. 지어낸 id 는 서버가
+   *  `unresolved` 로 옮긴다(조용히 무시하지 않는다). */
+  targetId: string | null
+  /** `step.remove|update` 의 대상 = **화면에 보이는 단계 번호**(1부터). */
+  targetOrder: number | null
+  /** `step.add` 가 들어갈 자리 = 그 번호 **뒤**. `null`·`0` 은 각각 맨 끝·맨 앞. */
+  afterOrder: number | null
+
+  /** `ingredient.add|update` 의 값. `update` 는 **보낸 칸만** 바뀐다(`null` = 손대지 않음). */
+  name: string | null
+  amount: number | null
+  unit: string | null
+  note: string | null
+  optional: boolean | null
+
+  /** `step.add|update` 의 문장. */
+  text: string | null
+
+  /** `scalar.update`. */
+  field: RecipeEditScalarField | null
+  value: string | number | null
+
+  /**
+   * **서버가 채운다 — AI 가 적는 칸이 아니다.**
+   *
+   * 새로 생기는(또는 이름이 바뀌어 새 이름이 되는) 재료의 1단위당 영양을 **냉장고 재고에서
+   * 물려받은 값**이다(A안 — 제안은 즉시, 못 찾으면 `영양 미정` 배지 + 돋보기).
+   * 미리 실어 보내는 이유: 저장(`applyIngredientNutrition`)도 같은 상속을 하므로, 미리보기에
+   * 이 값이 없으면 **미리보기 합계와 저장된 합계가 갈라진다.**
+   */
+  perUnit: Macros | null
+  nutritionSource: string | null
+  /** 서버가 지금 재고와 대조해 센 파생값 — 새 재료 줄의 `보유`/`부족` 배지. */
+  owned: boolean
+}
+
+/** 못 알아들은 지시, 또는 **대상을 못 찾아 버려진 연산**. 조용히 무시하지 않는다. */
+export interface RecipeEditUnresolvedDto {
+  quote: string
+  why: string
+}
+
+/**
+ * **서버가 계산한** 적용 결과 요약(연산을 전부 켠 상태 = 처음 화면).
+ *
+ * 화면은 체크를 바꿀 때만 `applyOperations` 로 다시 계산한다 — 두 계산이 다른 코드면
+ * 갈라진다. 그래서 서버는 "처음 보여 줄 값"을 주고 그 뒤는 같은 순수 함수가 맡는다.
+ */
+export interface RecipeEditPreviewDto {
+  nutrition: RecipeNutritionSummaryDto
+  servings: number
+  ingredientCount: number
+  stepCount: number
+  /** 새로 생기는 재료 중 **영양이 아직 없는** 줄 수(`영양 미정` 배지가 붙을 줄). */
+  missingNutritionCount: number
+}
+
+export interface RecipeAiEditDto {
+  operations: RecipeEditOperationDto[]
+  unresolved: RecipeEditUnresolvedDto[]
+  preview: RecipeEditPreviewDto
+}
+
+export interface RecipeAiEditInput {
+  instruction: string
+  /** 보정 문장. 있으면 `previousOperations` 와 함께 보낸다. */
+  correction?: string | null
+  /**
+   * 직전 제안. **서버가 다시 검증한다** — 클라이언트가 보낸 `targetId`·`targetOrder` 의
+   * 존재를 재확인한다(지어낸 id 처리와 같은 규칙).
+   */
+  previousOperations?: RecipeEditOperationDto[]
+}
+
 export interface RecipeListQuery {
   /**
    * 제목 · 재료 표시이름 · **재료 정규화이름**(`다진 마늘` 저장 → `다진마늘` 검색이 걸린다) · 태그.

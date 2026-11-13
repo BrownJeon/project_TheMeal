@@ -136,6 +136,17 @@ export default function RecipeFormSheet({
   const [ingredients, setIngredients] = useState<IngredientRow[]>([emptyIngredient()])
   // 줄마다 고정 id 를 들고 다닌다 — `key={i}` 는 순서 변경과 같이 쓸 수 없다(StepRows 머리말).
   const [steps, setSteps] = useState<StepRow[]>([emptyStep()])
+  /**
+   * 줄을 **통째로 갈아끼운 횟수** — `StepRows` 를 재마운트하는 key 다(REV-020 L10).
+   *
+   * `StepRows` 의 "들림"은 배열에서 **파생**되는데 안내 문장(`liveMsg`)은 **증분 상태**다.
+   * 줄이 들린 채 부모가 배열을 통째로 바꾸면 들림은 풀리는데(`aria-pressed` 1→0)
+   * *"2단계를 들었습니다…"* 가 **그대로 남는다.** 지금은 그 교체가 아래 `target` 효과
+   * 한 곳뿐이므로 거기서 이 값을 올려 **초기화된 상태로** 다시 마운트시킨다.
+   * (파생으로 바꾸는 길은 없다 — *"7단계가 6단계로 올라갔습니다"* 는 **전이**에서 나오는
+   *  문장이라 상태만으로는 만들 수 없다.)
+   */
+  const [stepsEpoch, setStepsEpoch] = useState(0)
   const [servings, setServings] = useState('')
   const [cookTime, setCookTime] = useState('')
   const [calories, setCalories] = useState('')
@@ -217,6 +228,8 @@ export default function RecipeFormSheet({
     if (!target) return
     setError(null)
     setBusy(false)
+    // 아래에서 `setSteps` 로 줄을 통째로 갈아끼운다 → `StepRows` 를 재마운트한다(REV-020 L10).
+    setStepsEpoch((n) => n + 1)
     setFillStatus({})
     setMismatchNote({})
     mismatchIds.current = new Set()
@@ -789,7 +802,7 @@ export default function RecipeFormSheet({
           <Field label="조리 단계">
             {/* 순서 변경(이동 모드)까지 줄 하나에 붙는 것이 늘어나 `StepRows` 로 뗐다 —
                 들린 줄 상태는 폼의 값이 아니라서 이 컴포넌트의 리셋 목록에 들어가지 않는다. */}
-            <StepRows rows={steps} onRows={setSteps} />
+            <StepRows key={stepsEpoch} rows={steps} onRows={setSteps} />
           </Field>
 
           <div className="flex min-w-0 gap-2">

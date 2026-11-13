@@ -23,7 +23,8 @@ import { Badge, Btn, Card } from '@/components/common/ui'
 import { fmtNum } from '@/components/common/format'
 import type { Macros, RecipeNutritionSummaryDto } from '@/types/api'
 
-const MACRO_LEGEND = [
+/** 탄단지 점 — AI 편집의 비교 줄(task-019)도 **같은 색·같은 순서**를 쓴다. */
+export const MACRO_LEGEND = [
   { key: 'carbG', label: '탄', color: 'var(--carb)' },
   { key: 'proteinG', label: '단', color: 'var(--protein)' },
   { key: 'fatG', label: '지', color: 'var(--fat)' },
@@ -36,7 +37,7 @@ const MACRO_LEGEND = [
  * 띄운다 — 카드만 `28`, 250px 아래 입력칸은 `27.5` 로 보이면 **같은 값이 두 숫자로** 읽힌다.
  * 칼로리는 서버가 이미 정수로 접으므로 `fmtNum` 그대로다.
  */
-const fmtGram = (n: number): string =>
+export const fmtGram = (n: number): string =>
   n.toLocaleString('ko-KR', { maximumFractionDigits: 1 })
 
 /** `소금 · 후추 · 참기름 외 2개` — 이름을 보면 무시해도 되는지 사용자가 안다. */
@@ -44,6 +45,39 @@ export function namesText(names: readonly string[], max = 3): string {
   const head = names.slice(0, max).join(' · ')
   const rest = names.length - Math.min(names.length, max)
   return rest > 0 ? `${head} 외 ${rest}개` : head
+}
+
+// ── 덮어쓰기 문구 (두 화면이 **같은 문장**을 쓴다) ────────────────────────────
+//
+// task-019 의 AI 편집도 "재료 합계로 영양 네 칸을 덮는" 같은 일을 한다(결정 ③-A). 문구를
+// 그쪽에 다시 적으면 한쪽만 고쳐졌을 때 **같은 동작이 두 가지 말로** 설명된다 — 사용자는
+// 어느 쪽이 사실인지 알 수 없다. 그래서 문장을 만드는 함수를 여기서 내보낸다.
+
+/** **누르기 전에** 보여 주는 차이. 누른 뒤에 알리면 되돌릴 길을 요구하게 된다. */
+export function nutritionApplyDiffLine(current: number | null, next: number): string {
+  return current === null
+    ? `영양칸이 비어 있습니다 — ${fmtNum(next)}kcal 가 들어갑니다`
+    : `지금 영양칸 ${fmtNum(current)}kcal → ${fmtNum(next)}kcal 로 바뀝니다`
+}
+
+/**
+ * 한 번 더 묻는 문구. **부분합이면 분모를 말한다** — `8개 중 5개만 더한 값`으로 저장값을
+ * 덮는 것이 이 확인의 쟁점이다.
+ */
+export function nutritionApplyConfirmLabel(opts: {
+  partial: boolean
+  countedCount: number
+  current: number | null
+  next: number
+  hasExistingNutrition: boolean
+}): string {
+  const { partial, countedCount, current, next, hasExistingNutrition } = opts
+  if (partial) {
+    return hasExistingNutrition
+      ? `${countedCount}개만 더한 값으로 ${fmtNum(current ?? 0)} → ${fmtNum(next)} 을 덮어쓸까요?`
+      : `${countedCount}개만 더한 값입니다 — 넣을까요?`
+  }
+  return `${fmtNum(current ?? 0)} → ${fmtNum(next)} 으로 덮어쓸까요?`
 }
 
 function MacroLine({ label, macros }: { label: React.ReactNode; macros: Macros }) {
@@ -109,19 +143,18 @@ export default function IngredientSumCard({
   if (countedCount === 0) return null
 
   const next = perServing.calories
-  const diffLine =
-    currentCalories === null
-      ? `영양칸이 비어 있습니다 — ${fmtNum(next)}kcal 가 들어갑니다`
-      : `지금 영양칸 ${fmtNum(currentCalories)}kcal → ${fmtNum(next)}kcal 로 바뀝니다`
+  const diffLine = nutritionApplyDiffLine(currentCalories, next)
 
   // 되돌릴 수 없는 덮어쓰기·부분합은 **두 번 묻는다**. 둘 다 아니면 한 번이다 —
   // 평소에 귀찮게 하면 확인 단계 자체가 무시된다.
   const needsConfirm = partial || hasExistingNutrition
-  const confirmLabel = partial
-    ? hasExistingNutrition
-      ? `${countedCount}개만 더한 값으로 ${fmtNum(currentCalories ?? 0)} → ${fmtNum(next)} 을 덮어쓸까요?`
-      : `${countedCount}개만 더한 값입니다 — 넣을까요?`
-    : `${fmtNum(currentCalories ?? 0)} → ${fmtNum(next)} 으로 덮어쓸까요?`
+  const confirmLabel = nutritionApplyConfirmLabel({
+    partial,
+    countedCount,
+    current: currentCalories,
+    next,
+    hasExistingNutrition,
+  })
 
   return (
     <Card flat className="mt-2">
