@@ -1525,6 +1525,16 @@ qa **PASS**(QA-019-02 · 신규 결함 0). 🔴 **다만 완료가 아닙니다*
 | 같은 배포에 실린 다른 작업 | `338db13` **docs(vault): task-020·021 종료 기록**(문서만, 코드 0건)이 함께 올라갔다 |
 | APK | **재설치 불필요** — 네이티브 변경 0건, 앱은 `server.url` 로 운영 웹을 로드 |
 
+**2026-11-14 17:50 — 2차 배포(문서만).** 미push 로 묶어 두었던 문서 커밋 3건
+(`dc1818e` 배포 기록 · `8e264bd` 결정 ⓐ · `0b16c65` task-022 등록)을 사용자 지시
+「커밋 및 푸시해서 운영에 배포해줘」로 push 했다 — 커밋할 작업 트리 변경은 **0건**이었다.
+`38b9b6b..0b16c65 main` → webhook → 릴리스 **`20261114-175055-0b16c658`** ·
+`RELEASE_RESULT status:ok` · `migrated:false` · 헬스체크 정상 · `exit=0`.
+pm2 `themeal` online · `pm_cwd` 새 릴리스 · restarts=0(이번에도 옛 경로를 잡고 있어
+**delete 후 재등록 — 수 초 중단**). **`src/` 변경 0건이라 동작은 1차 배포와 같고**,
+운영 실호출로 재확인했다: `/login` **200** · `/home`(미인증) **307** ·
+`POST /api/recipes/<id>/ai-edit`(쿠키 없음) **401**. APK 재설치 불필요.
+
 **배포 전 추가 검증**: 메인 세션이 미러(`~/.node-local/themeal`)에서 `npm run build` **exit 0**
 (운영 포트 미점유·pm2 미사용), 산출물에 `.next/server/app/api/recipes/[id]/ai-edit` 생성 확인.
 
