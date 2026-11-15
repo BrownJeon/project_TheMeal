@@ -1543,8 +1543,15 @@ pm2 `themeal` online · `pm_cwd` 새 릴리스 · restarts=0(이번에도 옛 �
 **사용자 실화면 확인은 그대로 대기**다(APK 재설치 불필요). 4차 배포 후 실측: pm2 online ·
 `pm_cwd=/home/brownjeon/apps/themeal/current` · restarts=0 · `/login` **200** · `/home` **307** ·
 `ai-edit POST` **401** · `/api/health` `status:ok`.
-> ⚠️ 배포 설정 수정(`ca898d7`)에는 **열려 있는 사용자 결정 1건**이 딸려 있다 — 다른 프로젝트는 같은 자리를
-> 의도적으로 `__dirname` 으로 두므로(거짓 성공 탐지) 되돌릴지 유지할지 결정이 필요하다. 근거는 [[2026-11-15]] 로그.
+
+**2026-11-15 14:59 — 5차 배포(배포 설정 되돌리기, `src/` 0건).**
+사용자가 위 결정에서 **「관례대로 되돌리기」** 를 골라 `b65c105` 로 pm2 cwd 를 `__dirname` 으로 환원 →
+릴리스 **`20261115-145934-b65c105c`** · `status:ok` · `migrated:false` · 헬스체크 정상 · `exit=0`.
+**여기도 `src/` 변경 0건이라 task-019 동작은 1차 배포와 동일하고, 닫히는 완료 기준은 없다** —
+**사용자 실화면 확인 그대로 대기**(APK 재설치 불필요). 실측: online · restarts=1 · pid 3205413 ·
+`/proc/3205413/cwd` = `…/releases/20261115-145934-b65c105c` · `/login` **200** · `/home` **307** ·
+`ai-edit POST` **401** · `/api/health` `status:ok`.
+> 🟡 pm2 **재등록 1단계가 사용자 실행 대기**다(등록 cwd 가 아직 `…/current`). 명령·근거는 [[2026-11-15]] 로그 `[15:00]`.
 
 **배포 전 추가 검증**: 메인 세션이 미러(`~/.node-local/themeal`)에서 `npm run build` **exit 0**
 (운영 포트 미점유·pm2 미사용), 산출물에 `.next/server/app/api/recipes/[id]/ai-edit` 생성 확인.
