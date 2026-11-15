@@ -1535,6 +1535,17 @@ pm2 `themeal` online · `pm_cwd` 새 릴리스 · restarts=0(이번에도 옛 �
 운영 실호출로 재확인했다: `/login` **200** · `/home`(미인증) **307** ·
 `POST /api/recipes/<id>/ai-edit`(쿠키 없음) **401**. APK 재설치 불필요.
 
+**2026-11-14 19:07 / 20:00 — 3·4차 배포(문서 + 배포 설정, `src/` 0건).**
+사용자 「지금 push」로 배포 기록 커밋 `8e2a0be` → 릴리스 **`20261114-190735-8e2a0bec`**,
+이어 사용자 「고쳐주세요」로 pm2 cwd 수정 `ca898d7`(+ 기록 `887841e`) → 릴리스
+**`20261114-200047-ca898d77`**. 둘 다 `status:ok` · `migrated:false` · 헬스체크 정상 · `exit=0`.
+**`src/` 변경 0건이라 task-019 의 동작은 1차 배포와 동일하고, 이 배포들로 닫히는 완료 기준은 없다** —
+**사용자 실화면 확인은 그대로 대기**다(APK 재설치 불필요). 4차 배포 후 실측: pm2 online ·
+`pm_cwd=/home/brownjeon/apps/themeal/current` · restarts=0 · `/login` **200** · `/home` **307** ·
+`ai-edit POST` **401** · `/api/health` `status:ok`.
+> ⚠️ 배포 설정 수정(`ca898d7`)에는 **열려 있는 사용자 결정 1건**이 딸려 있다 — 다른 프로젝트는 같은 자리를
+> 의도적으로 `__dirname` 으로 두므로(거짓 성공 탐지) 되돌릴지 유지할지 결정이 필요하다. 근거는 [[2026-11-15]] 로그.
+
 **배포 전 추가 검증**: 메인 세션이 미러(`~/.node-local/themeal`)에서 `npm run build` **exit 0**
 (운영 포트 미점유·pm2 미사용), 산출물에 `.next/server/app/api/recipes/[id]/ai-edit` 생성 확인.
 
