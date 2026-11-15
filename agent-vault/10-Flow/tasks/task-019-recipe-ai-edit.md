@@ -1551,7 +1551,7 @@ pm2 `themeal` online · `pm_cwd` 새 릴리스 · restarts=0(이번에도 옛 �
 **사용자 실화면 확인 그대로 대기**(APK 재설치 불필요). 실측: online · restarts=1 · pid 3205413 ·
 `/proc/3205413/cwd` = `…/releases/20261115-145934-b65c105c` · `/login` **200** · `/home` **307** ·
 `ai-edit POST` **401** · `/api/health` `status:ok`.
-> 🟡 pm2 **재등록 1단계가 사용자 실행 대기**다(등록 cwd 가 아직 `…/current`). 명령·근거는 [[2026-11-15]] 로그 `[15:00]`.
+> ✅ pm2 재등록까지 완료(15:28, 사용자 실행) — `pm_cwd` 가 구체 릴리스로 복귀했다. 근거는 [[2026-11-15]] 로그 `[15:29]`.
 
 **배포 전 추가 검증**: 메인 세션이 미러(`~/.node-local/themeal`)에서 `npm run build` **exit 0**
 (운영 포트 미점유·pm2 미사용), 산출물에 `.next/server/app/api/recipes/[id]/ai-edit` 생성 확인.
