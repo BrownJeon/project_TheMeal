@@ -30,12 +30,19 @@
  *      `agent-vault/30-Knowledge/decisions/claude-cli-read-scope.md`.
  *    (`--tools`를 아예 안 주면 CLI 기본값 = 전체 도구다. 이 모듈은 항상 명시한다.)
  *
+ *    **cliclaude shim(task-004 S-C2b)**: `CLAUDE_CLI_PATH` 가 `/opt/cliclaude/…/shim.py` 면 CLI 는
+ *    전용 계정·빈 job 폴더에서 돌고 앱의 cwd 는 무시된다. 그때 경계는 job 폴더이고, 이미지는
+ *    경로 대신 fd 3 입력(`inputs` 옵션, 아래 "cliclaude shim 판별" 절)으로 넘긴다.
+ *
  * ⚠️ 서버 전용 모듈이다. 클라이언트 컴포넌트에서 import하면 `child_process`가 브라우저
  *    번들에 들어가려다 빌드가 깨진다.
  */
-import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { constants as fsConstants, existsSync, realpathSync } from 'node:fs'
+import { open as openFile, type FileHandle } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
+import path from 'node:path'
 
 import { LlmError } from './llmClient'
 
@@ -154,6 +161,13 @@ export interface ClaudeCliOptions {
   maxAttempts?: number
   /** 프롬프트를 argv로 보낸다(디버깅·argv 비교용). 기본 false = stdin. */
   promptInArgv?: boolean
+  /**
+   * cliclaude 1.2.0 입력 파일(fd 3 manifest, protocol.md §10). `prepareClaudeInputs` 가
+   * 만든 값만 넣는다. **실행 파일이 cliclaude shim 일 때만** 허용된다 — 아니면 spawn 전에
+   * 거부한다(실제 `claude` 에 넘기면 프롬프트의 상대 이름이 가리킬 파일이 없다).
+   * 비었거나 생략하면 입력 없음 = 기존과 같은 spawn.
+   */
+  inputs?: readonly ClaudeCliInputFile[]
 }
 
 function assertPromptSize(prompt: string, promptInArgv: boolean): void {
@@ -278,28 +292,269 @@ function cleanEnv(): NodeJS.ProcessEnv {
   return env
 }
 
+// ── cliclaude shim 판별 · 입력 파일(fd 3 manifest) ─────────────────────────
+//
+// cliclaude(전용 계정 실행 서비스)는 앱 UID 가 아니라 별도 계정으로 CLI 를 돌리고, 앱이 준
+// cwd 를 무시한다. 그 계정은 `/home/brownjeon/**` 를 못 읽으므로 비전 이미지는 경로가 아니라
+// **fd 3 manifest 로 선언해 shim 이 앱 UID 로 읽어 보내게** 한다(protocol.md §10).
+//
+// 입력 경로를 쓸지는 **실행 파일 자체**로 정한다(별도 env 스위치 없음). env 롤백
+// (`CLAUDE_CLI_PATH` 를 예전 값으로 되돌리거나 지움)만으로 예전 동작 — 절대 경로·cwd 경계·
+// fd 3 없음 — 이 그대로 돌아와야 하고, 키가 둘이면 하나만 되돌린 어긋난 조합이 생긴다.
+
+/** 설치본 shim 의 실제 위치 — `/opt/cliclaude/current` 는 이 버전 폴더를 가리키는 링크다. */
+const CLICLAUDE_SHIM_REALPATH_RE = /^\/opt\/cliclaude\/(\d+)\.(\d+)\.(\d+)\/shim\.py$/
+/** fd 3 입력을 아는 첫 판본. 1.1.0 shim 은 fd 3 를 읽지 않는다. */
+const CLICLAUDE_INPUTS_MIN_VERSION: readonly [number, number, number] = [1, 2, 0]
+
+/** cliclaude `policy.py` 상한과 같은 값 — 넘으면 spawn 전에 막는다(서비스 거절 왕복을 없앤다). */
+export const CLICLAUDE_INPUT_FILE_MAX_BYTES = 16 * 1024 * 1024
+export const CLICLAUDE_INPUT_TOTAL_MAX_BYTES = 64 * 1024 * 1024
+export const CLICLAUDE_INPUT_FILES_MAX = 5_000
+
+export interface ClaudeCliInputSource {
+  /** 앱이 이미 검증한 호스트 절대 경로(realpath). */
+  src: string
+  /** job 폴더 안 상대 이름(예: `inputs/01.jpg`). 프롬프트도 이 이름을 쓴다. */
+  path: string
+}
+
+export interface ClaudeCliInputFile extends ClaudeCliInputSource {
+  /** 앱이 읽은 바이트의 sha256(소문자 hex) — shim 이 자기 읽기 결과와 대조한다. */
+  sha256: string
+  /** 앱이 읽은 바이트 수 — shim 이 대조한다(달라지면 `input_changed`). */
+  size: number
+}
+
+type RealpathFn = (p: string) => string
+let realpathImpl: RealpathFn = (p) => realpathSync(p)
+type SpawnFn = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess
+let spawnImpl: SpawnFn = (command, args, options) => spawn(command, args as string[], options)
+
+/** 테스트 전용 — `/opt/cliclaude` 없이 판별·spawn 을 검증한다. `null` 이면 기본값으로 되돌린다. */
+export function _setClaudeCliTestHooks(hooks: { realpath?: RealpathFn | null; spawn?: SpawnFn | null }): void {
+  if (hooks.realpath !== undefined) realpathImpl = hooks.realpath ?? ((p) => realpathSync(p))
+  if (hooks.spawn !== undefined) {
+    spawnImpl = hooks.spawn ?? ((command, args, options) => spawn(command, args as string[], options))
+  }
+}
+
+/**
+ * 실행 파일이 fd 3 입력을 아는 cliclaude shim(≥1.2.0)인가.
+ *
+ * 규칙: `CLAUDE_CLI_PATH` 가 **절대 경로**이고, 그 realpath 가 `/opt/cliclaude/<M.m.t>/shim.py`
+ * 이며 버전이 1.2.0 이상. `claude`(PATH 조회)·예전 절대 경로·없는 파일은 전부 false →
+ * 예전 경로. 판별이 false 라도 spawn 하는 실행 파일은 그대로 `CLAUDE_CLI_PATH` 다 — shim 이
+ * 실패했다고 `claude` 로 갈아타는 대체 경로는 없다.
+ */
+export function isCliclaudeInputShim(cliPath: string = readCliPath()): boolean {
+  if (!path.isAbsolute(cliPath)) return false
+  let real: string
+  try {
+    real = realpathImpl(cliPath)
+  } catch {
+    return false
+  }
+  const m = CLICLAUDE_SHIM_REALPATH_RE.exec(real)
+  if (!m) return false
+  const v = [Number(m[1]), Number(m[2]), Number(m[3])]
+  for (let i = 0; i < 3; i++) {
+    if (v[i] !== CLICLAUDE_INPUTS_MIN_VERSION[i]) return v[i] > CLICLAUDE_INPUTS_MIN_VERSION[i]
+  }
+  return true
+}
+
+function inputError(message: string, userMessage = 'AI 요청을 구성하지 못했습니다.'): ClaudeCliError {
+  return new ClaudeCliError(message, userMessage)
+}
+
+/**
+ * 상대 이름 검사. cliclaude `policy.validate_input_path` 보다 **좁게** 잡는다 — ASCII 영숫자·
+ * `_`·`-`·`.` 만, 조각이 `.` 으로 시작하면 거부(`.claude/`·`..` 차단), job 루트의
+ * `CLAUDE.md`·`CLAUDE.local.md` 거부(job 폴더가 CLI cwd 라 기동 때 읽힐 수 있다).
+ */
+export function assertInputName(name: string): void {
+  const bad = (why: string) => inputError(`입력 파일 이름이 올바르지 않습니다(${why}): '${name}'`)
+  if (typeof name !== 'string' || name.length === 0) throw bad('빈 이름')
+  if (Buffer.byteLength(name, 'utf8') > 1024) throw bad('1024바이트 초과')
+  const parts = name.split('/')
+  if (parts.length > 24) throw bad('깊이 24 초과')
+  for (const part of parts) {
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(part)) throw bad('허용 문자·조각 규칙 위반')
+    if (part.length > 255) throw bad('조각 255바이트 초과')
+  }
+  if (parts.length === 1 && /^claude(\.local)?\.md$/i.test(parts[0])) throw bad('job 루트 CLAUDE.md')
+}
+
+/**
+ * fd 3 manifest(JSON 한 줄)를 만든다. 순수 함수 — 파일을 읽지 않는다. 최상위 키 2개·항목 키
+ * 4개 외에는 넣지 않는다(shim 이 모르는 키는 거부한다).
+ */
+export function buildInputsManifest(inputs: readonly ClaudeCliInputFile[]): string {
+  if (inputs.length === 0) throw inputError('입력 파일 목록이 비었습니다')
+  if (inputs.length > CLICLAUDE_INPUT_FILES_MAX) {
+    throw inputError(`입력 파일이 너무 많습니다(${inputs.length} > ${CLICLAUDE_INPUT_FILES_MAX})`)
+  }
+  const seen = new Set<string>()
+  let total = 0
+  const files = inputs.map((f) => {
+    if (!path.isAbsolute(f.src) || f.src.includes('\0')) throw inputError('입력 파일 src 는 절대 경로여야 합니다')
+    assertInputName(f.path)
+    // 대소문자만 다른 이름도 막는다 — 대상 파일시스템이 대소문자를 구분하는지 앱은 모른다.
+    const key = f.path.toLowerCase()
+    if (seen.has(key)) throw inputError(`입력 파일 이름이 중복됩니다: '${f.path}'`)
+    seen.add(key)
+    if (!/^[0-9a-f]{64}$/.test(f.sha256)) throw inputError('입력 파일 sha256 형식이 올바르지 않습니다')
+    if (!Number.isSafeInteger(f.size) || f.size < 0) throw inputError('입력 파일 크기가 올바르지 않습니다')
+    total += f.size
+    return { src: f.src, path: f.path, sha256: f.sha256, size: f.size }
+  })
+  // `a` 와 `a/b` 처럼 파일 이름이 다른 파일의 상위 폴더가 되면 runner 가 거부한다.
+  for (const key of seen) {
+    const parts = key.split('/')
+    for (let i = 1; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join('/')
+      if (seen.has(dir)) throw inputError(`입력 파일 이름이 폴더와 겹칩니다: '${dir}'`)
+    }
+  }
+  assertInputSizes(inputs.map((f) => f.size), total)
+  return JSON.stringify({ cliclaude_inputs: 1, files })
+}
+
+function assertInputSizes(sizes: readonly number[], total: number): void {
+  if (sizes.some((s) => s > CLICLAUDE_INPUT_FILE_MAX_BYTES)) {
+    throw inputError(
+      `입력 파일이 파일당 상한(${CLICLAUDE_INPUT_FILE_MAX_BYTES}바이트)을 넘습니다`,
+      '분석할 사진이 너무 큽니다(한 장에 16MB 이하). 크기를 줄여 다시 시도해 주세요.',
+    )
+  }
+  if (total > CLICLAUDE_INPUT_TOTAL_MAX_BYTES) {
+    throw inputError(
+      `입력 파일 합계가 상한(${CLICLAUDE_INPUT_TOTAL_MAX_BYTES}바이트)을 넘습니다(${total})`,
+      '분석할 사진이 너무 많거나 큽니다(합계 64MB 이하). 범위를 줄여 다시 시도해 주세요.',
+    )
+  }
+}
+
+/**
+ * 입력 파일을 읽어 크기·sha256 을 붙인다. **spawn 전에** 상한을 확인한다(파일당 16 MiB·합계
+ * 64 MiB). 각 파일은 `O_NOFOLLOW` 로 열어 fstat 크기와 실제 읽은 바이트 수를 대조한다 — 사이에
+ * 파일이 바뀌면 여기서 멈춘다. 이후 shim 이 같은 sha256·size 로 한 번 더 대조한다.
+ */
+export async function prepareClaudeInputs(sources: readonly ClaudeCliInputSource[]): Promise<ClaudeCliInputFile[]> {
+  if (sources.length === 0) throw inputError('입력 파일 목록이 비었습니다')
+  if (sources.length > CLICLAUDE_INPUT_FILES_MAX) {
+    throw inputError(`입력 파일이 너무 많습니다(${sources.length} > ${CLICLAUDE_INPUT_FILES_MAX})`)
+  }
+  for (const s of sources) {
+    if (!path.isAbsolute(s.src) || s.src.includes('\0')) throw inputError('입력 파일 src 는 절대 경로여야 합니다')
+    assertInputName(s.path)
+  }
+
+  const handles: FileHandle[] = []
+  try {
+    // 크기를 먼저 모두 본다 — 합계 상한을 넘는데 앞 파일들을 해시하느라 시간을 쓰지 않게.
+    const sizes: number[] = []
+    for (const s of sources) {
+      let fh
+      try {
+        fh = await openFile(s.src, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+      } catch (e) {
+        throw new ClaudeCliError(`입력 파일을 열지 못했습니다(${(e as NodeJS.ErrnoException).code ?? 'unknown'})`, '분석할 파일을 찾지 못했습니다.', { cause: e })
+      }
+      handles.push(fh)
+      const st = await fh.stat()
+      if (!st.isFile()) throw inputError('입력 파일이 일반 파일이 아닙니다', '분석할 파일을 찾지 못했습니다.')
+      sizes.push(st.size)
+    }
+    assertInputSizes(sizes, sizes.reduce((a, b) => a + b, 0))
+
+    const out: ClaudeCliInputFile[] = []
+    for (let i = 0; i < sources.length; i++) {
+      const hash = createHash('sha256')
+      const buf = Buffer.allocUnsafe(1024 * 1024)
+      let read = 0
+      for (;;) {
+        const { bytesRead } = await handles[i].read(buf, 0, buf.length, read)
+        if (bytesRead === 0) break
+        read += bytesRead
+        if (read > sizes[i]) break
+        hash.update(buf.subarray(0, bytesRead))
+      }
+      if (read !== sizes[i]) {
+        throw inputError('입력 파일이 읽는 도중 바뀌었습니다', '분석할 파일이 바뀌었습니다. 다시 시도해 주세요.')
+      }
+      out.push({ src: sources[i].src, path: sources[i].path, sha256: hash.digest('hex'), size: read })
+    }
+    // 중복·폴더 충돌 등 manifest 규칙 전체를 여기서 한 번 더 — 큐에 들어가기 전에 거부한다.
+    buildInputsManifest(out)
+    return out
+  } finally {
+    await Promise.all(handles.map((h) => h.close().catch(() => {})))
+  }
+}
+
+/** spawn 에 넘길 값 전부. env 는 제외(`cleanEnv` 고정). export 는 "입력 없으면 예전과 같은 spawn" 검증용. */
+export interface ClaudeSpawnPlan {
+  command: string
+  args: string[]
+  cwd: string
+  stdio: Array<'pipe' | 'ignore'>
+  /** fd 3 로 쓸 manifest. 입력이 없으면 null(4번째 pipe 를 열지 않는다). */
+  manifest: string | null
+}
+
+export function buildClaudeSpawnPlan(prompt: string, opts: ClaudeCliOptions = {}): ClaudeSpawnPlan {
+  const command = readCliPath()
+  const args = buildClaudeArgs(prompt, opts)
+  const stdio: Array<'pipe' | 'ignore'> = opts.promptInArgv === true ? ['ignore', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe']
+  const inputs = opts.inputs ?? []
+  if (inputs.length === 0) return { command, args, cwd: opts.cwd ?? tmpdir(), stdio, manifest: null }
+
+  if (!isCliclaudeInputShim(command)) {
+    throw inputError('입력 파일은 cliclaude shim(≥1.2.0)으로만 보낼 수 있습니다 — CLAUDE_CLI_PATH 를 확인하세요')
+  }
+  // runner 가 입력 job 에 dontAsk 를 강제한다(P-B). buildClaudeArgs 가 항상 넣지만 여기서도 못 박는다.
+  const modes = args.flatMap((a, i) => (a === '--permission-mode' ? [args[i + 1]] : []))
+  if (modes.length === 0 || modes.some((m) => m !== 'dontAsk')) {
+    throw inputError('입력 파일 요청은 --permission-mode dontAsk 여야 합니다')
+  }
+  return { command, args, cwd: opts.cwd ?? tmpdir(), stdio: [...stdio, 'pipe'], manifest: buildInputsManifest(inputs) }
+}
+
 // ── 실행 ─────────────────────────────────────────────────────────────────────
 
 function runOnce(prompt: string, opts: ClaudeCliOptions): Promise<string> {
-  const cliPath = readCliPath()
   const timeoutMs = opts.timeoutMs ?? readDefaultTimeoutMs()
   const promptInArgv = opts.promptInArgv === true
 
   return new Promise((resolve, reject) => {
-    let args: string[]
+    let plan: ClaudeSpawnPlan
     try {
-      args = buildClaudeArgs(prompt, opts)
+      plan = buildClaudeSpawnPlan(prompt, opts)
     } catch (e) {
       reject(e)
       return
     }
 
     // shell 없이 argv 배열로만 실행한다(모듈 헤더 보안 결정 1).
-    const proc = spawn(cliPath, args, {
-      cwd: opts.cwd ?? tmpdir(),
+    const proc = spawnImpl(plan.command, plan.args, {
+      cwd: plan.cwd,
       env: cleanEnv(),
-      stdio: promptInArgv ? ['ignore', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe'],
+      stdio: plan.stdio,
     })
+
+    if (plan.manifest !== null) {
+      const fd3 = proc.stdio[3] as NodeJS.ReadWriteStream | null | undefined
+      if (fd3) {
+        // shim 이 manifest 를 읽기 전에 끝나면(거절·kill) EPIPE 가 난다 — 처리기가 없으면 Node 가
+        // 그 오류를 uncaught 로 던져 **앱 프로세스가 죽는다**. 결과는 종료 코드로 판정한다.
+        fd3.on('error', () => {})
+        // shim 이 fd 3 에 쓸 일은 없지만, 쓰더라도 버퍼가 차서 멈추지 않게 흘려 버린다.
+        fd3.resume?.()
+        fd3.end(plan.manifest, 'utf8')
+      }
+    }
 
     let out = ''
     let err = ''
@@ -347,7 +602,7 @@ function runOnce(prompt: string, opts: ClaudeCliOptions): Promise<string> {
 
     proc.on('error', (e: NodeJS.ErrnoException) => {
       finish(() => {
-        if (e.code === 'ENOENT' || e.code === 'EACCES') reject(new ClaudeCliNotFoundError(cliPath, e))
+        if (e.code === 'ENOENT' || e.code === 'EACCES') reject(new ClaudeCliNotFoundError(plan.command, e))
         else reject(new ClaudeCliError(`claude CLI 실행 오류: ${e.message}`, 'AI 분석에 실패했습니다.', { cause: e }))
       })
     })
@@ -464,7 +719,8 @@ export async function callClaude(prompt: string, opts: ClaudeCliOptions = {}): P
         const out = await runOnce(prompt, opts)
         console.info(
           `[claudeCli] 완료 — model=${opts.model ?? readVisionModel()} tools=${(opts.tools ?? []).join(',') || '없음'} ` +
-            `promptChars=${prompt.length} elapsed=${Date.now() - startedAt}ms attempt=${attempt}`,
+            `promptChars=${prompt.length}${opts.inputs?.length ? ` inputs=${opts.inputs.length}` : ''} ` +
+            `elapsed=${Date.now() - startedAt}ms attempt=${attempt}`,
         )
         return out
       } catch (e) {

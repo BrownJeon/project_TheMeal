@@ -10,7 +10,14 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 
-import { callClaude, readVisionModel, type AllowedTool } from './claudeCli'
+import {
+  callClaude,
+  isCliclaudeInputShim,
+  prepareClaudeInputs,
+  readVisionModel,
+  type AllowedTool,
+  type ClaudeCliInputFile,
+} from './claudeCli'
 import { LlmError } from './llmClient'
 import { runJsonWithRetry, withJsonOnly, type RunJsonResult } from './schemaValidate'
 
@@ -158,11 +165,33 @@ export interface VisionProvider {
 
 // ── Claude CLI 구현 ──────────────────────────────────────────────────────────
 
-function buildVisionPrompt(req: AnalyzeImagesRequest, absPaths: string[], retryHint?: string): string {
-  const fileList = absPaths.map((p, i) => `${i + 1}. ${p}`).join('\n')
+/**
+ * cliclaude 입력 이름 — `inputs/01.jpg`, `inputs/02.png` …(번호 = 프레임 시간순). 확장자는
+ * `resolveImagePath` 가 화이트리스트로 통과시킨 것을 소문자로 그대로 쓴다. 원래 파일명은 싣지
+ * 않는다(사용자·잡 ID 가 프롬프트·job 폴더로 새지 않게).
+ */
+export function visionInputNames(absPaths: readonly string[]): string[] {
+  return absPaths.map((p, i) => `inputs/${String(i + 1).padStart(2, '0')}${path.extname(p).toLowerCase()}`)
+}
+
+/**
+ * `listed` 는 프롬프트에 적을 경로다 — 예전 경로는 검증된 **절대 경로**, cliclaude 경로는
+ * job 폴더 기준 **상대 이름**(`visionInputNames`). 예전 경로의 문구는 한 글자도 바꾸지 않는다.
+ */
+export function buildVisionPrompt(
+  req: Pick<AnalyzeImagesRequest, 'prompt' | 'schema'>,
+  listed: readonly string[],
+  retryHint?: string,
+  mode: 'legacy' | 'cliclaude-inputs' = 'legacy',
+): string {
+  const fileList = listed.map((p, i) => `${i + 1}. ${p}`).join('\n')
+  const header =
+    mode === 'cliclaude-inputs'
+      ? '[이미지 파일 — Read 도구로 아래 경로(현재 작업 폴더 기준 상대 경로)를 **번호 순서대로** 읽어 시각 분석하라. 파일은 이 목록에 있는 것만 읽는다.]'
+      : '[이미지 파일 — Read 도구로 아래 경로를 **번호 순서대로** 읽어 시각 분석하라. 파일은 이 목록에 있는 것만 읽는다.]'
   const base = `${req.prompt.trim()}
 
-[이미지 파일 — Read 도구로 아래 경로를 **번호 순서대로** 읽어 시각 분석하라. 파일은 이 목록에 있는 것만 읽는다.]
+${header}
 ${fileList}`
 
   const withInstruction = withJsonOnly(base, req.schema)
@@ -187,10 +216,24 @@ export const claudeCliVisionProvider: VisionProvider = {
     // 검증된 절대 경로만 프롬프트에 싣는다. 입력 경로를 그대로 쓰면 검사가 무의미해진다.
     const absPaths = req.paths.map((p) => resolveImagePath(p))
     const tools: AllowedTool[] = ['Read']
+    // 두 경로 모두 계산한다 — 예전 경로에선 Read 경계이고, cliclaude 경로에선(runner 가 cwd 를
+    // 무시한다) "한 번의 분석은 한 디렉터리 안" 검증으로 남는다.
+    const cwd = commonDirOf(absPaths)
+
+    // 실행 파일이 cliclaude shim(≥1.2.0)일 때만 fd 3 입력으로 보낸다(claudeCli 판별 규칙).
+    // 그 밖(예전 CLAUDE_CLI_PATH·키 없음)은 아래 else 경로 = 이 변경 전과 같은 호출이다.
+    let listed: string[] = absPaths
+    let inputs: ClaudeCliInputFile[] | undefined
+    const mode = isCliclaudeInputShim() ? 'cliclaude-inputs' : 'legacy'
+    if (mode === 'cliclaude-inputs') {
+      listed = visionInputNames(absPaths)
+      // 파일당 16 MiB·합계 64 MiB 를 넘으면 spawn 전에 한국어 문구로 거부한다.
+      inputs = await prepareClaudeInputs(absPaths.map((src, i) => ({ src, path: listed[i] })))
+    }
 
     return runJsonWithRetry<T>(
       (retry) =>
-        callClaude(buildVisionPrompt(req, absPaths, retry?.hint), {
+        callClaude(buildVisionPrompt(req, listed, retry?.hint, mode), {
           tools,
           model: req.model ?? readVisionModel(),
           jsonSchema: req.schema,
@@ -198,7 +241,8 @@ export const claudeCliVisionProvider: VisionProvider = {
           priority: req.priority ?? 'interactive',
           // Claude의 작업 디렉터리를 이미지가 있는 곳으로 좁힌다 — 소스 트리 안에서 도구가
           // 돌지 않게 하고, 상대 경로 해석이 엉뚱한 곳을 가리키는 사고도 막는다.
-          cwd: commonDirOf(absPaths),
+          cwd,
+          ...(inputs ? { inputs } : {}),
         }),
       { schema: req.schema, extraCheck: req.extraCheck },
     )

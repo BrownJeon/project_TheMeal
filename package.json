@@ -1,6 +1,6 @@
 {
   "name": "themeal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "bash scripts/sync-local.sh && cd $HOME/.node-local/themeal && node node_modules/next/dist/bin/next dev -p 3009",
